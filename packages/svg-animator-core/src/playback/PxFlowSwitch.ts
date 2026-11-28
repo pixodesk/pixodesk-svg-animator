@@ -31,7 +31,7 @@
 import type { PxPlayExecutor, PxStepTransition, PxTimelineControls } from '../format/PxAnimatorTypes';
 import { PxFlowAction, PxLeavingStep, PxPlaybackState, PxWhenLeaving, flowStepIndexAfter, flowStepMoveOf } from '../format/PxAnimatorConstants';
 import { forwardPlaybackControls, PxPlaybackWrite } from './PxDeclarativePlayback';
-import type { PxFlowControls, PxFlowRuntime } from './PxFlows';
+import type { PxFlowRuntime, PxFlowSwitchControls } from './PxFlows';
 import { PxStepPart } from './PxUnits';
 
 /** One step's playback as the switch drives it — what the platform builds for a leg. @internal */
@@ -120,6 +120,8 @@ export interface PxFlowSwitch<P extends PxFlowStepPlayer = PxFlowStepPlayer> ext
     currentPlayer(): P;
     /** The steps whose parts play now — two in a window (R2). */
     playing(): Array<string>;
+    /** The parts that play now, by step — what `show` by a segment reads (1.35). */
+    playingParts(): Array<{ readonly step: string; readonly part: PxStepPart }>;
 }
 
 const EPS = 0.5;
@@ -480,12 +482,12 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         arrived = !hasPart(index, PxStepPart.inTransition);
     }
 
-    const controls: PxFlowControls = {
-        next: args => step(PxFlowAction.next, args?.transition),
-        previous: args => step(PxFlowAction.previous, args?.transition),
-        nextOrWrap: args => step(PxFlowAction.nextOrWrap, args?.transition),
-        previousOrWrap: args => step(PxFlowAction.previousOrWrap, args?.transition),
-        goTo: args => request(indexOf(args.flowStep), args.whenLeaving, args.transition),
+    const controls: PxFlowSwitchControls = {
+        next: transition => step(PxFlowAction.next, transition),
+        previous: transition => step(PxFlowAction.previous, transition),
+        nextOrWrap: transition => step(PxFlowAction.nextOrWrap, transition),
+        previousOrWrap: transition => step(PxFlowAction.previousOrWrap, transition),
+        goTo: (key, whenLeaving, transition) => request(indexOf(key), whenLeaving, transition),
         get: () => [o.steps[index].id],
         getAll: () => o.steps.map(s => s.id),
     };
@@ -533,6 +535,11 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
             if (spec.kind === 'part') return [o.steps[spec.index].id];
             const ids = [...spec.request.leaving, ...spec.request.entering].map(s => o.steps[s.index].id);
             return ids.filter((id, i) => ids.indexOf(id) === i);
+        },
+        playingParts: () => {
+            const spec = leg.run.spec;
+            if (spec.kind === 'part') return [{ step: o.steps[spec.index].id, part: spec.part }];
+            return [...spec.request.leaving, ...spec.request.entering].map(s => ({ step: o.steps[s.index].id, part: s.part }));
         },
         hold: (id: string, mount: boolean) => {
             const target = indexOf(id);

@@ -21,7 +21,7 @@
 // are fine — they are erased at build time and cannot create a runtime edge.
 // ============================================================================
 
-import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollMomentWire, PxTimeline, PxActions, PxActionRule, PxConditionRule, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxFlowStep, PxStepTransition, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
+import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollMomentWire, PxTimeline, PxActions, PxActionRule, PxConditionRule, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxStepTransition, PxTimelineSegment, PxTransitionSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
 // (TYPES only from PxAnimatorTypes: it reads this module's constants while it loads.)
 import { animatorOf, prepOf, stageAtLeast, stampPrep, trustedView, PxDocStage, type PxDocPrep } from './PxDocStage';
 
@@ -170,6 +170,60 @@ export function isFlowAction(action: string): action is PxFlowAction {
     return action === PxFlowAction.goTo || flowStepMoveOf(action) !== undefined;
 }
 
+/** The timeline actions that change WHAT plays (1.35): `timeline.playSegment` — one segment of a timeline, a play request
+ *  (`player.getTimeline(t).playSegment(s)`). @public */
+export const PxTimelineAction = {
+    playSegment: 'timeline.playSegment',
+} as const;
+export type PxTimelineAction = typeof PxTimelineAction[keyof typeof PxTimelineAction];
+
+// ── a step's KEY (1.35) ────────────────────────────────────────────────────────────────────────
+// A step's `name` is unique only in its flow; inside the player a step is known by its KEY — the flow's name and the
+// step's together, unique in the file. Never written to a file, never shown: the page and the file say `{ flow, step }`.
+
+/** What no name a person types holds — the key's separator. */
+const KEY_SEPARATOR = '\u001f';
+
+/** The key of step `step` of flow `flow`. @internal */
+export function flowStepKey(flow: string, step: string): string {
+    return flow + KEY_SEPARATOR + step;
+}
+
+/** The flow and the step a key says — none for a string that is no step's key (a timeline's own step). @internal */
+export function flowStepOfKey(key: string): { readonly flow: string; readonly step: string } | undefined {
+    const at = key.indexOf(KEY_SEPARATOR);
+    return at < 0 ? undefined : { flow: key.slice(0, at), step: key.slice(at + KEY_SEPARATOR.length) };
+}
+
+/** A key as a person reads it — `flow › step`; anything else as it is. @internal */
+export function describeFlowStepKey(key: string): string {
+    const ref = flowStepOfKey(key);
+    return ref ? ref.flow + ' › ' + ref.step : key;
+}
+
+/** The key of what a material pointer names (1.35) — a timeline's segment, or the whole timeline (`segment` none). @internal */
+export function materialKey(timeline: string, segment?: string): string {
+    return timeline + KEY_SEPARATOR + KEY_SEPARATOR + (segment ?? '');
+}
+
+/** The keys of step pointers `{ flow, step }` — what is not one is left out. @internal */
+export function flowStepKeysOf(refs: unknown): Array<string> {
+    const out: Array<string> = [];
+    for (const ref of Array.isArray(refs) ? refs : []) {
+        if (!ref || typeof ref !== 'object') continue;
+        const { flow, step } = ref as { flow?: unknown; step?: unknown };
+        if (typeof flow === 'string' && typeof step === 'string' && flow !== '' && step !== '') out.push(flowStepKey(flow, step));
+    }
+    return out;
+}
+
+/** Step pointers again from their keys — a key of no step is left out. @internal */
+export function flowStepRefsOf(keys: ReadonlyArray<string>): Array<{ flow: string; step: string }> {
+    const out: Array<{ flow: string; step: string }> = [];
+    for (const key of keys) { const ref = flowStepOfKey(key); if (ref) out.push({ flow: ref.flow, step: ref.step }); }
+    return out;
+}
+
 /** The step a move lands on from step `from` of `count` — none past an end without `wrap` (1.30). @public @advanced */
 export function flowStepIndexAfter(from: number, count: number, move: PxFlowStepMove): number | undefined {
     const to = from + move.delta;
@@ -222,12 +276,12 @@ export const PxTriggerList = {
 
 export type PxTriggerList = typeof PxTriggerList[keyof typeof PxTriggerList];
 
-/** Every action an entry of `actions` may name — the playback's five and the five flow actions. @public */
-export type PxActionName = PxTriggerList | PxFlowAction;
+/** Every action an entry of `actions` may name — the playback's five, `timeline.playSegment` and the five flow actions. @public */
+export type PxActionName = PxTriggerList | PxTimelineAction | PxFlowAction;
 
 /** The action names, in their order — the schema's list. @public @advanced */
 export const PX_ACTION_NAMES: ReadonlyArray<PxActionName> = [PxTriggerList.startPlayback, PxTriggerList.playPlayback,
-    PxTriggerList.stopPlayback, PxTriggerList.pausePlayback, PxTriggerList.resumePlayback,
+    PxTriggerList.stopPlayback, PxTriggerList.pausePlayback, PxTriggerList.resumePlayback, PxTimelineAction.playSegment,
     PxFlowAction.goTo, PxFlowAction.next, PxFlowAction.previous, PxFlowAction.nextOrWrap, PxFlowAction.previousOrWrap];
 
 /** True for the five playback actions. @public @advanced */
@@ -673,6 +727,8 @@ export interface PxResolvedTriggers {
     readonly resumePlayback: ReadonlyArray<string>;
     /** The flow actions' entries — `next`, `previous` and one `goTo` per step (2026-11-20). */
     readonly flows: ReadonlyArray<PxFlowTrigger>;
+    /** The `timeline.playSegment` entries (1.35) — one per timeline and segment. */
+    readonly segments: ReadonlyArray<PxSegmentTrigger>;
     /** Every key in the lists above → the entry in its settings form — what the wiring listens for. */
     readonly specs: ReadonlyMap<string, PxTriggerEventSpec>;
 }
@@ -696,10 +752,17 @@ export interface PxTriggerEventSpec {
     readonly condition?: string;
 }
 
+/** One `timeline.playSegment` trigger (1.35): the timeline (none: the first), the segment, and the entries' keys. @public @advanced */
+export interface PxSegmentTrigger {
+    readonly timeline?: string;
+    readonly segment: string;
+    readonly keys: ReadonlyArray<string>;
+}
+
 /** One flow action and the entries that press it (2026-11-20). @public @advanced */
 export interface PxFlowTrigger {
     readonly action: PxFlowAction;
-    /** The step `flow.goTo` goes to. */
+    /** The step `flow.goTo` goes to — its KEY (`flowStepKey`). */
     readonly flowStep?: string;
     /** The flow a stepping action (`flow.next` …, {@link flowStepMoveOf}) steps through, as the rule names it. */
     readonly flow?: string;
@@ -1086,6 +1149,9 @@ export function rulesOfEntries(action: PxActionName, entries: PxTriggerEvents | 
 /** What a rule acts on and how — read off an entry's `with`, by its `name`. @internal */
 export interface PxRuleTarget {
     timeline?: string;
+    /** `timeline.playSegment`'s segment (1.35). */
+    segment?: string;
+    /** `flow.goTo`'s step — its KEY. */
     flowStep?: string;
     flow?: string;
     behavior?: PxStopPlaybackBehavior | PxWhenLeaving;
@@ -1097,7 +1163,12 @@ export interface PxRuleTarget {
  *  triggers has them too. @internal */
 export function actionTargetOf(entry: PxActionEntry): PxRuleTarget {
     switch (entry.name) {
-        case PxFlowAction.goTo: return { flowStep: entry.with?.flowStep, behavior: entry.with?.whenLeaving, transition: entry.with?.transition };
+        case PxFlowAction.goTo: {
+            const flow = entry.with?.flow, step = entry.with?.step;
+            const ok = typeof flow === 'string' && typeof step === 'string';
+            return { flowStep: ok ? flowStepKey(flow, step) : undefined, flow: ok ? flow : undefined, behavior: entry.with?.whenLeaving, transition: entry.with?.transition };
+        }
+        case PxTimelineAction.playSegment: return { timeline: entry.with?.timeline, segment: entry.with?.segment };
         case PxFlowAction.next:
         case PxFlowAction.previous:
         case PxFlowAction.nextOrWrap:
@@ -1114,12 +1185,13 @@ export function actionRulesOf(entries: PxActionsInput | undefined): Array<PxActi
     for (const entry of Array.isArray(entries) ? entries : []) {
         if (!entry || typeof entry !== 'object' || typeof entry.name !== 'string') continue;
         const target = actionTargetOf(entry);
-        const from = (entry.when?.flowSteps ?? []).filter(id => typeof id === 'string' && id !== '');
+        const from = flowStepKeysOf(entry.when?.flowSteps);
         const condition = entry.when?.condition;
         for (const trigger of Array.isArray(entry.triggers) ? entry.triggers : []) {
             if (!trigger || typeof trigger !== 'object' || typeof trigger.event !== 'string') continue;
             const rule: PxActionRule = { action: entry.name, event: trigger.event };
             if (target.timeline !== undefined) rule.timeline = target.timeline;
+            if (target.segment !== undefined) rule.segment = target.segment;
             if (target.flowStep !== undefined) rule.flowStep = target.flowStep;
             if (target.flow !== undefined) rule.flow = target.flow;
             if (trigger.element !== undefined) rule.element = trigger.element;
@@ -1147,9 +1219,10 @@ export function conditionRulesOf(entries: PxActionsInput | undefined): Array<PxC
         const target = actionTargetOf(entry);
         const rule: PxConditionRule = { action: entry.name, condition };
         if (target.timeline !== undefined) rule.timeline = target.timeline;
+        if (target.segment !== undefined) rule.segment = target.segment;
         if (target.flowStep !== undefined) rule.flowStep = target.flowStep;
         if (target.flow !== undefined) rule.flow = target.flow;
-        const from = (entry.when?.flowSteps ?? []).filter(id => typeof id === 'string' && id !== '');
+        const from = flowStepKeysOf(entry.when?.flowSteps);
         if (from.length) rule.from = from;
         if (target.behavior !== undefined) rule.behavior = target.behavior;
         if (target.transition !== undefined) rule.transition = target.transition;
@@ -1170,24 +1243,26 @@ export function actionEntryOf(rule: PxActionRule): PxActionEntry {
     if (rule.element !== undefined) trigger.element = rule.element;
     if (rule.selector !== undefined) trigger.selector = rule.selector;
     if (rule.with !== undefined) trigger.with = rule.with;
-    const when: { flowSteps?: Array<string>; condition?: string } = {};
+    const when: { flowSteps?: Array<{ flow: string; step: string }>; condition?: string } = {};
     const from = fromStepsOf(rule);
-    if (from) when.flowSteps = [...from];
+    if (from) when.flowSteps = flowStepRefsOf(from);
     if (rule.condition !== undefined) when.condition = rule.condition;
     const rest = { triggers: [trigger], ...(Object.keys(when).length ? { when } : {}) };
     const leaving = isWhenLeaving(rule.behavior) ? rule.behavior : undefined;
     const stopping = isStopBehavior(rule.behavior) ? rule.behavior : undefined;
     switch (rule.action) {
-        case PxFlowAction.goTo:
-            return { name: rule.action, with: { flowStep: rule.flowStep ?? '', ...(leaving !== undefined ? { whenLeaving: leaving } : {}),
+        case PxFlowAction.goTo: {
+            const ref = rule.flowStep !== undefined ? flowStepOfKey(rule.flowStep) : undefined;
+            return { name: rule.action, with: { flow: ref?.flow ?? rule.flow ?? '', step: ref?.step ?? '', ...(leaving !== undefined ? { whenLeaving: leaving } : {}),
                 ...(rule.transition !== undefined ? { transition: rule.transition } : {}) }, ...rest };
+        }
         case PxFlowAction.next:
         case PxFlowAction.previous:
         case PxFlowAction.nextOrWrap:
-        case PxFlowAction.previousOrWrap: {
-            const args = { ...(rule.flow !== undefined ? { flow: rule.flow } : {}), ...(rule.transition !== undefined ? { transition: rule.transition } : {}) };
-            return { name: rule.action, ...(Object.keys(args).length ? { with: args } : {}), ...rest };
-        }
+        case PxFlowAction.previousOrWrap:
+            return { name: rule.action, with: { flow: rule.flow ?? '', ...(rule.transition !== undefined ? { transition: rule.transition } : {}) }, ...rest };
+        case PxTimelineAction.playSegment:
+            return { name: rule.action, with: { segment: rule.segment ?? '', ...(rule.timeline !== undefined ? { timeline: rule.timeline } : {}) }, ...rest };
         case PxTriggerList.stopPlayback: {
             const args = { ...(rule.timeline !== undefined ? { timeline: rule.timeline } : {}), ...(stopping !== undefined ? { whenStopped: stopping } : {}) };
             return { name: rule.action, ...(Object.keys(args).length ? { with: args } : {}), ...rest };
@@ -1206,32 +1281,105 @@ function isStopBehavior(v: unknown): v is PxStopPlaybackBehavior {
         || v === PxStopPlaybackBehavior.animateToEnd || v === PxStopPlaybackBehavior.animateToEndAndBack;
 }
 
-/** The steps as the engines read them (1.34) — each step's `segment` laid flat on it, its transition segments, and
- *  `initial` on the step its flow's `initialFlowStep` names (the flow `default`: the entry with that id). What is not a
- *  step is left out. @public @advanced */
-export function flowStepViewsOf(steps: ReadonlyArray<PxFlowStep> | undefined, flows: ReadonlyArray<PxFlow> | undefined): Array<PxFlowStepView> {
-    const startOf = initialFlowStepsOf(flows);
+const isRecordValue = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The timeline `name` names in `timelines` (1.35) — the first with it; the alias `default` (or none) is the timeline with
+ *  no name. None when the file lacks it. @internal */
+export function timelineByName(timelines: ReadonlyArray<unknown> | undefined, name: string | undefined): Record<string, unknown> | undefined {
+    const list = Array.isArray(timelines) ? timelines.filter(isRecordValue) : [];
+    if (name === undefined || name === PX_DEFAULT_TIMELINE || name === PX_DEFAULT_ID) {
+        const unnamed = list.find(t => typeof t.name !== 'string');
+        if (unnamed || name === undefined) return unnamed;
+    }
+    return list.find(t => t.name === name);
+}
+
+/** The segment `name` of `timeline` — the first with it; none when it has none. @internal */
+export function segmentByName(timeline: Record<string, unknown> | undefined, name: string): PxTimelineSegment | undefined {
+    const list = timeline && Array.isArray(timeline.segments) ? timeline.segments : [];
+    for (const seg of list) {
+        if (!isRecordValue(seg) || seg.name !== name || typeof seg.inTime !== 'number' || typeof seg.outTime !== 'number') continue;
+        const out: PxTimelineSegment = { name, inTime: seg.inTime, outTime: seg.outTime };
+        if (typeof seg.playbackSpeed === 'number') out.playbackSpeed = seg.playbackSpeed;
+        if (typeof seg.delay === 'number') out.delay = seg.delay;
+        if (typeof seg.iterations === 'number' || seg.iterations === 'infinite') out.iterations = seg.iterations;
+        if (seg.iterationDirection === PxPlaybackDirection.normal || seg.iterationDirection === PxPlaybackDirection.reverse
+            || seg.iterationDirection === PxPlaybackDirection.alternate || seg.iterationDirection === PxPlaybackDirection.alternateReverse) out.iterationDirection = seg.iterationDirection;
+        if (seg.whenFinished === PxWhenFinished.hold || seg.whenFinished === PxWhenFinished.jumpToStart || seg.whenFinished === PxWhenFinished.animateToStart) out.whenFinished = seg.whenFinished;
+        if (isStopBehavior(seg.whenStopped)) out.whenStopped = seg.whenStopped;
+        if (isWhenLeaving(seg.whenLeaving)) out.whenLeaving = seg.whenLeaving;
+        return out;
+    }
+    return undefined;
+}
+
+/** A transition's part as the engines read it — its timeline's name and the segment's range, speed and direction. */
+function transitionPartOf(timeline: string, seg: PxTimelineSegment | undefined): PxTransitionSegment | undefined {
+    if (!seg) return undefined;
+    const part: PxTransitionSegment = { name: seg.name, timeline, inTime: seg.inTime, outTime: seg.outTime };
+    if (typeof seg.playbackSpeed === 'number') part.playbackSpeed = seg.playbackSpeed;
+    if (seg.iterationDirection === PxPlaybackDirection.reverse) part.iterationDirection = PxPlaybackDirection.reverse;
+    return part;
+}
+
+/** The steps of every flow as the engines read them (1.35) — each with its material resolved: its segment's range and
+ *  settings laid flat on it (a step of the whole timeline: none — its timeline's own), its transition parts read off their
+ *  segments, `initial` on the step its flow's `initialStep` names; `id` its KEY ({@link flowStepKey}), `name` its own.
+ *  Not read (the checks say why): a step of a flow with no name, a name used before in its flow, a step with no timeline or
+ *  naming a segment its timeline lacks. @public @advanced */
+export function flowStepViewsOf(flows: ReadonlyArray<PxFlow> | undefined, timelines: ReadonlyArray<unknown> | undefined): Array<PxFlowStepView> {
     const out: Array<PxFlowStepView> = [];
-    for (const step of Array.isArray(steps) ? steps : []) {
-        if (!step || typeof step !== 'object' || typeof step.id !== 'string') continue;
-        const segment = step.segment && typeof step.segment === 'object' ? step.segment : {};
-        const view: PxFlowStepView = { ...segment, id: step.id };
-        if (step.flow !== undefined) view.flow = step.flow;
-        if (step.inTransitionSegment && typeof step.inTransitionSegment === 'object') view.inTransitionSegment = step.inTransitionSegment;
-        if (step.outTransitionSegment && typeof step.outTransitionSegment === 'object') view.outTransitionSegment = step.outTransitionSegment;
-        if (startOf.get(step.flow ?? PX_DEFAULT_ID) === step.id) view.initial = true;
-        out.push(view);
+    const seen = new Set<string>();
+    for (const flow of Array.isArray(flows) ? flows : []) {
+        if (!isRecordValue(flow) || typeof flow.name !== 'string' || flow.name === '') continue;
+        for (const step of Array.isArray(flow.steps) ? flow.steps : []) {
+            if (!isRecordValue(step) || typeof step.name !== 'string' || typeof step.timeline !== 'string') continue;
+            const key = flowStepKey(flow.name, step.name);
+            if (seen.has(key)) continue;
+            const timeline = timelineByName(timelines, step.timeline);
+            const seg = typeof step.segment === 'string' ? segmentByName(timeline, step.segment) : undefined;
+            if (typeof step.segment === 'string' && !seg) continue;
+            seen.add(key);
+            const view: PxFlowStepView = { id: key, name: step.name, flow: flow.name, timeline: step.timeline };
+            if (seg) {
+                view.segment = seg.name;
+                view.inTime = seg.inTime;
+                view.outTime = seg.outTime;
+                if (seg.playbackSpeed !== undefined) view.playbackSpeed = seg.playbackSpeed;
+                if (seg.delay !== undefined) view.delay = seg.delay;
+                if (seg.iterations !== undefined) view.iterations = seg.iterations;
+                if (seg.iterationDirection !== undefined) view.iterationDirection = seg.iterationDirection;
+                if (seg.whenFinished !== undefined) view.whenFinished = seg.whenFinished;
+                if (seg.whenStopped !== undefined) view.whenStopped = seg.whenStopped;
+                if (seg.whenLeaving !== undefined) view.whenLeaving = seg.whenLeaving;
+            }
+            const inPart = typeof step.inTransitionSegment === 'string' ? transitionPartOf(step.timeline, segmentByName(timeline, step.inTransitionSegment)) : undefined;
+            const outPart = typeof step.outTransitionSegment === 'string' ? transitionPartOf(step.timeline, segmentByName(timeline, step.outTransitionSegment)) : undefined;
+            if (inPart) view.inTransitionSegment = inPart;
+            if (outPart) view.outTransitionSegment = outPart;
+            if (flow.initialStep === step.name) view.initial = true;
+            out.push(view);
+        }
     }
     return out;
 }
 
-/** Where each flow starts, as the file says it (`flows[].initialFlowStep`, 1.33) — by flow id. @public @advanced */
+/** Where each flow starts, as the file says it (`flows[].initialStep`, 1.35) — by flow name, the step's KEY. @public @advanced */
 export function initialFlowStepsOf(flows: ReadonlyArray<PxFlow> | undefined): ReadonlyMap<string, string> {
     const out = new Map<string, string>();
     for (const flow of Array.isArray(flows) ? flows : []) {
-        if (flow && typeof flow === 'object' && typeof flow.id === 'string' && typeof flow.initialFlowStep === 'string' && !out.has(flow.id)) {
-            out.set(flow.id, flow.initialFlowStep);
+        if (flow && typeof flow === 'object' && typeof flow.name === 'string' && typeof flow.initialStep === 'string' && !out.has(flow.name)) {
+            out.set(flow.name, flowStepKey(flow.name, flow.initialStep));
         }
+    }
+    return out;
+}
+
+/** The flows the file does not take out (1.35) — what plays when the page says nothing; in order. @internal */
+export function unparkedFlowNamesOf(flows: ReadonlyArray<PxFlow> | undefined): Array<string> {
+    const out: Array<string> = [];
+    for (const flow of Array.isArray(flows) ? flows : []) {
+        if (isRecordValue(flow) && typeof flow.name === 'string' && flow.name !== '' && flow.parked !== true && !out.includes(flow.name)) out.push(flow.name);
     }
     return out;
 }
@@ -1243,7 +1391,7 @@ export function initialFlowStepsOf(flows: ReadonlyArray<PxFlow> | undefined): Re
  *  is not read (`validateDocument` warns). @public @advanced */
 export function resolveTriggers(rules: ReadonlyArray<PxActionRule> | undefined, stepIds: ReadonlyArray<string> = []): PxResolvedTriggers {
     const specs = new Map<string, PxTriggerEventSpec>();
-    if (!Array.isArray(rules)) return { startPlayback: [], playPlayback: [], stopPlayback: [], pausePlayback: [], resumePlayback: [], flows: [], specs };
+    if (!Array.isArray(rules)) return { startPlayback: [], playPlayback: [], stopPlayback: [], pausePlayback: [], resumePlayback: [], flows: [], segments: [], specs };
     const listOf = (list: PxTriggerList): ReadonlyArray<string> => ruleKeysOf(allowedTriggerEvents(list), rules.filter(r => r.action === list), specs);
     const startPlayback = listOf(PxTriggerList.startPlayback);
     const playPlayback = listOf(PxTriggerList.playPlayback);
@@ -1271,7 +1419,17 @@ export function resolveTriggers(rules: ReadonlyArray<PxActionRule> | undefined, 
             flows.push(trigger);
         }
     }
-    return { startPlayback, playPlayback, stopPlayback, pausePlayback, resumePlayback, flows, specs };
+    // `timeline.playSegment` (1.35): one trigger per timeline and segment
+    const segments: Array<{ timeline?: string; segment: string; keys: Array<string> }> = [];
+    for (const rule of rules) {
+        if (rule.action !== PxTimelineAction.playSegment || typeof rule.segment !== 'string' || !isPageEventRule(rule)) continue;
+        const spec = ruleSpecOf(rule);
+        specs.set(spec.key, spec);
+        const same = segments.find(t => t.timeline === rule.timeline && t.segment === rule.segment);
+        if (same) { if (!same.keys.includes(spec.key)) same.keys.push(spec.key); continue; }
+        segments.push({ ...(rule.timeline !== undefined ? { timeline: rule.timeline } : {}), segment: rule.segment, keys: [spec.key] });
+    }
+    return { startPlayback, playPlayback, stopPlayback, pausePlayback, resumePlayback, flows, segments, specs };
 }
 
 /** What {@link triggerIssues} reports. @public @advanced */
@@ -1415,6 +1573,7 @@ export function triggerKeys(triggers: PxResolvedTriggers): ReadonlyArray<string>
     const add = (list: ReadonlyArray<string>): void => { for (const k of list) if (!keys.includes(k)) keys.push(k); };
     add(triggers.startPlayback); add(triggers.playPlayback); add(triggers.stopPlayback); add(triggers.pausePlayback); add(triggers.resumePlayback);
     for (const s of triggers.flows) add(s.keys);
+    for (const s of triggers.segments) add(s.keys);
     return keys;
 }
 
@@ -1757,7 +1916,7 @@ export function deriveRuntimeView(doc: PxDocument): PxAnimatorRuntimeConfig | un
     // folded down here, so the engines/effects/drivers never branch on it; the entries of `actions` and the steps are
     // laid flat beside it (1.33) — `actionRules`, `flowStepViews`.
     let view = resolveAnimatorTimeline(source as PxAnimatorRuntimeConfig);
-    view = { ...view, actionRules: actionRulesOf(view.actions), conditionRules: conditionRulesOf(view.actions), flowStepViews: flowStepViewsOf(view.flowSteps, view.flows) };
+    view = { ...view, actionRules: actionRulesOf(view.actions), conditionRules: conditionRulesOf(view.actions), flowStepViews: flowStepViewsOf(view.flows, (cfg as PxAnimatorConfig).timelines) };
     // Resolve the window (first-use review §4) — the ONE place, so every engine just reads
     // `duration`: an absent `outTime` means the max raw keyframe time, else the old default;
     // a `playbackSpeed` that is not a positive finite number is ignored (it would stall or reverse the playback).
@@ -1838,7 +1997,6 @@ export function resolveAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimato
     // starts it" — copied as it is
     // an unchecked document may carry anything there — what is not a list is no rules (the old map: nothing starts it)
     if (cfg.actions !== undefined) flat.actions = Array.isArray(cfg.actions) ? [...cfg.actions] : [];
-    if (cfg.flowSteps !== undefined) flat.flowSteps = Array.isArray(cfg.flowSteps) ? [...cfg.flowSteps] : [];
 
     // `engine` is shared by every timeline type: how the attributes get updated.
     if (timeline.engine !== undefined) flat.engine = timeline.engine;
@@ -1883,7 +2041,7 @@ export const PX_DEFAULT_TIMELINE = '';
  *  is not read (`timelineIssues` says so). @public @advanced */
 export function defaultTimelineOf(cfg: Pick<PxAnimatorRuntimeConfig, 'timelines'> | undefined): PxTimeline | undefined {
     const list = Array.isArray(cfg?.timelines) ? cfg.timelines : [];
-    return list.find((t): t is PxTimeline => t !== null && typeof t === 'object' && typeof t.id !== 'string');
+    return list.find((t): t is PxTimeline => t !== null && typeof t === 'object' && typeof t.name !== 'string');
 }
 
 /** True when a step's segment (or a view of a step) is a part of the default timeline: it names no timeline, or
@@ -1957,11 +2115,10 @@ export function nestAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorCo
     if (!cfg || cfg.timelines !== undefined) return cfg;
 
     const { timelineSource, scroll, actions, actionRules: _rules, conditionRules: _conditions, flowStepViews: _views, whenStopped, whenOutOfView, whenLeaving, delay, iterations, direction, fill, resetOnFinish,
-            whenFinished, whenIdle, inViewThreshold, inViewDebounce, flowSteps, flows,
+            whenFinished, whenIdle, inViewThreshold, inViewDebounce, flows,
             duration, inTime, playbackSpeed, engine, frameRate, ...shared } = cfg;
     // the flow steps and the flows sit at the animator's root, beside the timelines
     const withFlowSteps = (nested: PxAnimatorConfig): PxAnimatorConfig => {
-        if (flowSteps !== undefined && flowSteps.length > 0) nested.flowSteps = [...flowSteps];
         if (flows !== undefined && flows.length > 0) nested.flows = [...flows];
         return nested;
     };

@@ -16,6 +16,7 @@ import {
     type PxPlayExecutor,
     PxFlowAction,
     PxStopPlaybackBehavior,
+    PxTimelineAction,
     PxTriggerList,
     PxWhenLeaving,
     type PxConditionRule,
@@ -26,10 +27,14 @@ const isWhenLeaving = (v: string): v is PxWhenLeaving => v === PxWhenLeaving.jum
 const isStopBehavior = (v: string): v is PxStopPlaybackBehavior => v === PxStopPlaybackBehavior.jumpToStart || v === PxStopPlaybackBehavior.animateToStart
     || v === PxStopPlaybackBehavior.jumpToEnd || v === PxStopPlaybackBehavior.animateToEnd || v === PxStopPlaybackBehavior.animateToEndAndBack;
 import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
+import { describeFlowStepKey } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxEngineAnimationPlayerApi } from '../shared/PxAnimatorWebTypes';
 import { webRaf } from '../shared/PxWebRaf';
 import { createVisibilityGate } from './PxVisibilityGate';
+
+/** What a `timeline.playSegment` rule asks the player (1.35) — a play request: `timeline` none, the first. @internal */
+export type PxPlaySegmentRequest = (timeline: string | undefined, segment: string) => void;
 
 /** The diagnostic each kind of trigger problem is reported as. */
 function triggerIssueCode(kind: PxTriggerIssueKind): PxDiagnosticCode {
@@ -86,7 +91,7 @@ export function setupEngineTriggers(
     const report = diag ?? createDiagnostics(undefined, '[PxAnimator]');
     reportTriggerProblems(config, report);
     for (const issue of flowStepReferenceIssues(config)) report.warn(PxDiagnosticKind.document, PxDiagnosticCode.flowStepNotFound, issue);
-    for (const id of duplicateFlowStepIds(config.flowSteps)) report.warn(PxDiagnosticKind.document, PxDiagnosticCode.flowStepIdDuplicate, id);
+    for (const key of duplicateFlowStepIds(config.flows)) report.warn(PxDiagnosticKind.document, PxDiagnosticCode.flowStepIdDuplicate, describeFlowStepKey(key));
 
     const root = api.getRootElement();
     if (!root) {
@@ -118,6 +123,7 @@ export function wireTriggers(
     report: PxDiagnostics,
     sources?: PxConditionSources,
     onStepChange?: (listener: () => void) => () => void,
+    playSegment?: PxPlaySegmentRequest,
 ): () => void {
     // Everything attached below registers its own undo here, so one call detaches it all.
     const cleanups: Array<() => void> = [];
@@ -144,11 +150,12 @@ export function wireTriggers(
         const stopping = rule.behavior !== undefined && isStopBehavior(rule.behavior) ? rule.behavior : undefined;
         const moves = flows && !flows.isHeld() ? flows : undefined;
         switch (rule.action) {
-            case PxFlowAction.goTo: if (rule.flowStep !== undefined) moves?.controls.goTo({ flowStep: rule.flowStep, whenLeaving: leaving, transition: rule.transition }); break;
-            case PxFlowAction.next: moves?.controls.next({ transition: rule.transition }); break;
-            case PxFlowAction.previous: moves?.controls.previous({ transition: rule.transition }); break;
-            case PxFlowAction.nextOrWrap: moves?.controls.nextOrWrap({ transition: rule.transition }); break;
-            case PxFlowAction.previousOrWrap: moves?.controls.previousOrWrap({ transition: rule.transition }); break;
+            case PxFlowAction.goTo: if (rule.flowStep !== undefined) moves?.controls.goTo(rule.flowStep, leaving, rule.transition); break;
+            case PxFlowAction.next: moves?.controls.next(rule.transition); break;
+            case PxFlowAction.previous: moves?.controls.previous(rule.transition); break;
+            case PxFlowAction.nextOrWrap: moves?.controls.nextOrWrap(rule.transition); break;
+            case PxFlowAction.previousOrWrap: moves?.controls.previousOrWrap(rule.transition); break;
+            case PxTimelineAction.playSegment: if (rule.segment !== undefined) playSegment?.(rule.timeline, rule.segment); break;
             case PxTriggerList.startPlayback: gate.requestStart(false, () => executor.startPlayback()); break;
             case PxTriggerList.playPlayback: gate.requestStart(false, () => executor.playPlayback()); break;
             case PxTriggerList.resumePlayback: executor.resumePlayback(); break;
@@ -175,13 +182,15 @@ export function wireTriggers(
                 if (!s.keys.includes(event)) continue;
                 // the entry's hand-over (1.34) travels with it
                 const transition = s.transition;
-                if (s.action === PxFlowAction.next) flows.controls.next({ transition });
-                else if (s.action === PxFlowAction.previous) flows.controls.previous({ transition });
-                else if (s.action === PxFlowAction.nextOrWrap) flows.controls.nextOrWrap({ transition });
-                else if (s.action === PxFlowAction.previousOrWrap) flows.controls.previousOrWrap({ transition });
-                else if (s.flowStep !== undefined) flows.controls.goTo({ flowStep: s.flowStep, whenLeaving: leaving, transition });
+                if (s.action === PxFlowAction.next) flows.controls.next(transition);
+                else if (s.action === PxFlowAction.previous) flows.controls.previous(transition);
+                else if (s.action === PxFlowAction.nextOrWrap) flows.controls.nextOrWrap(transition);
+                else if (s.action === PxFlowAction.previousOrWrap) flows.controls.previousOrWrap(transition);
+                else if (s.flowStep !== undefined) flows.controls.goTo(s.flowStep, leaving, transition);
             }
         }
+        // `timeline.playSegment` (1.35): a play request — the player's
+        if (playSegment) for (const s of trigger.segments) if (s.keys.includes(event)) playSegment(s.timeline, s.segment);
         switch (triggerActionFor(trigger, executor.state(), event, whenFinished)) {
             case PxTriggerAction.startPlayback: gate.requestStart(direct, () => executor.startPlayback()); break;
             case PxTriggerAction.playPlayback: gate.requestStart(direct, () => executor.playPlayback()); break;

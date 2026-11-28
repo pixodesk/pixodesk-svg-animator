@@ -1607,13 +1607,41 @@
                 "flowSteps": {
                   "type": "array",
                   "items": {
-                    "type": "string"
+                    "type": "object",
+                    "properties": {
+                      "flow": {
+                        "type": "string"
+                      },
+                      "step": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "flow",
+                      "step"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "timelineSegments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "timeline": {
+                        "type": "string"
+                      },
+                      "segment": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "timeline"
+                    ],
+                    "additionalProperties": false
                   }
                 }
               },
-              "required": [
-                "flowSteps"
-              ],
               "additionalProperties": false
             }
           },
@@ -3055,8 +3083,81 @@
         {
           "type": "object",
           "properties": {
-            "id": {
+            "name": {
               "type": "string"
+            },
+            "parked": {
+              "type": "boolean"
+            },
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "inTime": {
+                    "type": "number"
+                  },
+                  "outTime": {
+                    "type": "number"
+                  },
+                  "playbackSpeed": {
+                    "type": "number"
+                  },
+                  "delay": {
+                    "type": "number"
+                  },
+                  "iterations": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "const": "infinite"
+                      }
+                    ]
+                  },
+                  "iterationDirection": {
+                    "enum": [
+                      "normal",
+                      "reverse",
+                      "alternate",
+                      "alternateReverse"
+                    ]
+                  },
+                  "whenFinished": {
+                    "enum": [
+                      "hold",
+                      "jumpToStart",
+                      "animateToStart"
+                    ]
+                  },
+                  "whenStopped": {
+                    "enum": [
+                      "jumpToStart",
+                      "animateToStart",
+                      "jumpToEnd",
+                      "animateToEnd",
+                      "animateToEndAndBack"
+                    ]
+                  },
+                  "whenLeaving": {
+                    "enum": [
+                      "jump",
+                      "animateToEnd",
+                      "animateToStart"
+                    ]
+                  }
+                },
+                "required": [
+                  "name",
+                  "inTime",
+                  "outTime"
+                ],
+                "additionalProperties": false
+              }
             },
             "type": {
               "const": "time"
@@ -3149,8 +3250,11 @@
         {
           "type": "object",
           "properties": {
-            "id": {
+            "name": {
               "type": "string"
+            },
+            "parked": {
+              "type": "boolean"
             },
             "type": {
               "const": "scroll"
@@ -3495,143 +3599,18 @@
             "$ref": "#/$defs/Timeline"
           }
         },
-        "flowSteps": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "flow": {
-                "type": "string"
-              },
-              "segment": {
-                "type": "object",
-                "properties": {
-                  "timeline": {
-                    "type": "string"
-                  },
-                  "inTime": {
-                    "type": "number"
-                  },
-                  "outTime": {
-                    "type": "number"
-                  },
-                  "playbackSpeed": {
-                    "type": "number"
-                  },
-                  "delay": {
-                    "type": "number"
-                  },
-                  "iterations": {
-                    "anyOf": [
-                      {
-                        "type": "number"
-                      },
-                      {
-                        "const": "infinite"
-                      }
-                    ]
-                  },
-                  "iterationDirection": {
-                    "enum": [
-                      "normal",
-                      "reverse",
-                      "alternate",
-                      "alternateReverse"
-                    ]
-                  },
-                  "whenFinished": {
-                    "enum": [
-                      "hold",
-                      "jumpToStart",
-                      "animateToStart"
-                    ]
-                  },
-                  "whenStopped": {
-                    "enum": [
-                      "jumpToStart",
-                      "animateToStart",
-                      "jumpToEnd",
-                      "animateToEnd",
-                      "animateToEndAndBack"
-                    ]
-                  },
-                  "whenLeaving": {
-                    "enum": [
-                      "jump",
-                      "animateToEnd",
-                      "animateToStart"
-                    ]
-                  }
-                },
-                "additionalProperties": false
-              },
-              "inTransitionSegment": {
-                "type": "object",
-                "properties": {
-                  "timeline": {
-                    "type": "string"
-                  },
-                  "inTime": {
-                    "type": "number"
-                  },
-                  "outTime": {
-                    "type": "number"
-                  },
-                  "playbackSpeed": {
-                    "type": "number"
-                  },
-                  "iterationDirection": {
-                    "enum": [
-                      "normal",
-                      "reverse"
-                    ]
-                  }
-                },
-                "additionalProperties": false
-              },
-              "outTransitionSegment": {
-                "type": "object",
-                "properties": {
-                  "timeline": {
-                    "type": "string"
-                  },
-                  "inTime": {
-                    "type": "number"
-                  },
-                  "outTime": {
-                    "type": "number"
-                  },
-                  "playbackSpeed": {
-                    "type": "number"
-                  },
-                  "iterationDirection": {
-                    "enum": [
-                      "normal",
-                      "reverse"
-                    ]
-                  }
-                },
-                "additionalProperties": false
-              }
-            },
-            "required": [
-              "id"
-            ],
-            "additionalProperties": false
-          }
-        },
         "flows": {
           "type": "array",
           "items": {
             "type": "object",
             "properties": {
-              "id": {
+              "name": {
                 "type": "string"
               },
-              "initialFlowStep": {
+              "parked": {
+                "type": "boolean"
+              },
+              "initialStep": {
                 "type": "string"
               },
               "transition": {
@@ -3681,10 +3660,38 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "steps": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "timeline": {
+                      "type": "string"
+                    },
+                    "segment": {
+                      "type": "string"
+                    },
+                    "inTransitionSegment": {
+                      "type": "string"
+                    },
+                    "outTransitionSegment": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "timeline"
+                  ],
+                  "additionalProperties": false
+                }
               }
             },
             "required": [
-              "id"
+              "name"
             ],
             "additionalProperties": false
           }
@@ -3780,7 +3787,20 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -3882,7 +3902,20 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -3992,7 +4025,20 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -4094,7 +4140,20 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -4196,7 +4255,142 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "condition": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "const": "timeline.playSegment"
+                  },
+                  "with": {
+                    "type": "object",
+                    "properties": {
+                      "timeline": {
+                        "type": "string"
+                      },
+                      "segment": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "segment"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "triggers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "event": {
+                          "enum": [
+                            "load",
+                            "hoverIn",
+                            "hoverOut",
+                            "click",
+                            "pointerDown",
+                            "pointerUp",
+                            "keyDown",
+                            "keyUp"
+                          ]
+                        },
+                        "element": {
                           "type": "string"
+                        },
+                        "selector": {
+                          "type": "string"
+                        },
+                        "with": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "code": {
+                              "type": "string"
+                            },
+                            "ctrlKey": {
+                              "type": "boolean"
+                            },
+                            "shiftKey": {
+                              "type": "boolean"
+                            },
+                            "altKey": {
+                              "type": "boolean"
+                            },
+                            "metaKey": {
+                              "type": "boolean"
+                            },
+                            "metaOrCtrlKey": {
+                              "type": "boolean"
+                            },
+                            "button": {
+                              "type": "number"
+                            },
+                            "pointerType": {
+                              "enum": [
+                                "mouse",
+                                "touch",
+                                "pen"
+                              ]
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "flowSteps": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -4220,7 +4414,10 @@
                   "with": {
                     "type": "object",
                     "properties": {
-                      "flowStep": {
+                      "flow": {
+                        "type": "string"
+                      },
+                      "step": {
                         "type": "string"
                       },
                       "whenLeaving": {
@@ -4280,7 +4477,8 @@
                       }
                     },
                     "required": [
-                      "flowStep"
+                      "flow",
+                      "step"
                     ],
                     "additionalProperties": false
                   },
@@ -4358,7 +4556,20 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -4434,6 +4645,9 @@
                         "additionalProperties": false
                       }
                     },
+                    "required": [
+                      "flow"
+                    ],
                     "additionalProperties": false
                   },
                   "triggers": {
@@ -4510,7 +4724,20 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -4586,6 +4813,9 @@
                         "additionalProperties": false
                       }
                     },
+                    "required": [
+                      "flow"
+                    ],
                     "additionalProperties": false
                   },
                   "triggers": {
@@ -4662,7 +4892,20 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -4738,6 +4981,9 @@
                         "additionalProperties": false
                       }
                     },
+                    "required": [
+                      "flow"
+                    ],
                     "additionalProperties": false
                   },
                   "triggers": {
@@ -4814,7 +5060,20 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -4890,6 +5149,9 @@
                         "additionalProperties": false
                       }
                     },
+                    "required": [
+                      "flow"
+                    ],
                     "additionalProperties": false
                   },
                   "triggers": {
@@ -4966,7 +5228,20 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "condition": {
@@ -5010,13 +5285,41 @@
                       "flowSteps": {
                         "type": "array",
                         "items": {
-                          "type": "string"
+                          "type": "object",
+                          "properties": {
+                            "flow": {
+                              "type": "string"
+                            },
+                            "step": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "flow",
+                            "step"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "timelineSegments": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "timeline": {
+                              "type": "string"
+                            },
+                            "segment": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "timeline"
+                          ],
+                          "additionalProperties": false
                         }
                       }
                     },
-                    "required": [
-                      "flowSteps"
-                    ],
                     "additionalProperties": false
                   }
                 },

@@ -528,7 +528,8 @@ export function composeApiExtras<T extends PxApiExtrasTarget>(api: T, cfg: PxApi
     const full = api as T & PxApiExtras;
     full.playExecutor = executor;
     full.timeline = playback;
-    full.flow = api.flowRuntime ? api.flowRuntime.controls : NO_FLOW_CONTROLS;
+    // the page's flow handles are the planned player's (1.35); one engine moves none
+    full.flow = NO_FLOW_CONTROLS;
     // destroy() invalidates a pending watcher — otherwise it rAF-loops forever on a dead animator
     if (full.destroy) {
         const destroyEngine = full.destroy.bind(full);
@@ -596,12 +597,12 @@ export function forwardFlowControls(
     write: (call: PxPlaybackWrite, run: (state: PxFlowControls) => void) => void,
 ): PxFlowControls {
     return {
-        "next": (flow) => write(PxPlaybackWrite.flowNext, st => st.next(flow)),
-        "previous": (flow) => write(PxPlaybackWrite.flowPrevious, st => st.previous(flow)),
-        "nextOrWrap": (flow) => write(PxPlaybackWrite.flowNextOrWrap, st => st.nextOrWrap(flow)),
-        "previousOrWrap": (flow) => write(PxPlaybackWrite.flowPreviousOrWrap, st => st.previousOrWrap(flow)),
-        "goTo": (state) => write(PxPlaybackWrite.flowGoTo, st => st.goTo(state)),
-        "get": (flow) => target()?.get(flow) ?? [],
+        "next": (options) => write(PxPlaybackWrite.flowNext, st => st.next(options)),
+        "previous": (options) => write(PxPlaybackWrite.flowPrevious, st => st.previous(options)),
+        "nextOrWrap": (options) => write(PxPlaybackWrite.flowNextOrWrap, st => st.nextOrWrap(options)),
+        "previousOrWrap": (options) => write(PxPlaybackWrite.flowPreviousOrWrap, st => st.previousOrWrap(options)),
+        "goTo": (step, options) => write(PxPlaybackWrite.flowGoTo, st => st.goTo(step, options)),
+        "get": () => target()?.get(),
         "getAll": () => target()?.getAll() ?? [],
     };
 }

@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSvgAnimationPlayer as createPlayer } from '../index';
-import { PxDiagnosticCode, PxStepEvent, type PxActionEntry, type PxActions, type PxDocument, type PxFlowStep, type PxFlowStepSegment } from '@pixodesk/svg-animator-core';
+import { PxDiagnosticCode, PxStepEvent, type PxActionEntry, type PxActions, type PxDocument, type PxFlowStep, type PxTimelineSegment } from '@pixodesk/svg-animator-core';
 
 /** Every player a test makes is destroyed after it — a live frame loop otherwise outlives its test's fake timers. */
 const made: Array<ReturnType<typeof createPlayer>> = [];
@@ -18,26 +18,30 @@ const createSvgAnimationPlayer: typeof createPlayer = (options) => {
 };
 
 /** Opacity runs 0 → 1 over content 0…3000 ms, so the opacity says where the playhead is (content ms / 3000). */
-/** The test's states by id, written as the file's list in that order. */
-// 1.33: a step's "at its end, go there" is an entry of `actions` (`flowStep.finished`, `when.flowSteps`) and its timing is
-// its `segment` (1.34; `timelineOptions` in 1.33) — the helper takes both flat on the step, as the tests read it, and writes them as the file has them.
+/** The test's states by name, written as the steps of the flow `f` in that order — each with a window or settings plays
+ *  a segment of the default timeline named after it, one with none the whole timeline. */
+// 1.33: a step's "at its end, go there" is an entry of `actions` (`flowStep.finished`, `when.flowSteps`); 1.35: its
+// timing is a segment of its timeline — the helper takes both flat on the step, as the tests read it, and writes them as the file has them.
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 /** What a step does at its end, as the test writes it on the step: an entry of `actions` without its triggers and `when`. */
 type AtEnd = DistributiveOmit<PxActionEntry, 'triggers' | 'when'>;
-type TestStep = Omit<PxFlowStepSegment, 'whenFinished'> & { whenFinished?: PxFlowStepSegment['whenFinished'] | AtEnd };
-function doc(byId: Record<string, TestStep>, actions: PxActions = [{ name: 'timeline.start', triggers: [{ event: 'load' }] }]): PxDocument {
+type TestStep = Partial<Omit<PxTimelineSegment, 'name' | 'whenFinished'>> & { whenFinished?: PxTimelineSegment['whenFinished'] | AtEnd };
+function doc(byName: Record<string, TestStep>, actions: PxActions = [{ name: 'timeline.start', triggers: [{ event: 'load' }] }]): PxDocument {
     const atEnd: PxActions = [];
-    const states: Array<PxFlowStep> = Object.entries(byId).map(([id, { whenFinished, ...options }]) => {
-        if (whenFinished === undefined || typeof whenFinished === 'string') {
-            const all = whenFinished === undefined ? options : { ...options, whenFinished };
-            return Object.keys(all).length ? { id, segment: all } : { id };
-        }
-        atEnd.push({ ...whenFinished, triggers: [{ event: PxStepEvent.finished }], when: { flowSteps: [id] } });
-        return Object.keys(options).length ? { id, segment: options } : { id };
+    const segments: Array<PxTimelineSegment> = [];
+    const stepOf = (name: string, settings: Partial<Omit<PxTimelineSegment, 'name'>>): PxFlowStep => {
+        if (!Object.keys(settings).length) return { name, timeline: 'default' };
+        segments.push({ name, inTime: 0, outTime: 3000, ...settings });
+        return { name, timeline: 'default', segment: name };
+    };
+    const steps: Array<PxFlowStep> = Object.entries(byName).map(([name, { whenFinished, ...options }]) => {
+        if (whenFinished === undefined || typeof whenFinished === 'string') return stepOf(name, whenFinished === undefined ? options : { ...options, whenFinished });
+        atEnd.push({ ...whenFinished, triggers: [{ event: PxStepEvent.finished }], when: { flowSteps: [{ flow: 'f', step: name }] } });
+        return stepOf(name, options);
     });
     return {
         type: 'svg', viewBox: '0 0 10 10',
-        animator: { timelines: [{ engine: 'js', outTime: 3000 }], flowSteps: states, actions: [...actions, ...atEnd] },
+        animator: { timelines: [{ engine: 'js', outTime: 3000, segments }], flows: [{ name: 'f', steps }], actions: [...actions, ...atEnd] },
         children: [
             { type: 'rect', id: 'r', width: 10, height: 10,
               animate: { opacity: { keyframes: [{ time: 0, value: 0 }, { time: 3000, value: 1 }] } } },
@@ -47,7 +51,7 @@ function doc(byId: Record<string, TestStep>, actions: PxActions = [{ name: 'time
 }
 
 const THREE = {
-    intro:   { inTime: 0,    outTime: 1000, whenFinished: { name: 'flow.next' as const } },
+    intro:   { inTime: 0,    outTime: 1000, whenFinished: { name: 'flow.next' as const, with: { flow: 'f' } } },
     loop:    { inTime: 1000, outTime: 2000, iterations: 'infinite' as const },
     success: { inTime: 2000, outTime: 3000 },
 };
@@ -70,7 +74,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
 
     it('starts in the first state and plays only its part', () => {
         const api = createSvgAnimationPlayer({ document: doc(THREE), container: '#box' });
-        expect(api.flow.get()).toEqual(['intro']);
+        expect(api.flow.get()).toEqual('intro');
         expect(api.flow.getAll()).toEqual(['intro', 'loop', 'success']);
         vi.advanceTimersByTime(500);
         expect(contentMs()).toBeGreaterThan(400);
@@ -82,10 +86,10 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         const changes: Array<[string, string]> = [];
         const api = createSvgAnimationPlayer({ document: doc(THREE), container: '#box', onFlowStepChange: (s, p) => changes.push([s, p]) });
         vi.advanceTimersByTime(1200);
-        expect(api.flow.get()).toEqual(['loop']);
+        expect(api.flow.get()).toEqual('loop');
         expect(changes).toEqual([['loop', 'intro']]);
         vi.advanceTimersByTime(1500);
-        expect(api.flow.get()).toEqual(['loop']);
+        expect(api.flow.get()).toEqual('loop');
         expect(contentMs()).toBeGreaterThanOrEqual(1000);
         expect(contentMs()).toBeLessThanOrEqual(2000);
         expect(api.timeline.getState()).toBe('playing');
@@ -94,8 +98,8 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
     it('goTo from code changes and plays; a state that ends holds its last frame, finished', () => {
         const api = createSvgAnimationPlayer({ document: doc(THREE), container: '#box' });
         vi.advanceTimersByTime(100);
-        api.flow.goTo({ flowStep: 'success' });
-        expect(api.flow.get()).toEqual(['success']);
+        api.flow.goTo('success');
+        expect(api.flow.get()).toEqual('success');
         vi.advanceTimersByTime(1200);
         expect(contentMs()).toBeCloseTo(3000, 0);
         expect(api.timeline.getState()).toBe('finished');
@@ -103,10 +107,10 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
 
     it('an id the file does not have is ignored; going to the current state does nothing', () => {
         const api = createSvgAnimationPlayer({ document: doc(THREE), container: '#box' });
-        api.flow.goTo({ flowStep: 'nope' });
-        expect(api.flow.get()).toEqual(['intro']);
+        api.flow.goTo('nope');
+        expect(api.flow.get()).toEqual('intro');
         vi.advanceTimersByTime(300);
-        api.flow.goTo({ flowStep: 'intro' });
+        api.flow.goTo('intro');
         vi.advanceTimersByTime(100);
         expect(contentMs()).toBeGreaterThan(300);   // not restarted
     });
@@ -115,55 +119,55 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
     it('nextOrWrap after the last goes to the first; previousOrWrap before the first, to the last', () => {
         const api = createSvgAnimationPlayer({ document: doc(THREE, []), container: '#box' });
         api.flow.previousOrWrap();
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
         api.flow.nextOrWrap();
-        expect(api.flow.get()).toEqual(['intro']);
+        expect(api.flow.get()).toEqual('intro');
     });
 
     it('1.30: next on the last step and previous on the first do nothing', () => {
         const api = createSvgAnimationPlayer({ document: doc(THREE, []), container: '#box' });
         api.flow.previous();
-        expect(api.flow.get()).toEqual(['intro']);
-        api.flow.goTo({ flowStep: 'success' });
+        expect(api.flow.get()).toEqual('intro');
+        api.flow.goTo('success');
         api.flow.next();
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
     });
 
     it('an entry names a flowStep: `flow.goTo` success on a click', () => {
-        const api = createSvgAnimationPlayer({ document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flowStep: 'success' }, triggers: [{ event: 'click' }] }]), container: '#box' });
+        const api = createSvgAnimationPlayer({ document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click' }] }]), container: '#box' });
         vi.advanceTimersByTime(100);
         document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
     });
 
     it('an event on one element of the picture, and one on an element of the page', () => {
         const api = createSvgAnimationPlayer({
             // 1.30: `flow.nextOrWrap`, so the page button is seen to move the flow from the last step
-            document: doc(THREE, [{ name: 'flow.goTo', with: { flowStep: 'success' }, triggers: [{ event: 'click', element: '#btn' }] }, { name: 'flow.nextOrWrap', triggers: [{ event: 'click', selector: '.next' }] }]),
+            document: doc(THREE, [{ name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click', element: '#btn' }] }, { name: 'flow.nextOrWrap', with: { flow: 'f' }, triggers: [{ event: 'click', selector: '.next' }] }]),
             container: '#box',
         });
         document.querySelector('rect')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        expect(api.flow.get()).toEqual(['intro']);           // not that element
+        expect(api.flow.get()).toEqual('intro');           // not that element
         document.querySelector('circle')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));   // its fresh id is followed
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
         document.querySelector('button.next')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        expect(api.flow.get()).toEqual(['intro']);           // after the last, the first
+        expect(api.flow.get()).toEqual('intro');           // after the last, the first
     });
 
     it('a key, narrowed by `with` — heard while the picture is in view and no field has the focus', () => {
         const api = createSvgAnimationPlayer({
-            document: doc(THREE, [{ name: 'flow.next', triggers: [{ event: 'keyDown', with: { key: 'Enter', metaOrCtrlKey: true } }] }]),
+            document: doc(THREE, [{ name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: 'keyDown', with: { key: 'Enter', metaOrCtrlKey: true } }] }]),
             container: '#box',
         });
         const svg = document.querySelector('svg');
         if (!svg) throw new Error('no svg');
         vi.spyOn(svg, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 100, 100));
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-        expect(api.flow.get()).toEqual(['intro']);           // without ⌘ / Ctrl
+        expect(api.flow.get()).toEqual('intro');           // without ⌘ / Ctrl
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true }));
-        expect(api.flow.get()).toEqual(['loop']);
+        expect(api.flow.get()).toEqual('loop');
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true }));
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
     });
 
     it('`whenLeaving: animateToEnd` finishes the pass before the next state plays', () => {
@@ -172,15 +176,15 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
             container: '#box',
         });
         vi.advanceTimersByTime(1300);                    // intro done, 300 ms into the loop
-        expect(api.flow.get()).toEqual(['loop']);
-        api.flow.goTo({ flowStep: 'success' });
+        expect(api.flow.get()).toEqual('loop');
+        api.flow.goTo('success');
         // 1.34 (D7): the flow is in the step it goes to from the request — the loop still finishes its pass on screen
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
         vi.advanceTimersByTime(100);
         expect(contentMs()).toBeGreaterThanOrEqual(1000);
         expect(contentMs()).toBeLessThan(2000);
         vi.advanceTimersByTime(800);
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
         expect(contentMs()).toBeGreaterThanOrEqual(2000);
     });
 
@@ -190,30 +194,30 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
             container: '#box',
         });
         vi.advanceTimersByTime(1300);
-        api.flow.goTo({ flowStep: 'success' });
-        api.flow.goTo({ flowStep: 'intro' });
+        api.flow.goTo('success');
+        api.flow.goTo('intro');
         vi.advanceTimersByTime(900);
-        expect(api.flow.get()).toEqual(['intro']);
+        expect(api.flow.get()).toEqual('intro');
     });
 
     it('an automatic ring of empty states cannot spin within one frame', () => {
         const api = createSvgAnimationPlayer({
             document: doc({
-                a: { inTime: 0, outTime: 0, whenFinished: { name: 'flow.goTo' as const, with: { flowStep: 'b' } } },
-                b: { inTime: 0, outTime: 0, whenFinished: { name: 'flow.goTo' as const, with: { flowStep: 'a' } } },
+                a: { inTime: 0, outTime: 0, whenFinished: { name: 'flow.goTo' as const, with: { flow: 'f', step: 'b' } } },
+                b: { inTime: 0, outTime: 0, whenFinished: { name: 'flow.goTo' as const, with: { flow: 'f', step: 'a' } } },
             }),
             container: '#box',
         });
         vi.advanceTimersByTime(200);                     // returns: each hop waits for a frame
-        expect(['a', 'b']).toContain(api.flow.get()[0]);
+        expect(['a', 'b']).toContain(api.flow.get());
         api.destroy();
     });
 
     it('a goTo naming a state the file lacks is reported (1114) — on a click and at a step\'s end (`flowStep.finished`)', () => {
         const warnings: Array<PxDiagnosticCode> = [];
         createSvgAnimationPlayer({
-            document: doc({ ...THREE, intro: { ...THREE.intro, whenFinished: { name: 'flow.goTo' as const, with: { flowStep: 'lop' } } } },
-                [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flowStep: 'sucess' }, triggers: [{ event: 'click' }] }]),
+            document: doc({ ...THREE, intro: { ...THREE.intro, whenFinished: { name: 'flow.goTo' as const, with: { flow: 'f', step: 'lop' } } } },
+                [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'sucess' }, triggers: [{ event: 'click' }] }]),
             container: '#box',
             onWarning: (w) => warnings.push(w.code),
         });
@@ -223,17 +227,17 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
     it('`next` follows the LIST, not the timeline: a later part listed first plays first', () => {
         const api = createSvgAnimationPlayer({ document: doc({ success: THREE.success, intro: THREE.intro }, []), container: '#box' });
         expect(api.flow.getAll()).toEqual(['success', 'intro']);
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
         api.flow.next();
-        expect(api.flow.get()).toEqual(['intro']);
+        expect(api.flow.get()).toEqual('intro');
     });
 
     it('an id used twice: the first is played, the later ignored and reported (1115)', () => {
         const warnings: Array<PxDiagnosticCode> = [];
         const twice: PxDocument = doc(THREE);
-        const states = twice.animator?.flowSteps;
+        const states = twice.animator?.flows?.[0]?.steps;
         if (!states) throw new Error('no states');
-        states.push({ id: 'intro', segment: { inTime: 2500, outTime: 3000 } });
+        states.push({ name: 'intro', timeline: 'default', segment: 'success' });
         const api = createSvgAnimationPlayer({ document: twice, container: '#box', onWarning: (w) => warnings.push(w.code) });
         expect(api.flow.getAll()).toEqual(['intro', 'loop', 'success']);
         expect(warnings).toContain(PxDiagnosticCode.flowStepIdDuplicate);
@@ -243,45 +247,45 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
 
     it('`when.flowSteps` (1.29 `from`): an entry holds only while the flow is at one of its steps', () => {
         const api = createSvgAnimationPlayer({
-            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flowStep: 'success' }, triggers: [{ event: 'click' }], when: { flowSteps: ['loop'] } }]),
+            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click' }], when: { flowSteps: [{ flow: 'f', step: 'loop' }] } }]),
             container: '#box',
         });
         vi.advanceTimersByTime(100);
         click();
-        expect(api.flow.get()).toEqual(['intro']);           // not from intro
+        expect(api.flow.get()).toEqual('intro');           // not from intro
         vi.advanceTimersByTime(1100);                         // intro ends → loop
         click();
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
     });
 
     it('a `flowStep.finished` entry with no `when.flowSteps` is every step\'s end', () => {
         const api = createSvgAnimationPlayer({
             document: doc({ a: { inTime: 0, outTime: 500 }, b: { inTime: 500, outTime: 1000 }, c: { inTime: 1000, outTime: 3000 } },
-                [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', triggers: [{ event: PxStepEvent.finished }] }]),
+                [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(600);
-        expect(api.flow.get()).toEqual(['b']);
+        expect(api.flow.get()).toEqual('b');
         vi.advanceTimersByTime(600);
-        expect(api.flow.get()).toEqual(['c']);
+        expect(api.flow.get()).toEqual('c');
     });
 
     it('1.30: a `flowStep.finished` next at the last step\'s end — it stays there, finished; `flow.nextOrWrap` goes round', () => {
         const steps = { a: { inTime: 0, outTime: 500 }, b: { inTime: 500, outTime: 1000 } };
         const stays = createSvgAnimationPlayer({
-            document: doc(steps, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', triggers: [{ event: PxStepEvent.finished }] }]),
+            document: doc(steps, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(1200);
-        expect(stays.flow.get()).toEqual(['b']);
+        expect(stays.flow.get()).toEqual('b');
         expect(stays.timeline.getState()).toBe('finished');
         stays.destroy();
         const wraps = createSvgAnimationPlayer({
-            document: doc(steps, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.nextOrWrap', triggers: [{ event: PxStepEvent.finished }] }]),
+            document: doc(steps, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.nextOrWrap', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(1200);
-        expect(wraps.flow.get()).toEqual(['a']);
+        expect(wraps.flow.get()).toEqual('a');
     });
 
     it('1.30: next pressed twice while a step finishes its pass — counted from where it is heading, two steps on', () => {
@@ -297,25 +301,25 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         api.flow.next();
         api.flow.next();
         // 1.34 (D7): the flow is in the step it goes to from the request — `a` still finishes its pass on screen
-        expect(api.flow.get()).toEqual(['c']);
+        expect(api.flow.get()).toEqual('c');
         vi.advanceTimersByTime(100);
         expect(contentMs()).toBeLessThan(1000);
         vi.advanceTimersByTime(700);
-        expect(api.flow.get()).toEqual(['c']);
+        expect(api.flow.get()).toEqual('c');
         expect(contentMs()).toBeGreaterThanOrEqual(2000);
         api.flow.next();                                     // the last: nothing
-        expect(api.flow.get()).toEqual(['c']);
+        expect(api.flow.get()).toEqual('c');
     });
 
     it('a go-to\'s own `with.whenLeaving` (1.29 `behavior`) overrides the step\'s way of leaving', () => {
         const api = createSvgAnimationPlayer({
-            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flowStep: 'success', whenLeaving: 'animateToEnd' }, triggers: [{ event: 'click' }] }]),
+            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success', whenLeaving: 'animateToEnd' }, triggers: [{ event: 'click' }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(1300);                        // 300 ms into the loop (it leaves at once by itself)
         click();
         // 1.34 (D7): the flow is in the step it goes to from the click — the loop finishes its pass first on screen
-        expect(api.flow.get()).toEqual(['success']);
+        expect(api.flow.get()).toEqual('success');
         vi.advanceTimersByTime(100);
         expect(contentMs()).toBeGreaterThanOrEqual(1000);
         expect(contentMs()).toBeLessThan(2000);
@@ -343,7 +347,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
             document: { type: 'svg', animator: { timelines: [{ engine: 'js', outTime: 1000 }] }, children: [] },
             container: '#box',
         });
-        expect(api.flow.get()).toEqual([]);
+        expect(api.flow.get()).toBeUndefined();
         api.flow.next();
         expect(api.flow.getAll()).toEqual([]);
     });

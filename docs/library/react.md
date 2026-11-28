@@ -97,10 +97,14 @@ interface PxAnimationPlayerHandle {
                                            //   seeks; getDuration · getCurrentTime · … ·
                                            //   getTotalProgress — content time; getSpeed / setSpeed and the
                                            //   …AtSpeed reads — the speed
-    readonly flow: PxFlowControls;        // the file's flows — goTo({ flowStep }) · next() · previous() · get() ·
-                                           //   getAll(), the same as the web player's (Flows, below)
-    getTimeline(id: string): PxTimelineControls | undefined;  // one timeline of the file by its `id`, the
-                                           //   same controls on that timeline alone; undefined for an id it lacks
+    readonly flow: PxFlowControls;        // the first playing flow's handle — goTo(step) · next() · previous() ·
+                                           //   get() · getAll(), the same as the web player's (Flows, below)
+    getFlow(name: string): PxFlowControls | undefined;  // one flow by its name — steers it while it plays
+    getTimeline(name: string): PxTimelineHandle | undefined;  // one timeline of the file by its `name`: the same
+                                           //   controls on that timeline alone, and playSegment(segment); undefined
+                                           //   for a name it lacks
+    playFlows(names: Array<string>): void;     // a play request: these flows play — whatever played before stops
+    playTimelines(names: Array<string>): void; // a play request: these timelines play, each by itself
     readonly variables: PxVariablesApi;    // the document's variables — get · set · setVariables · reset ·
                                            //   setVariant …, the same as the web player's (Variables below)
 }
@@ -173,20 +177,21 @@ corrects — see [Playback overrides](#playback-overrides).
 <SvgAnimationPlayer document={animation} actions={[{ name: 'timeline.start', triggers: [{ event: 'click' }] }]} />
 ```
 
-### Flows (`flowStep`)
+### Flows (`flowSteps`)
 
-A file with [flow steps](./playback-and-triggers.md#flows--named-steps-of-the-animation) — named parts of its
-timelines, an intro, a loop, a success — is moved between them by its own `actions`, by `playerRef`
-(`playerRef.current?.flow.goTo({ flowStep: 'success' })`), or by the `flowStep` prop. The prop is a lever: while it is set,
-your app holds that flow and the file's entries for it rest. A list holds one step per flow. The `flows` and `timelines`
-props say what runs — a change plans again over the same picture, with no remount.
+A file with [flows](./playback-and-triggers.md#flows--named-steps-of-the-animation) — steps that play its timelines or
+their segments, an intro, a loop, a success — is moved between them by its own `actions`, by `playerRef`
+(`playerRef.current?.getFlow('button')?.goTo('success')`), or by the `flowSteps` prop. The prop is a lever: while it
+holds a flow's step, your app holds that flow and the file's entries for it rest. It holds one step per flow, each a
+pointer `{ flow, step }` (`flowStep` until 1.35). The `flows` and `timelines` props say what runs — a change plans again
+over the same picture, with no remount.
 
 ```tsx
-// the save icon follows your app: 'idle' · 'saving' · 'success' are steps of the file
-<SvgAnimationPlayer document={saveIcon} flowStep={status} onFlowStepChange={(step, previous) => console.log(previous, '→', step)} />
+// the save icon follows your app: 'idle' · 'saving' · 'success' are steps of the file's flow `button`
+<SvgAnimationPlayer document={saveIcon} flowSteps={[{ flow: 'button', step: status }]} onFlowStepChange={(step, previous) => console.log(previous, '→', step)} />
 
 // two flows at once — a pointer one and a notification one
-<SvgAnimationPlayer document={bell} flowStep={[hovered ? 'hover' : 'idle', unread ? 'unread' : 'calm']} />
+<SvgAnimationPlayer document={bell} flowSteps={[{ flow: 'pointer', step: hovered ? 'hover' : 'idle' }, { flow: 'notice', step: unread ? 'unread' : 'calm' }]} />
 ```
 
 ### The picture as drawn (`showAsStatic`)
@@ -424,9 +429,9 @@ interface SvgAnimationPlayerProps {
                                           //   handle are ignored (PX1506). Beats every other control prop
     showAtProgress?: number;              // controlled: a position counted in iterations — 1.2 = 20 % into the second
     showAtTime?: number;                  // controlled: ms inside one iteration, 0..getDuration()
-    flowStep?: string | Array<string>;    // holds that step of the file — one id, or one per flow; a lever
+    flowSteps?: Array<PxFlowStepRef>;     // holds these steps of the file — one { flow, step } per flow; a lever
                                           //   beside the others: the file's entries for that flow rest while it is
-                                          //   set. See Flows in Playback and triggers (`state` until 2026-11-22)
+                                          //   set. See Flows in Playback and triggers (`flowStep` until 1.35)
     flows?: Array<string>;                // what runs: those flows (`default` too); a change re-plans, no remount
     timelines?: Array<string>;            // …or those timelines, each whole and by itself
     playback?: 'off' | 'on' | 'paused';    // a LEVER (`PxPlayback`): its position is held, a change presses one

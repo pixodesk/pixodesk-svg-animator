@@ -162,23 +162,24 @@ export enum PxDiagnosticCode {
 
     /**
      * A `flow.goTo` names a flow step the file does not have (flows 2026-11-22; states 11-20, segments 11-15) — in an
-     * entry of `actions`, also one for a step's end (`flowStep.finished`) — or an entry's `when.flowSteps` does (1.33). It
-     * is ignored.
-     * @data the step it names, the step whose end it is (a `flowStep.finished` entry's `when.flowSteps`), and the ids the file has
+     * entry of `actions`, also one for a step's end (`flowStep.finished`) — or an entry's `when.flowSteps` or an element's
+     * `show` does (1.33; pointers `{ flow, step }` 1.35). It is ignored.
+     * @data the step it names (`flow › step`), the step whose end it is (a `flowStep.finished` entry's `when.flowSteps`), and the steps the file has
      */
     flowStepNotFound = 1114,
 
     /**
-     * Two flow steps have the same id (flows 2026-11-22; states 11-20, segments 11-15) — the first in the list is played,
-     * the later one is ignored: a rule or a go-to cannot tell them apart.
-     * @data the id
+     * Two steps of one flow have the same name (flows 2026-11-22; states 11-20, segments 11-15; per flow 1.35) — the first
+     * in the list is played, the later one is ignored: a rule or a go-to cannot tell them apart.
+     * @data the step (`flow › step`)
      */
     flowStepIdDuplicate = 1115,
 
     /**
-     * A finding about timelines, flows and flow steps (2026-11-20; flows 2026-11-22): a repeated timeline or flow id, a
-     * reference that names nothing, one timeline in two flows, a step on a part of a scroll-driven timeline, an attribute
-     * two flows move, plain keyframes in a file with no default timeline. The file plays — the first one wins.
+     * A finding about timelines, segments, flows and flow steps (2026-11-20; flows 2026-11-22; 1.35): a repeated timeline,
+     * flow or segment name, a reference that names nothing, one timeline in two flows, a step on a segment of a
+     * scroll-driven timeline, an attribute two flows move, plain keyframes in a file with no default timeline, a flow with no
+     * name, a rule on a parked flow. The file plays — the first one wins.
      * @data the finding: `{ kind, key?, id?, at?, attribute? }` (`timelineIssues`)
      */
     timelineIssue = 1116,
@@ -304,11 +305,25 @@ export enum PxDiagnosticCode {
     showAsStaticIgnoresCall = 1506,
 
     /**
-     * A name in the `flows` or `timelines` option or prop that the file does not have (2026-11-22) — ignored. `default`
-     * names the flow `default` and the timeline with no id.
+     * A name in the `flows` or `timelines` option or prop — or of `playFlows` / `playTimelines` (1.35) — that the file
+     * does not have (2026-11-22) — ignored. `default` names the timeline with no name.
      * @data the list (`flows` or `timelines`) · the name
      */
     runListNameUnknown = 1507,
+
+    /**
+     * A flow's handle (`player.getFlow(name)`, `player.flow`) was moved — `goTo`, `next`, `previous` — while that flow does
+     * not play (1.35): nothing happens. `player.playFlows([name])` plays it.
+     * @data the call · the flow
+     */
+    flowNotPlaying = 1508,
+
+    /**
+     * `playSegment` — the call, or the action `timeline.playSegment` — names a segment the timeline does not have (1.35):
+     * nothing happens.
+     * @data the timeline · the segment
+     */
+    segmentNotFound = 1509,
 
     // ── 1600 · React Native ──────────────────────────────────────────────────────────────────
 

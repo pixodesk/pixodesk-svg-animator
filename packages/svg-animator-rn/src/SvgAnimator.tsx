@@ -4,9 +4,10 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-import type { PxRunListProps, PxTimelineControls } from '@pixodesk/svg-animator-core';
+import type { PxFlowControls, PxRunListProps, PxTimelineHandle } from '@pixodesk/svg-animator-core';
 import { toPxDocument, type PxDocumentJson, PxDiagnosticCode, PxDiagnosticKind, type PxAnimationPlayerHandle, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxDiagnostics, getAnimatorConfig, getDefinitions, prepareDocument, PxDocStage, PxFlowAction, PxTimelineEngine, PxWhenFinished, PxWhenIdle, PxOutOfViewBehavior, PxTriggerAction, PxTriggerEvent, PxPlaybackDirection, type PxDocument, type PxNode, type PxPlayExecutor, applyAnimatorConfig, type PxPlaybackOverrideInput, type PxVariablesOptions } from '@pixodesk/svg-animator-core';
-import { applyDeclarativeAction, clampSeekMs, composeApiExtras, resolveActions, forwardPlaybackControls, forwardFlowControls, type PxPlayTarget, createRunClock, isValidPlaybackRate, type PxDeclarativeProps, PxPlaybackWorld, resolveDeclarativePlayback, resolvePlaybackWorld, progressSpanMs, seekCeilingMs, type PxControlProps, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent, PxControlMode, resolveControlMode, applyPlaybackOverride, controlModeTakesOverTrigger, PxVariablesRuntime, applyVariablesProp, attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unknownRunNames, flowStepMoveOf, flowStepIndexAfter, currentFlowStepsOf, flowNameOfUnit, type PxRunLists, type PxUnitPlan } from '@pixodesk/svg-animator-core/engine';
+import { applyDeclarativeAction, clampSeekMs, composeApiExtras, resolveActions, forwardPlaybackControls, forwardFlowControls, type PxPlayTarget, showNowOf, PxStepPart, type PxShowNow, createRunClock, isValidPlaybackRate, type PxDeclarativeProps, PxPlaybackWorld, resolveDeclarativePlayback, resolvePlaybackWorld, progressSpanMs, seekCeilingMs, type PxControlProps, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent, PxControlMode, resolveControlMode, applyPlaybackOverride, controlModeTakesOverTrigger, PxVariablesRuntime, applyVariablesProp, attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unknownRunNames, flowStepMoveOf, flowStepIndexAfter, flowNameOfUnit, type PxRunLists, type PxUnitPlan } from '@pixodesk/svg-animator-core/engine';
+import { flowStepOfKey } from '@pixodesk/svg-animator-core/internal';
 import { carryPrep, deepEquals, reportDocumentProblems, validateDeprecatedTransformChannels } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics, reportDocumentDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import React, { createElement, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
@@ -418,13 +419,13 @@ export function SvgAnimationPlayer({
     const [step, setStep] = useState<{ of: Compiled; index: number }>({ of: whole, index: 0 });
     const stepIndex = step.of === whole ? step.index : Math.max(0, switchSteps.findIndex(s => s.initial));
     const compiled = useMemo(() => compileStep(whole, stepIndex), [whole, stepIndex]);
-    // `showIn` (1.31): the steps current now — the first flow's own, every other flow at its start
-    const currentFlowSteps = useMemo((): ReadonlySet<string> => {
-        const all = whole.doc ? planUnits(whole.doc) : undefined;
-        if (!all) return new Set();
+    // `show` (1.31; pointers 1.35): what holds now — the first unit's current step and the material it plays (React Native
+    // plays the first unit only)
+    const currentFlowSteps = useMemo((): PxShowNow => {
         const plan = whole.plan;
         const at = plan ? plan.units[0].steps[Math.min(Math.max(stepIndex, 0), plan.units[0].steps.length - 1)]?.id : undefined;
-        return currentFlowStepsOf(all, plan && at !== undefined ? new Map([[flowNameOfUnit(plan, plan.units[0]), at]]) : new Map());
+        if (!plan || at === undefined) return { steps: new Set(), materials: new Set() };
+        return showNowOf(plan, [[{ step: at, part: PxStepPart.main }]]);
     }, [whole, stepIndex]);
     /** A step was entered by the flow: its playback starts once its tracks are in place. */
     const startOnEnter = useRef(false);
@@ -609,9 +610,10 @@ export function SvgAnimationPlayer({
             previous: () => step(PxFlowAction.previous),
             nextOrWrap: () => step(PxFlowAction.nextOrWrap),
             previousOrWrap: () => step(PxFlowAction.previousOrWrap),
-            goTo: args => goToStep(switchSteps.findIndex(s => s.id === args.flowStep)),
-            get: () => [switchSteps[stepIndex].id],
-            getAll: () => switchSteps.map(s => s.id),
+            // the page says a step's name; the flow's steps are known by their keys (1.35)
+            goTo: name => goToStep(switchSteps.findIndex(s => flowStepOfKey(s.id)?.step === name)),
+            get: () => flowStepOfKey(switchSteps[stepIndex].id)?.step,
+            getAll: () => switchSteps.map(s => flowStepOfKey(s.id)?.step).filter((n): n is string => n !== undefined),
         };
     }
     // a step the flow entered plays from its start, once its tracks are in place
@@ -650,8 +652,11 @@ export function SvgAnimationPlayer({
         return {
             timeline: forwardPlaybackControls(() => player.timeline, (call, run) => write(call, () => run(player.timeline))),
             flow: forwardFlowControls(() => player.flow, (call, run) => write(call, () => run(player.flow))),
-            // React Native plays the first timeline only (2026-11-20): no other timeline to find
-            getTimeline: (): PxTimelineControls | undefined => undefined,
+            // React Native plays the first unit only (2026-11-20; 1.35: no play requests, no other flow or timeline to find)
+            getFlow: (): PxFlowControls | undefined => undefined,
+            getTimeline: (): PxTimelineHandle | undefined => undefined,
+            playFlows: (names: Array<string>) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, names); },
+            playTimelines: (names: Array<string>) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, names); },
             variables: runtime.api,
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- `api` / `makeDiag` read callbacks and diagnostics through `latest`; the rest changes only with `compiled`

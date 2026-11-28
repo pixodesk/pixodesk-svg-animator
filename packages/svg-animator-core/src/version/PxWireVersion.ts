@@ -476,7 +476,143 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         up: (doc) => { upStepSegments(doc); },
         // No `down`: 1.34 says what 1.33 could not — a step's in- and out-transition, how two steps hand over.
     },
+    {
+        from: '1.34',
+        to: '1.35',
+        code: PxSchemaChangeCode.timelineFirstFlows,
+        kind: PxWireStepKind.converted,
+        up: (doc) => { upTimelineFirstFlows(doc); },
+        // No `down`: 1.35 says what 1.34 could not — one segment played by several steps, a flow taken out of what plays.
+    },
 ];
+
+/** 1.34 → 1.35 (see the step's `code`) — frozen at the words of the two versions. Timelines and flows: `id` → `name`;
+ *  each step's window becomes a segment of its timeline (named after the step; steps with the same window on one
+ *  timeline share one), and its transition segments too (`<step>-in` / `<step>-out`); steps move into their flows (a
+ *  step with no `flow` into the flow `default`, 1.34's name for them); every pointer at a step says its flow. A step on the timeline with no
+ *  id names it `default` (the alias that stays). A file already in the 1.35 shape is left as it is. @internal */
+export function upTimelineFirstFlows(doc: Record<string, unknown>): void {
+    const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+    const animator = getAnimatorBlock(doc);
+    if (!animator) return;
+    const timelines: Array<Record<string, unknown>> = Array.isArray(animator['timelines']) ? animator['timelines'].filter(isObj) : [];
+    for (const t of timelines) if (typeof t['id'] === 'string' && t['name'] === undefined) { t['name'] = t['id']; delete t['id']; }
+    const flows: Array<Record<string, unknown>> = Array.isArray(animator['flows']) ? animator['flows'].filter(isObj) : [];
+    for (const f of flows) {
+        if (typeof f['id'] === 'string' && f['name'] === undefined) { f['name'] = f['id']; delete f['id']; }
+        if (f['initialFlowStep'] !== undefined && f['initialStep'] === undefined) { f['initialStep'] = f['initialFlowStep']; delete f['initialFlowStep']; }
+    }
+    const steps: Array<Record<string, unknown>> = Array.isArray(animator['flowSteps']) ? animator['flowSteps'].filter(isObj) : [];
+    if (!Array.isArray(animator['flowSteps']) && !steps.length) return;
+    delete animator['flowSteps'];
+    // the 1.34 flow of the steps that named none was called `default` — it keeps the name
+    const DEFAULT_FLOW = 'default';
+    const timelineOf = (name: unknown): Record<string, unknown> | undefined =>
+        timelines.find(t => (typeof name === 'string' && name !== 'default') ? t['name'] === name : typeof t['name'] !== 'string');
+    // a part of a timeline as a segment of it: the same window shares one
+    const segmentFor = (timeline: Record<string, unknown> | undefined, wanted: string, part: Record<string, unknown>, keys: ReadonlyArray<string>): string | undefined => {
+        if (!timeline || (part['inTime'] === undefined && part['outTime'] === undefined && keys.every(k => part[k] === undefined))) return undefined;
+        // a part of a scroll timeline was not read in 1.34 — only a time timeline has segments: named, never written (the step
+        // names a segment its timeline lacks — not read, with a warning, as before)
+        if (timeline['type'] === 'scroll') return wanted;
+        const list: Array<Record<string, unknown>> = Array.isArray(timeline['segments']) ? timeline['segments'].filter(isObj) : [];
+        timeline['segments'] = list;
+        const inTime = typeof part['inTime'] === 'number' ? part['inTime'] : typeof timeline['inTime'] === 'number' ? timeline['inTime'] : 0;
+        const outTime = typeof part['outTime'] === 'number' ? part['outTime'] : typeof timeline['outTime'] === 'number' ? timeline['outTime'] : inTime;
+        const segment: Record<string, unknown> = { name: wanted, inTime, outTime };
+        for (const k of keys) if (part[k] !== undefined) segment[k] = part[k];
+        const same = list.find(s => JSON.stringify({ ...s, name: '' }) === JSON.stringify({ ...segment, name: '' }));
+        if (same && typeof same['name'] === 'string') return same['name'];
+        let name = wanted, n = 2;
+        while (list.some(s => s['name'] === name)) name = wanted + n++;
+        segment['name'] = name;
+        list.push(segment);
+        return name;
+    };
+    const SETTINGS = ['playbackSpeed', 'delay', 'iterations', 'iterationDirection', 'whenFinished', 'whenStopped', 'whenLeaving'];
+    const flowOfStep = new Map<string, string>();
+    for (const st of steps) {
+        const id = typeof st['id'] === 'string' ? st['id'] : undefined;
+        if (id === undefined) continue;
+        const flowName = typeof st['flow'] === 'string' && st['flow'] !== '' ? st['flow'] : DEFAULT_FLOW;
+        let flow = flows.find(f => f['name'] === flowName);
+        if (!flow) { flow = { name: flowName }; flows.push(flow); }
+        const segment = isObj(st['segment']) ? st['segment'] : {};
+        const timelineName = typeof segment['timeline'] === 'string' ? segment['timeline'] : 'default';
+        const timeline = timelineOf(timelineName);
+        const out: Record<string, unknown> = { name: id, timeline: timelineName };
+        const main = segmentFor(timeline, id, segment, SETTINGS);
+        if (main !== undefined) out['segment'] = main;
+        for (const [key, suffix] of [['inTransitionSegment', '-in'], ['outTransitionSegment', '-out']] as const) {
+            const part = st[key];
+            if (!isObj(part)) continue;
+            const name = segmentFor(timeline, id + suffix, part, ['playbackSpeed', 'iterationDirection']);
+            if (name !== undefined) out[key] = name;
+        }
+        const list: Array<Record<string, unknown>> = Array.isArray(flow['steps']) ? flow['steps'].filter(isObj) : [];
+        list.push(out);
+        flow['steps'] = list;
+        flowOfStep.set(id, flowName);
+    }
+    // 1.34: a timeline no written step played was a step of `default` of its own — under its name (`default` for the one
+    // with none), at its timeline's place among that flow's steps, unless a written step had the name. 1.35 plays only the
+    // flows when there are any: it becomes a written step, so it plays as before (and a go-to to it still has its step)
+    const playedTimelines = new Set<Record<string, unknown>>();
+    for (const f of flows) for (const st of Array.isArray(f['steps']) ? f['steps'].filter(isObj) : []) { const t = timelineOf(st['timeline']); if (t) playedTimelines.add(t); }
+    const stepIds = new Set(steps.map(st => st['id']));
+    const implied = timelines.filter(t => !playedTimelines.has(t))
+        .map(t => ({ t, name: typeof t['name'] === 'string' ? t['name'] : DEFAULT_FLOW }))
+        .filter(x => !stepIds.has(x.name));
+    if (steps.length && implied.length) {
+        let flow = flows.find(f => f['name'] === DEFAULT_FLOW);
+        if (!flow) { flow = { name: DEFAULT_FLOW }; flows.unshift(flow); }
+        const own: Array<Record<string, unknown>> = Array.isArray(flow['steps']) ? flow['steps'].filter(isObj) : [];
+        for (const { t, name } of implied) {
+            const place = timelines.indexOf(t);
+            const at = own.findIndex(st => { const o = timelineOf(st['timeline']); return o !== undefined && timelines.indexOf(o) > place; });
+            const step = { name, timeline: name };
+            if (at < 0) own.push(step); else own.splice(at, 0, step);
+            flowOfStep.set(name, DEFAULT_FLOW);
+        }
+        flow['steps'] = own;
+    }
+    if (flows.length) animator['flows'] = flows;
+    // a flow named `default` in 1.34 had no entry; one written for it keeps its name. A name no step has (a timeline's own
+    // step of 1.34 among them) stays a pointer into `default` — it names nothing there, and the checks say so (never dropped
+    // quietly: a `when.flowSteps` left empty would mean every step)
+    const pointerOf = (id: unknown): Record<string, unknown> | undefined =>
+        typeof id === 'string' && id !== '' ? { flow: flowOfStep.get(id) ?? DEFAULT_FLOW, step: id } : undefined;
+    const pointersOf = (ids: unknown): Array<Record<string, unknown>> =>
+        Array.isArray(ids) ? ids.map(pointerOf).filter((p): p is Record<string, unknown> => p !== undefined) : [];
+    for (const entry of Array.isArray(animator['actions']) ? animator['actions'].filter(isObj) : []) {
+        const name = entry['name'];
+        const args = isObj(entry['with']) ? entry['with'] : undefined;
+        if (name === 'flow.goTo' && args && typeof args['flowStep'] === 'string') {
+            const ref = pointerOf(args['flowStep']);
+            delete args['flowStep'];
+            if (ref) { args['flow'] = ref['flow']; args['step'] = ref['step']; }
+        } else if (typeof name === 'string' && name.startsWith('flow.')) {
+            const w = args ?? {};
+            if (typeof w['flow'] !== 'string' || w['flow'] === 'default') w['flow'] = DEFAULT_FLOW;
+            entry['with'] = w;
+        }
+        const when = isObj(entry['when']) ? entry['when'] : undefined;
+        if (when && Array.isArray(when['flowSteps'])) when['flowSteps'] = pointersOf(when['flowSteps']);
+    }
+    // `effects.show` on the nodes and on a pre-rendered file's bindings
+    const visit = (node: unknown): void => {
+        if (!isObj(node)) return;
+        const show = isObj(node['effects']) && isObj(node['effects']['show']) ? node['effects']['show'] : undefined;
+        if (show && isObj(show['when']) && Array.isArray(show['when']['flowSteps'])) show['when']['flowSteps'] = pointersOf(show['when']['flowSteps']);
+        if (Array.isArray(node['children'])) node['children'].forEach(visit);
+    };
+    visit(doc);
+    for (const binding of Array.isArray(animator['bindings']) ? animator['bindings'] : []) {
+        if (!isObj(binding) || !isObj(binding['show'])) continue;
+        const when = binding['show']['when'];
+        if (isObj(when) && Array.isArray(when['flowSteps'])) when['flowSteps'] = pointersOf(when['flowSteps']);
+    }
+}
 
 /** 1.33 → 1.34 (see the step's `code`) — frozen at the words of the two versions: a step's `timeline` and
  *  `timelineOptions` become its `segment`. A step already in the 1.34 shape is left as it is. @internal */

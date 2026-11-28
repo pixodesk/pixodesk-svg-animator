@@ -106,18 +106,18 @@ corrects — see [Playback overrides](#playback-overrides).
 </template>
 ```
 
-### Flows (`flowStep`)
+### Flows (`flowSteps`)
 
-A file with [flow steps](./playback-and-triggers.md#flows--named-steps-of-the-animation) — named parts of its
-timelines, an intro, a loop, a success — is moved between them by its own `actions`, by the template ref
-(`player.value?.flow.goTo({ flowStep: 'success' })`), or by the `flowStep` prop. The prop is a lever: while it is set,
-your app holds that flow and the file's entries for it rest. A list holds one step per flow; the
-`flowStepChange` event says where it went.
+A file with [flows](./playback-and-triggers.md#flows--named-steps-of-the-animation) — steps that play its timelines or
+their segments, an intro, a loop, a success — is moved between them by its own `actions`, by the template ref
+(`player.value?.getFlow('button')?.goTo('success')`), or by the `flowSteps` prop. The prop is a lever: while it holds a
+flow's step, your app holds that flow and the file's entries for it rest. It holds one `{ flow, step }` per flow
+(`flowStep` until 1.35); the `flowStepChange` event says where it went.
 
 ```vue
 <template>
-  <!-- the save icon follows your app: 'idle' · 'saving' · 'success' are steps of the file -->
-  <SvgAnimationPlayer :document="saveIcon" :flow-step="status" @flow-step-change="(step, previous) => console.log(previous, '→', step)" />
+  <!-- the save icon follows your app: 'idle' · 'saving' · 'success' are steps of the file's flow `button` -->
+  <SvgAnimationPlayer :document="saveIcon" :flow-steps="[{ flow: 'button', step: status }]" @flow-step-change="(step, previous) => console.log(previous, '→', step)" />
 </template>
 ```
 
@@ -243,7 +243,7 @@ const player = ref<PxAnimationPlayerHandle | null>(null);
 
 The ref holds core's `PxAnimationPlayerHandle` — the one handle name every framework package
 exports, so the three cannot drift apart: `timeline`, everything a page does to the animation, the same
-`PxTimelineControls` the web player hands out, `flow` for the file's flows and `getTimeline(id)` for one
+`PxTimelineControls` the web player hands out, `flow` / `getFlow(name)` for the file's flows and `getTimeline(name)` for one
 timeline — [every member is listed there](./web-player.md#the-playback-api).
 The five buttons take no arguments: `timeline.start()` always plays from the start, `timeline.play()` starts or
 carries on (a Play button), `timeline.stop()`, `timeline.pause()` and `timeline.resume()`. How a stop looks is the
@@ -260,9 +260,12 @@ interface PxAnimationPlayerHandle {
                                            //   seeks; getDuration · getCurrentTime · … ·
                                            //   getTotalProgress — content time; getSpeed / setSpeed and the
                                            //   …AtSpeed reads — the speed
-    readonly flow: PxFlowControls;        // the file's flows — goTo({ flowStep }) · next() · previous() · get() ·
-                                           //   getAll() (each move emits `flowStepChange`)
-    getTimeline(id: string): PxTimelineControls | undefined;  // one timeline of the file by its `id`
+    readonly flow: PxFlowControls;        // the first playing flow's handle — goTo(step) · next() · previous() ·
+                                           //   get() · getAll() (each move emits `flowStepChange`)
+    getFlow(name: string): PxFlowControls | undefined;  // one flow by its name — steers it while it plays
+    getTimeline(name: string): PxTimelineHandle | undefined;  // one timeline of the file by its `name`, and playSegment
+    playFlows(names: Array<string>): void;     // a play request: these flows play — whatever played before stops
+    playTimelines(names: Array<string>): void; // a play request: these timelines play, each by itself
     readonly variables: PxVariablesApi;    // the document's variables — get · set · setVariables · reset ·
                                            //   setVariant …, the same as the web player's (Variables below)
 }
@@ -414,9 +417,9 @@ const SvgAnimationPlayer: DefineComponent<{
                                           //   how each looks is the file's `actions`; a mount with 'off' presses nothing
     showAtProgress?: number;              // a frame, counted in iterations — 1.2 = 20 % into the second
     showAtTime?: number;                  // a frame at this ms inside one iteration, 0..getDuration()
-    flowStep?: string | Array<string>;    // holds that step of the file — one id, or one per flow; a lever
+    flowSteps?: Array<PxFlowStepRef>;     // holds these steps of the file — one { flow, step } per flow; a lever
                                           //   beside the others: the file's entries for that flow rest while it
-                                          //   is set (`state` until 2026-11-22)
+                                          //   is set (`flowStep` until 1.35)
     flows?: Array<string>;                // what runs: those flows (`default` too); a change re-plans, no remount
     timelines?: Array<string>;            // …or those timelines, each whole and by itself
 
@@ -453,7 +456,7 @@ dimensions to the element that contains it — the SVG keeps its proportions eit
 | `playbackFinish` | the last pass ended by playing — the state is `finished`, whatever `whenFinished` then shows. Never for a stop that goes to the end (that emits `playbackStop`), never for a loop without end (`finish` until 1.25) |
 | `destroy` | the player was thrown away: the component unmounted, or you passed a different `document` and a new player was built for it |
 | `playbackStop` | the playback was stopped — a `timeline.stop` trigger, `playback` `'off'`, `timeline.stop()` or the visibility gate's `stop`; at once, or on arrival for the stops that finish the pass first. A pause is `playbackPause`, the end `playbackFinish`; a seek emits nothing |
-| `flowStepChange` | a flow went to another step — `(flowStep, previous, flow)`: an entry of `actions` (a step's end too), `flow.goTo()` on the ref or the `flowStep` prop; `flow` is its id, `default` for the flow `default` (`stateChange` until 2026-11-22) |
+| `flowStepChange` | a flow went to another step — `(flowStep, previous, flow)`: an entry of `actions` (a step's end too), `goTo()` on a flow's handle or the `flowSteps` prop; `flowStep` and `previous` are step names, `flow` the flow's name (`stateChange` until 2026-11-22) |
 
 `onWarning` and `onError` are **props**, not events. With an event, Vue would treat the message as
 handled even when nobody listens, so it would never reach the console. As props, leaving them

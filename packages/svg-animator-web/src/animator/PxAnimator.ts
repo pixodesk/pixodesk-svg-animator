@@ -521,7 +521,11 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
         "flow": forwardFlowControls(
             () => animator?.flow,
             (call, run) => enqueue(call, api => { run(api.flow); variables?.onPlaybackActivity(); })),
-        "getTimeline": (id) => animator?.getTimeline(id),
+        "getFlow": (name) => animator?.getFlow(name),
+        "getTimeline": (name) => animator?.getTimeline(name),
+        // a play request (1.35) — queued until the player exists, like a button
+        "playFlows": (names) => enqueue('playFlows', api => { api.playFlows(names); variables?.onPlaybackActivity(); }),
+        "playTimelines": (names) => enqueue('playTimelines', api => { api.playTimelines(names); variables?.onPlaybackActivity(); }),
         "variables": variablesApi,
         "isReady": () => !!animator,
         "getRootElement": () => animator ? animator.getRootElement() : null,

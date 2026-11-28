@@ -7,7 +7,7 @@
 import type { PxDocument, PxAnimationPlayerApi, PxTimelineEngineSetting, PxTimelineOptions, PxActionsInput, PxPlaybackOverride, PxPlaybackOverrideInput } from '@pixodesk/svg-animator-web';
 import type { PxInternalAnimationPlayerOptions } from '@pixodesk/svg-animator-web/internal';
 import { createSvgAnimationPlayer, PxDiagnosticKind, type PxDiagnostic, type PxDiagnostics } from '@pixodesk/svg-animator-web';
-import { applyAnimatorConfig, toPxDocument, type PxDocumentJson, getAnimatorConfig, PxDiagnosticCode, PxWhenFinished, PxPlaybackState, PxWhenIdle, type PxAnimationPlayerHandle, type PxPlayback, type PxVariablesApi, type PxVariableValue } from '@pixodesk/svg-animator-core';
+import { applyAnimatorConfig, toPxDocument, type PxDocumentJson, type PxFlowStepRef, getAnimatorConfig, PxDiagnosticCode, PxWhenFinished, PxPlaybackState, PxWhenIdle, type PxAnimationPlayerHandle, type PxPlayback, type PxVariablesApi, type PxVariableValue } from '@pixodesk/svg-animator-core';
 import { applyDeclarativeAction, applyPlaybackOverride, applyVariablesProp, forwardPlaybackControls, forwardFlowControls, type PxDeclarativeProps, PxControlMode, PxPlaybackWorld, PxVariablesRuntime, resolveControlMode, resolveDeclarativePlayback, resolvePlaybackWorld, controlModeTakesOverTrigger, withoutTriggerDriver, type PxControlProps } from '@pixodesk/svg-animator-core/engine';
 import { createDiagnostics, createFlowLever, createRunLever, deepEquals, PX_DEFAULT_DURATION_MS, prepareDocumentForRender, renderPxTree, reportDocumentProblems, takeFollowedOut, type PxElementFactory } from '@pixodesk/svg-animator-core/internal';
 import {
@@ -132,7 +132,7 @@ export const svgAnimationPlayerProps = {
     cssVariables: { type: [Boolean, Object] as PropType<boolean | Readonly<Record<string, string>>>, default: undefined },
 
     // -- Flows (2026-11-22; `state` 11-20): the step the page holds — the file's rules for its flow rest while it is set
-    flowStep: { type: [String, Array] as PropType<string | Array<string>>, default: undefined },
+    flowSteps: { type: Array as PropType<Array<PxFlowStepRef>>, default: undefined },
     // -- What runs (2026-11-22): a change plans again over the same picture — no remount
     flows: { type: Array as PropType<Array<string>>, default: undefined },
     timelines: { type: Array as PropType<Array<string>>, default: undefined },
@@ -278,9 +278,9 @@ const SvgAnimationPlayer = defineComponent({
 
         // -- Animator lifecycle -------------------------------------------------
 
-        // The `flowStep` prop: one lever for the component's life — every player it builds holds it from its first frame
-        const flowLever = createFlowLever(props.flowStep);
-        watch(() => props.flowStep, next => flowLever.set(next), { deep: true });
+        // The `flowSteps` prop: one lever for the component's life — every player it builds holds it from its first frame
+        const flowLever = createFlowLever(props.flowSteps);
+        watch(() => props.flowSteps, next => flowLever.set(next), { deep: true });
         // The `flows` / `timelines` props: what runs — a change plans again, the picture stays
         const runLever = createRunLever({ flows: props.flows, timelines: props.timelines });
         watch(() => [props.flows, props.timelines], () => runLever.set({ flows: props.flows, timelines: props.timelines }), { deep: true });
@@ -425,7 +425,11 @@ const SvgAnimationPlayer = defineComponent({
             flow: forwardFlowControls(
                 () => apiRef.value?.flow,
                 (call, run) => { guardWrite(call); const flows = apiRef.value?.flow; if (flows) run(flows); }),
-            getTimeline: (id: string) => apiRef.value?.getTimeline(id),
+            getFlow: (name: string) => apiRef.value?.getFlow(name),
+            getTimeline: (name: string) => apiRef.value?.getTimeline(name),
+            // a play request (1.35) — a write like a button
+            playFlows: (names: Array<string>) => { guardWrite('playFlows'); apiRef.value?.playFlows(names); },
+            playTimelines: (names: Array<string>) => { guardWrite('playTimelines'); apiRef.value?.playTimelines(names); },
             variables: variablesApi,
         };
 

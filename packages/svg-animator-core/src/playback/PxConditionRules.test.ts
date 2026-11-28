@@ -8,21 +8,21 @@
 
 import { describe, expect, it } from 'vitest';
 import type { PxActions, PxDocument } from '../format/PxAnimatorTypes';
-import { actionRulesOf, conditionEntryOf, conditionRulesOf, getAnimatorConfig } from '../format/PxAnimatorConstants';
+import { actionRulesOf, conditionEntryOf, conditionRulesOf, flowStepKey as k, getAnimatorConfig } from '../format/PxAnimatorConstants';
 import { isConditionTrue } from '../variables/PxFormula';
 import { planUnits, unitConfigOf } from './PxUnits';
 
 const ENTRIES: PxActions = [
     { name: 'timeline.start', triggers: [{ event: 'load' }] },
-    { name: 'flow.goTo', with: { flowStep: 'done', whenLeaving: 'animateToEnd' }, when: { flowSteps: ['loading'], condition: 'calc(var(progress) >= 1)' } },
-    { name: 'flow.goTo', with: { flowStep: 'done' }, triggers: [{ event: 'click' }], when: { condition: 'var(unlocked)' } },
-    { name: 'flow.next' },
+    { name: 'flow.goTo', with: { flow: 'f', step: 'done', whenLeaving: 'animateToEnd' }, when: { flowSteps: [{ flow: 'f', step: 'loading' }], condition: 'calc(var(progress) >= 1)' } },
+    { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, triggers: [{ event: 'click' }], when: { condition: 'var(unlocked)' } },
+    { name: 'flow.next', with: { flow: 'f' } },
 ];
 
 describe('condition rules (1.33)', () => {
     it('only an entry with no triggers and a condition is watched; it goes back to the same entry', () => {
         const rules = conditionRulesOf(ENTRIES);
-        expect(rules).toEqual([{ action: 'flow.goTo', flowStep: 'done', from: ['loading'], behavior: 'animateToEnd', condition: 'calc(var(progress) >= 1)' }]);
+        expect(rules).toEqual([{ action: 'flow.goTo', flowStep: k('f', 'done'), flow: 'f', from: [k('f', 'loading')], behavior: 'animateToEnd', condition: 'calc(var(progress) >= 1)' }]);
         expect(conditionEntryOf(rules[0])).toEqual({ ...ENTRIES[1], triggers: [] });
         // the one with a trigger is a flat rule, its condition on it
         expect(actionRulesOf(ENTRIES).map(r => r.condition)).toEqual([undefined, 'var(unlocked)']);
@@ -32,16 +32,17 @@ describe('condition rules (1.33)', () => {
         const doc: PxDocument = {
             type: 'svg',
             animator: {
-                timelines: [{ outTime: 3000 }],
-                flowSteps: [{ id: 'idle', segment: { inTime: 0, outTime: 1000 } }, { id: 'loading', segment: { inTime: 1000, outTime: 2000 } },
-                    { id: 'done', segment: { inTime: 2000, outTime: 3000 } }],
+                timelines: [{ name: 't', outTime: 3000, segments: [{ name: 'idle', inTime: 0, outTime: 1000 }, { name: 'loading', inTime: 1000, outTime: 2000 },
+                    { name: 'done', inTime: 2000, outTime: 3000 }] }],
+                flows: [{ name: 'f', steps: [{ name: 'idle', timeline: 't', segment: 'idle' }, { name: 'loading', timeline: 't', segment: 'loading' },
+                    { name: 'done', timeline: 't', segment: 'done' }] }],
                 actions: ENTRIES,
             },
         };
         const plan = planUnits(doc);
         const unit = plan?.units[0];
         expect(plan && unit ? getAnimatorConfig(unitConfigOf(doc, unit, plan))?.conditionRules : undefined)
-            .toEqual([{ action: 'flow.goTo', flowStep: 'done', from: ['loading'], behavior: 'animateToEnd', condition: 'calc(var(progress) >= 1)' }]);
+            .toEqual([{ action: 'flow.goTo', flowStep: k('f', 'done'), flow: 'f', from: [k('f', 'loading')], behavior: 'animateToEnd', condition: 'calc(var(progress) >= 1)' }]);
     });
 
     it('a condition holds only when it gives true', () => {

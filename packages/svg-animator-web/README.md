@@ -91,7 +91,7 @@ player.destroy();             // cleanup
 | `flows` | `Array<string>` | what runs: those [flows](../../docs/library/playback-and-triggers.md#what-runs--the-pages-lists) (`default` for the flow `default`); with neither list, every flow |
 | `timelines` | `Array<string>` | …or those timelines, each whole and by itself, side by side |
 | `onReady` · `onPlaybackStart` · `onPlaybackStop` · `onPlaybackPause` · `onPlaybackResume` · `onPlaybackFinish` · `onDestroy` | `() => void` | the lifecycle callbacks, inline — the same names the components take (`onReady` fires once, async: the push twin of `isReady()`; the `onPlayback…` callbacks are the playback's events, told when the act is performed; `onPlaybackFinish` only when the last pass ends by playing); plus `onWarning`, `onError`, `suppressWarnings`, `suppressErrors` for diagnostics. See [Callbacks](#callbacks) | <!-- px names=onReady,onPlaybackStart,onPlaybackStop,onPlaybackPause,onPlaybackResume,onPlaybackFinish,onDestroy,onWarning,onError,suppressWarnings,suppressErrors -->
-| `onFlowStepChange` | `(flowStep: string, previous: string, flow: string) => void` | a flow went to another [step](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation); `flow` is its id, `default` for the flow `default` |
+| `onFlowStepChange` | `(flowStep: string, previous: string, flow: string) => void` | a flow went to another [step](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation) — the step's name, the one it left, the flow's name |
 | `showAsStatic` | `boolean` | the picture as drawn — nothing plays, whatever the file says: no triggers, no scroll; every playback call is ignored with a warning (PX1506). Beats every other option |
 | `disableActions` | `boolean` | manual: the file's triggers are switched off — nothing starts by itself, the returned api drives playback |
 | `actions` | `PxActionsInput \| null` | the entries to use instead of the file's — the whole list, `[{ name: 'timeline.start', triggers: [{ event: 'load' }] }]` (an entry left out is not there); `null` or `[]`: none. Left out (with the two above): the document's own triggers start, pause and stop it, the way the editor saved it |
@@ -120,8 +120,11 @@ It returns a `PxAnimationPlayerApi` — the player's lifecycle, `timeline` and `
 | Member                  | Description                                                       |
 | ----------------------- | ----------------------------------------------------------------- |
 | `timeline`              | Everything a page does to the animation — a `PxTimelineControls`, below. One object per player, made of closures (`const { start } = player.timeline` works) |
-| `flow`                 | The file's [flows](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation) — a `PxFlowControls`: `goTo({ flowStep, whenLeaving?, transition? })` · `next({ flow?, transition? })` · `previous({ flow?, transition? })` · `get(flow?)` (one id per flow) · `getAll()` |
-| `getTimeline(id)`       | One timeline of the file by its `id` — the same controls as `timeline`, on that timeline alone; `undefined` for an id the file does not have |
+| `flow`                 | The first playing [flow](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation)'s handle — a `PxFlowControls`: `goTo(step, { whenLeaving?, transition? })` · `next({ transition? })` · `previous({ transition? })` · `get()` (the current step's name) · `getAll()` |
+| `getFlow(name)`        | One flow by its `name` — the same handle; it steers the flow while it plays |
+| `getTimeline(name)`    | One timeline of the file by its `name` — the same controls as `timeline`, on that timeline alone, and `playSegment(segment)`; `undefined` for a name the file does not have |
+| `playFlows(names)`     | A play request: these flows play, each from its start — whatever played before stops |
+| `playTimelines(names)` | A play request: these timelines play, each whole and by itself — whatever played before stops |
 | `variables`             | The document's variables — `get` / `set` / `setVariables` / `reset`, `setVariant` … (a `PxVariablesApi`); a change is drawn on the next frame and never touches the playback. See [Variables](../../docs/library/variables.md) |
 | `isReady()`             | Whether the document has loaded (relevant for URL-based creation) — calls made before are queued |
 | `getRootElement()`      | The rendered SVG DOM element                                      |

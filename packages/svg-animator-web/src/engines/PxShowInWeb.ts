@@ -9,7 +9,7 @@
 // change of step.
 
 import type { PxDocument } from '@pixodesk/svg-animator-core';
-import { currentFlowStepsOf, isShownIn, planUnits, showInTargetsOf } from '@pixodesk/svg-animator-core/engine';
+import { isShownIn, showInTargetsOf, type PxShowNow } from '@pixodesk/svg-animator-core/engine';
 import { getSelector } from './PxAnimatorFrameLoop';
 import { PxHideReason, type PxHider } from './PxHideWeb';
 
@@ -19,18 +19,17 @@ export interface PxShowInWeb {
     update(): void;
 }
 
-/** The `showIn` elements of `doc` (the document the picture was rendered from), applied now — undefined when it has
- *  none. `current`: each running flow's current step, by flow name; a flow not in it is at its start. */
-export function createShowInWeb(doc: PxDocument, root: () => Element | null, current: () => ReadonlyMap<string, string | ReadonlyArray<string>>, hider: PxHider): PxShowInWeb | undefined {
+/** The `show` elements of `doc` (the document the picture was rendered from), applied now — undefined when it has none.
+ *  `now`: what holds now — the steps whose parts play, the material they play (core `showNowOf`). */
+export function createShowInWeb(doc: PxDocument, root: () => Element | null, now: () => PxShowNow, hider: PxHider): PxShowInWeb | undefined {
     const targets = showInTargetsOf(doc);
     if (!targets.length) return undefined;
-    const all = planUnits(doc);   // every flow of the file — the page's run lists aside
     const update = (): void => {
         const r = root();
         if (!r) return;
-        const steps = all ? currentFlowStepsOf(all, current()) : new Set<string>();
+        const holds = now();
         for (const target of targets) {
-            const shown = isShownIn(target.flowSteps, steps);
+            const shown = isShownIn(target, holds);
             r.querySelectorAll(getSelector(target.id)).forEach(el => hider.set(el, PxHideReason.showIn, !shown));
         }
     };

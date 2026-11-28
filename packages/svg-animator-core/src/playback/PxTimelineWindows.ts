@@ -55,7 +55,7 @@ function maxTrackTimeOf(doc: PxDocument, id: string): number | undefined {
 }
 
 /** Every timeline of the document that is read, with its window — the default one's from the runtime view, the
- *  others' from their keys. */
+ *  others' from their keys. @internal */
 export function timelinesOf(doc: PxDocument): Array<PxTimelineInfo> {
     const animator = animatorOf(doc);
     const list = isRecord(animator) && Array.isArray(animator.timelines) ? animator.timelines : [];
@@ -63,7 +63,8 @@ export function timelinesOf(doc: PxDocument): Array<PxTimelineInfo> {
     const out: Array<PxTimelineInfo> = [];
     let hasDefault = false;
     for (const timeline of list.filter(isRecord)) {
-        const id = typeof timeline.id === 'string' && timeline.id !== PX_DEFAULT_TIMELINE ? timeline.id : undefined;
+        // its `name` (1.35; `id` until then)
+        const id = typeof timeline.name === 'string' && timeline.name !== PX_DEFAULT_TIMELINE ? timeline.name : undefined;
         if (id === undefined ? hasDefault : out.some(t => t.id === id)) continue;   // the first wins (PX1116)
         const scroll = timeline.type === 'scroll';
         const index = out.length;

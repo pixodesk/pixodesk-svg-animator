@@ -13,7 +13,7 @@ import { registerAnimator, withRegistryEvents } from '../registry/PxAnimatorRegi
 import { createFrameLoopAnimator } from './PxAnimatorFrameLoop';
 import { webRaf } from '../shared/PxWebRaf';
 import { bindPlanned, type PxPrerenderedVariables } from './PxAnimatorUnits';
-import type { PxAnimationPlayerApi, PxBoundPlayerApi, PxEngineAnimationPlayerApi, PxPlayerEngineApi } from '../shared/PxAnimatorWebTypes';
+import type { PxAnimationPlayerApi, PxBoundPlayerApi, PxEngineAnimationPlayerApi, PxPlayerEngineApi, PxStepEngineApi } from '../shared/PxAnimatorWebTypes';
 import { createWebApiAnimator } from './PxAnimatorWebApi';
 import { applyHoldOnScreen, createNativeScrollTimeline, createScrollDriver } from '../scroll/PxScrollDriver';
 
@@ -198,7 +198,7 @@ function bindEngine(
  *  - the state reads `scrubbing` (D3) — never playing, paused or finished; `destroyed` after `destroy()`
  *  - the buttons, the speed and the seeks are no-ops that say so (PX1505 `scrollOwnsPlayhead`, D16); the reads answer
  *  - the driver moves the engine's own clock, which no guard touches */
-function guardScrollDrivenPlayback<T extends PxPlayerEngineApi>(diag: ReturnType<typeof createDiagnostics>, api: T): T {
+function guardScrollDrivenPlayback<T extends PxStepEngineApi>(diag: ReturnType<typeof createDiagnostics>, api: T): T {
     const ignored = (call: PxPlaybackWrite) => (): void => diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.scrollOwnsPlayhead, call);
     const playback = api.timeline;
     let destroyed = false;
@@ -222,7 +222,7 @@ function guardScrollDrivenPlayback<T extends PxPlayerEngineApi>(diag: ReturnType
 
 /** `showAsStatic`: the picture stays as drawn — every playback write is a no-op that says so (PX1506
  *  `showAsStaticIgnoresCall`); the reads answer from the engine, which never moves. */
-function guardStaticPlayback<T extends PxPlayerEngineApi>(diag: ReturnType<typeof createDiagnostics>, api: T): T {
+function guardStaticPlayback<T extends PxStepEngineApi>(diag: ReturnType<typeof createDiagnostics>, api: T): T {
     const ignored = (call: PxPlaybackWrite) => (): void => diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.showAsStaticIgnoresCall, call);
     const playback = api.timeline;
     playback.start = ignored(PxPlaybackWrite.start);

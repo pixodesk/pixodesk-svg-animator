@@ -5,7 +5,8 @@
  *---------------------------------------------------------------------------------------*/
 
 import { type PxDefinitions, type PxNode } from '@pixodesk/svg-animator-core';
-import { isShownIn, shownOptionOf, toDomProps } from '@pixodesk/svg-animator-core/engine';
+import { isShownIn, shownOptionOf, toDomProps, type PxShowNow } from '@pixodesk/svg-animator-core/engine';
+import { flowStepKeysOf, materialKey } from '@pixodesk/svg-animator-core/internal';
 import { sanitizeAttributeValue, PX_DISALLOWED_SVG_TAGS_LOWER, PX_TEXT_CONTENT_ATTR } from '@pixodesk/svg-animator-core/internal';
 import { createElement, type ReactElement, type ReactNode } from 'react';
 import { RN_SVG_COMPONENTS, type RnSvgComponent, type RnSvgProps } from './PxRnTypeMap';
@@ -17,7 +18,7 @@ export interface RenderRnNodeOptions {
     warnings?: Array<string>;
     /** The flow steps current now — an element whose `effects.show` (1.33) names none of them is not drawn. Absent:
      *  every element is drawn. */
-    currentFlowSteps?: ReadonlySet<string>;
+    currentFlowSteps?: PxShowNow;
     /** Ids hidden by a `showOneChild` group above (1.33) — the same hide as `show`'s: not drawn. */
     hiddenIds?: ReadonlySet<string>;
     /** `definitions` from the document, used to resolve named `style` presets. */
@@ -73,7 +74,8 @@ export function renderRnNode(node: PxNode, opts: RenderRnNodeOptions = {}, key?:
     const { type, children, style, animate, meta, effects, ...props } = node;
     const tag = String(type || 'g');
     // `show` (1.33): not drawn while none of its steps is current — the web's `display: none`; `showOneChild` the same
-    if (effects?.show && opts.currentFlowSteps && !isShownIn(effects.show.when.flowSteps, opts.currentFlowSteps)) return null;
+    if (effects?.show && opts.currentFlowSteps && !isShownIn({ flowSteps: flowStepKeysOf(effects.show.when.flowSteps),
+        materials: (effects.show.when.timelineSegments ?? []).map(r => materialKey(r.timeline, r.segment)) }, opts.currentFlowSteps)) return null;
     if (typeof node.id === 'string' && opts.hiddenIds?.has(node.id)) return null;
     const oneOf = effects?.showOneChild;
     if (oneOf?.options) {

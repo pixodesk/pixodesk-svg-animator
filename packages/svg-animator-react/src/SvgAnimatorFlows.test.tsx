@@ -3,7 +3,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-// The `flowStep` prop and `onFlowStepChange` (2026-11-20; `segment` 2026-11-15) — the page holds the state; the file's state rules rest.
+// The `flowSteps` prop (1.35; `flowStep` until then) and `onFlowStepChange` (2026-11-20; `segment` 2026-11-15) — the page holds the state; the file's state rules rest.
 
 import { act, cleanup, render } from '@testing-library/react';
 import { createRef } from 'react';
@@ -15,9 +15,10 @@ import SvgAnimationPlayer from './SvgAnimator';
 const DOC: PxDocument = {
     type: 'svg', viewBox: '0 0 10 10',
     animator: {
-        timelines: [{ engine: 'js', outTime: 3000 }], flowSteps: [{ id: 'intro', segment: { inTime: 0, outTime: 1000 } }, { id: 'loop', segment: { inTime: 1000, outTime: 2000, iterations: 'infinite' } }, { id: 'success', segment: { inTime: 2000, outTime: 3000 } }],
+        timelines: [{ engine: 'js', outTime: 3000, segments: [{ name: 'intro', inTime: 0, outTime: 1000 }, { name: 'loop', inTime: 1000, outTime: 2000, iterations: 'infinite' }, { name: 'success', inTime: 2000, outTime: 3000 }] }],
+        flows: [{ name: 'f', steps: [{ name: 'intro', timeline: 'default', segment: 'intro' }, { name: 'loop', timeline: 'default', segment: 'loop' }, { name: 'success', timeline: 'default', segment: 'success' }] }],
         // intro goes next at its end (a step's `whenFinished` object until 1.29)
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', triggers: [{ event: 'click' }] }, { name: 'flow.next', triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: ['intro'] } }],
+        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: 'click' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'f', step: 'intro' }] } }],
     },
     children: [
         { type: 'rect', id: 'r', width: 10, height: 10,
@@ -29,7 +30,7 @@ const click = (container: HTMLElement): void => {
     act(() => { container.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 };
 
-describe('SvgAnimationPlayer — the `flowStep` prop (React)', () => {
+describe('SvgAnimationPlayer — the `flowSteps` prop (React)', () => {
     beforeEach(() => {
         // 'performance' faked with requestAnimationFrame: jsdom's rAF stops firing from the second test otherwise
         vi.useFakeTimers({
@@ -43,8 +44,8 @@ describe('SvgAnimationPlayer — the `flowStep` prop (React)', () => {
 
     it('holds the named state from the first frame — one that ends is shown at its end', () => {
         const ref = createRef<PxAnimationPlayerHandle>();
-        const { container } = render(<SvgAnimationPlayer document={DOC} flowStep="success" playerRef={ref} />);
-        expect(ref.current?.flow.get()).toEqual(['success']);
+        const { container } = render(<SvgAnimationPlayer document={DOC} flowSteps={[{ flow: 'f', step: 'success' }]} playerRef={ref} />);
+        expect(ref.current?.flow.get()).toEqual('success');
         act(() => { vi.advanceTimersByTime(50); });
         expect(Number(container.querySelector('rect')?.getAttribute('opacity'))).toBeCloseTo(1, 2);
     });
@@ -52,31 +53,31 @@ describe('SvgAnimationPlayer — the `flowStep` prop (React)', () => {
     it('a new value goes there and tells `onFlowStepChange`; the file\'s state rules are not read while held', () => {
         const ref = createRef<PxAnimationPlayerHandle>();
         const onFlowStepChange = vi.fn();
-        const { container, rerender } = render(<SvgAnimationPlayer document={DOC} flowStep="success" playerRef={ref} onFlowStepChange={onFlowStepChange} />);
-        rerender(<SvgAnimationPlayer document={DOC} flowStep="loop" playerRef={ref} onFlowStepChange={onFlowStepChange} />);
-        expect(ref.current?.flow.get()).toEqual(['loop']);
-        expect(onFlowStepChange).toHaveBeenLastCalledWith('loop', 'success', 'default');
+        const { container, rerender } = render(<SvgAnimationPlayer document={DOC} flowSteps={[{ flow: 'f', step: 'success' }]} playerRef={ref} onFlowStepChange={onFlowStepChange} />);
+        rerender(<SvgAnimationPlayer document={DOC} flowSteps={[{ flow: 'f', step: 'loop' }]} playerRef={ref} onFlowStepChange={onFlowStepChange} />);
+        expect(ref.current?.flow.get()).toEqual('loop');
+        expect(onFlowStepChange).toHaveBeenLastCalledWith('loop', 'success', 'f');
         click(container);
-        expect(ref.current?.flow.get()).toEqual(['loop']);   // held: the click's `flow.next` rests
+        expect(ref.current?.flow.get()).toEqual('loop');   // held: the click's `flow.next` rests
     });
 
     it('without the prop the file\'s triggers move it, and `onFlowStepChange` tells the page', () => {
         const ref = createRef<PxAnimationPlayerHandle>();
         const onFlowStepChange = vi.fn();
         const { container } = render(<SvgAnimationPlayer document={DOC} playerRef={ref} onFlowStepChange={onFlowStepChange} />);
-        expect(ref.current?.flow.get()).toEqual(['intro']);
+        expect(ref.current?.flow.get()).toEqual('intro');
         click(container);
-        expect(ref.current?.flow.get()).toEqual(['loop']);
-        expect(onFlowStepChange).toHaveBeenCalledWith('loop', 'intro', 'default');
+        expect(ref.current?.flow.get()).toEqual('loop');
+        expect(onFlowStepChange).toHaveBeenCalledWith('loop', 'intro', 'f');
     });
 
     it('a changed `flows` prop plans again over the SAME picture — no remount; what stops running lets go (2026-11-22)', () => {
-        // two flows side by side: the default timeline (the shine, no step names it) and `pulse` on its own timeline
+        // two flows side by side: `ambient` on the default timeline (the shine) and `pulse` on its own timeline
         const two: PxDocument = {
             type: 'svg', viewBox: '0 0 10 10',
             animator: {
-                timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }, { id: 'p', engine: 'js', outTime: 1000, iterations: 'infinite' }],
-                flowSteps: [{ id: 'beat', flow: 'pulse', segment: { timeline: 'p' } }],
+                timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }, { name: 'p', engine: 'js', outTime: 1000, iterations: 'infinite' }],
+                flows: [{ name: 'ambient', steps: [{ name: 'shine', timeline: 'default' }] }, { name: 'pulse', steps: [{ name: 'beat', timeline: 'p' }] }],
                 actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
             },
             children: [

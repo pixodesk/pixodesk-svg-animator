@@ -241,8 +241,8 @@ Vue, React Native and `bind`), one time contract over two clocks: **plain names 
 the iteration, `total…` names span the whole playback, `…AtSpeed` names the same values at the current speed —
 content time ÷ the speed**; a seek clamps; a speed of `0` is rejected ([Two clocks](./playback-and-triggers.md#two-clocks)).
 Every act has one spelling: `player.timeline.start()` presses the button a file's `"timeline.start"` entry
-presses, `player.timeline.play()` the one a `"timeline.play"` entry presses, `player.flow.goTo({ flowStep: 'hover' })`
-what a `"flow.goTo"` entry with `"with": { "flowStep": "hover" }` does (until 1.25 the methods sat flat on
+presses, `player.timeline.play()` the one a `"timeline.play"` entry presses, `player.getFlow('pointer').goTo('hover')`
+what a `"flow.goTo"` entry with `"with": { "flow": "pointer", "step": "hover" }` does (until 1.25 the methods sat flat on
 the player; `playOnce()`, `jumpToStart()` and `jumpToEnd()` until 1.25 — `start()` on a one-iteration timeline,
 `stop()` and `setCurrentProgress()` say the same).
 
@@ -253,11 +253,17 @@ interface PxAnimationPlayerApi {
     readonly timeline: PxTimelineControls; // everything a page does to the animation — below. With several
                                            //   flows its buttons and speed act on the whole picture, its
                                            //   reads and seeks on the first flow that runs — its current step
-    readonly flow: PxFlowControls;         // the file's flows — below; while a flow is at a step, `timeline`
-                                           //   is that step's playback
-    getTimeline(id: string): PxTimelineControls | undefined;  // the flow that plays that timeline ("":
-                                           //   the timeline with no id); undefined for an id the file does not
-                                           //   have, or that does not run
+    readonly flow: PxFlowControls;         // the first playing flow's handle (1.35) — below; while a flow is at
+                                           //   a step, `timeline` is that step's playback
+    getFlow(name: string): PxFlowControls | undefined;  // one flow by its name — steers it while it plays;
+                                           //   undefined for a name the file does not have
+    getTimeline(name: string): PxTimelineHandle | undefined;  // one timeline by its name ("" or "default": the
+                                           //   timeline with no name) — its controls act on what plays it, and
+                                           //   playSegment(segment); undefined for a name the file does not have
+    playFlows(names: Array<string>): void;     // a PLAY REQUEST (1.35): these flows play, each from its start —
+                                           //   whatever played before stops; [] plays nothing
+    playTimelines(names: Array<string>): void; // a PLAY REQUEST: these timelines play, each whole and by itself —
+                                           //   whatever played before stops, flows too
     readonly variables: PxVariablesApi;    // the document's variables: get / set / setVariables / reset,
                                            //   variants — see Variables
     isReady(): boolean;                    // true once a document from a URL has loaded and rendered
@@ -330,35 +336,51 @@ interface PxTimelineControls {
     getTotalTimeAtSpeed(): number | null;  // the playhead on the whole playback at the current speed: getTotalTime() / |speed|
 }
 
-// `player.flow` — the file's flows (`player.state` until 2026-11-22, `player.timeline.segment` until 2026-11-20). The
-// same names as the file's actions, and the same arguments object as an entry's `with` (1.33; plain strings until
-// then): `flow.goTo` with { "flowStep": "intro" } ↔ goTo({ flowStep: 'intro' }), `flow.next` ↔ next().
+// A flow's handle — `player.getFlow(name)`; `player.flow` is the first playing flow's (1.35; `player.flow` moved
+// every flow until then, `player.state` until 2026-11-22). The same names as the file's actions: `flow.goTo` with
+// { "flow": "f", "step": "intro" } ↔ getFlow('f').goTo('intro'), `flow.next` ↔ next(). They steer a flow that plays —
+// on one that does not, nothing (PX1508): playFlows() plays it.
 interface PxFlowControls {
-    goTo(args: PxGoToActionArgs): void;    // go to that step and play it (an id the file lacks is ignored; the
-                                           //   current one does nothing); the step being left leaves per
-                                           //   `whenLeaving`, else its own, and while it leaves the newest
-                                           //   request wins
-    next(args?: PxFlowStepActionArgs): void; // the next step of a flow; on the last, nothing. While a step leaves,
-                                           //   counted from where it is heading. No `flow`: the flow `default`
-                                           //   when it runs, else the first
-    previous(args?: PxFlowStepActionArgs): void;       // the previous one; on the first, nothing
-    nextOrWrap(args?: PxFlowStepActionArgs): void;     // as next(); after the last, the first
-    previousOrWrap(args?: PxFlowStepActionArgs): void; // as previous(); before the first, the last
-    get(flow?: string): Array<string>;     // the current step of each running flow, in run order — a plain file
-                                           //   answers ['default']; with an id, of that one: ['hover']
-    getAll(): Array<string>;               // every step's id, flow by flow
+    goTo(step: string, options?: PxFlowGoToOptions): void; // go to that step and play it (a name the flow lacks
+                                           //   is ignored; the current one does nothing); the step being left
+                                           //   leaves per `whenLeaving`, else its own, and while it leaves the
+                                           //   newest request wins
+    next(options?: PxFlowMoveOptions): void; // the next step; on the last, nothing. While a step leaves, counted
+                                           //   from where it is heading
+    previous(options?: PxFlowMoveOptions): void;       // the previous one; on the first, nothing
+    nextOrWrap(options?: PxFlowMoveOptions): void;     // as next(); after the last, the first
+    previousOrWrap(options?: PxFlowMoveOptions): void; // as previous(); before the first, the last
+    get(): string | undefined;             // the current step's name — none while the flow does not play
+    getAll(): Array<string>;               // its steps' names, in order
 }
 
-// The arguments — the same objects as an entry's `with` in the file
-interface PxGoToActionArgs {
-    flowStep: string;                      // the step — an id of `animator.flowSteps`, or a timeline's id
+// How a move goes this time
+interface PxFlowGoToOptions {
     whenLeaving?: PxWhenLeaving;           // how the current step is left this time; none: its own
     transition?: PxStepTransition;         // how the two steps hand over this time — { overlap, mix, leavingStep,
                                            //   easing }; none: the flow's (Transitions between steps)
 }
-interface PxFlowStepActionArgs {
-    flow?: string;                         // the flow it steps through; none: `default`
+interface PxFlowMoveOptions {
     transition?: PxStepTransition;         // as above
+}
+
+// One timeline's handle — `player.getTimeline(name)`: the timeline controls (below), and its segments
+interface PxTimelineHandle extends PxTimelineControls {
+    playSegment(segment: string): void;    // play one of its segments, by the segment's settings, and rest at its end;
+                                           //   a play request when the timeline does not play by itself (the flows
+                                           //   stop). start() plays the whole timeline again — nothing is kept
+}
+
+// The file's arguments of a go-to — an entry's `with` (PxGoToActionArgs, PxFlowStepActionArgs)
+interface PxGoToActionArgs {
+    flow: string;                          // the flow — a name of `animator.flows`
+    step: string;                          // the step — a name of its steps
+    whenLeaving?: PxWhenLeaving;
+    transition?: PxStepTransition;
+}
+interface PxFlowStepActionArgs {
+    flow: string;                          // the flow it steps through (1.35: required)
+    transition?: PxStepTransition;
 }
 ```
 
@@ -684,7 +706,7 @@ interface PxActionEntry {
                                            //   timeline.resume (DERIVED when no entry names it) · flow.goTo ·
                                            //   flow.next · flow.previous · flow.nextOrWrap · flow.previousOrWrap
     with?: PxActionArgs[PxActionName];     // its arguments, by name: { timeline } · a stop's { timeline, whenStopped }
-                                           //   · a go-to's { flowStep, whenLeaving } · a step's { flow }
+                                           //   · a go-to's { flow, step, whenLeaving } · a step's { flow }
     triggers?: Array<PxTriggerEventObject>; // any one of them sets it off: { event, element?, selector?, with? } —
                                            //   a page event, or flowStep.finished (flow actions only)
     when?: PxActionWhen;                   // all of it must hold: { flowSteps?, condition? }

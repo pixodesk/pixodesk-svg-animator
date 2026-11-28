@@ -81,7 +81,7 @@ a number when it differs — the note with that number, under the table, says ho
 | `playback` | — | — | — | ✓ | ✓ | ✓ |
 | `showAtProgress` | — | — | — | ✓ | ✓ | ✓ |
 | `showAtTime` | — | — | — | ✓ | ✓ | ✓ |
-| `flowStep` | — | — | — | ✓ | ✓ | — |
+| `flowSteps` | — | — | — | ✓ | ✓ | — |
 | `flows` | ✓ | — | ✓ | ✓ | ✓ | 13 |
 | `timelines` | ✓ | — | ✓ | ✓ | ✓ | 13 |
 | **Variables** | | | | | | |

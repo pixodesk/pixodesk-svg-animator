@@ -3,31 +3,31 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-// The checks of timelines, flows and flow steps (2026-11-20; flows 2026-11-22) — a clean file, then one mistake at a time.
+// The checks of timelines, segments, flows and flow steps (2026-11-20; flows 2026-11-22; 1.35) — a clean file, then one
+// mistake at a time.
 
 import { describe, expect, it } from 'vitest';
 import type { PxDocument } from '../format/PxAnimatorTypes';
 import { PX_DEFAULT_TIMELINE } from '../format/PxAnimatorConstants';
 import { PxTimelineIssueKind, timelineIssues } from './PxTimelineChecks';
 
-/** The flow `default` (the shine, idle · press on `grow` + `dip`, the scroll `reveal` no step names), a `notice` flow on `ring`. */
+/** The flow `pointer` (idle · press on `grow` + `dip`), a `notice` flow on `ring`, the scroll `reveal` and the shine's
+ *  default timeline no flow plays (material). */
 function bell(): PxDocument {
     return {
         type: 'svg', viewBox: '0 0 100 100',
         animator: {
             timelines: [
                 { outTime: 4000, iterations: 'infinite' },
-                { id: 'grow', outTime: 150 },
-                { id: 'dip', outTime: 200 },
-                { id: 'ring', outTime: 1400 },
-                { id: 'reveal', type: 'scroll', outTime: 1000 },
+                { name: 'grow', outTime: 150, segments: [{ name: 'idle', inTime: 0, outTime: 0 }] },
+                { name: 'dip', outTime: 200 },
+                { name: 'ring', outTime: 1400 },
+                { name: 'reveal', type: 'scroll', outTime: 1000 },
             ],
-            flowSteps: [
-                { id: 'idle', segment: { timeline: 'grow', inTime: 0, outTime: 0 } },
-                { id: 'press', segment: { timeline: 'dip' } },
-                { id: 'ringing', flow: 'notice', segment: { timeline: 'ring' } },
+            flows: [
+                { name: 'pointer', steps: [{ name: 'idle', timeline: 'grow', segment: 'idle' }, { name: 'press', timeline: 'dip' }] },
+                { name: 'notice', steps: [{ name: 'ringing', timeline: 'ring' }] },
             ],
-            flows: [{ id: 'notice' }],
             actions: [
                 { name: 'timeline.start', triggers: [{ event: 'load' }] },
                 { name: 'flow.next', with: { flow: 'notice' }, triggers: [{ event: 'keyDown' }] },
@@ -45,61 +45,83 @@ function bell(): PxDocument {
     };
 }
 
-// the fixtures below keep a timeline with no id beside named ones on purpose (the older spelling, still played): its own
+// the fixtures below keep a timeline with no name beside named ones on purpose (the older spelling, still played): its own
 // finding, `unnamedAmongSeveral`, is checked in its own case at the end
 const kinds = (doc: PxDocument) => timelineIssues(doc).filter(i => i.kind !== PxTimelineIssueKind.unnamedAmongSeveral)
     .map(i => [i.kind, i.key ?? i.attribute ?? '', i.id ?? '', i.at ?? '']);
 
 describe('timeline checks', () => {
     it('the bell file is clean — a flow over several timelines, its transform parts on two of them', () => {
-        // its timeline with no id is the older spelling — that finding aside (see `kinds`), it is clean
+        // its timeline with no name is the older spelling — that finding aside (see `kinds`), it is clean
         expect(kinds(bell())).toEqual([]);
     });
 
-    // 2026-11-22: the timeline with no id is called '' (PX_DEFAULT_TIMELINE), no longer `default`
-    it('a repeated timeline or flow id — two timelines with no id are two default ones', () => {
+    // 2026-11-22: the timeline with no name is called '' (PX_DEFAULT_TIMELINE), no longer `default`
+    it('a repeated timeline, flow or segment name — two timelines with no name are two default ones', () => {
         const doc = bell();
-        doc.animator?.timelines?.push({ id: 'grow' }, { outTime: 10 });
-        doc.animator?.flows?.push({ id: 'notice' });
+        const grow = doc.animator?.timelines?.[1];
+        if (grow && grow.type !== 'scroll') grow.segments?.push({ name: 'idle', inTime: 0, outTime: 10 });
+        doc.animator?.timelines?.push({ name: 'grow' }, { outTime: 10 });
+        doc.animator?.flows?.push({ name: 'notice' });
         expect(kinds(doc)).toEqual([
+            [PxTimelineIssueKind.idDuplicate, 'segments', 'idle', 'grow'],
             [PxTimelineIssueKind.idDuplicate, 'timelines', 'grow', ''],
             [PxTimelineIssueKind.idDuplicate, 'timelines', PX_DEFAULT_TIMELINE, ''],
             [PxTimelineIssueKind.idDuplicate, 'flows', 'notice', ''],
         ]);
     });
 
-    it('a timeline whose id is `default` is an ordinary one — no repeated id beside the one with no id (2026-11-22)', () => {
+    it('a timeline whose name is `default` is an ordinary one — no repeated name beside the one with no name (2026-11-22)', () => {
         const doc = bell();
-        doc.animator?.timelines?.push({ id: 'default', outTime: 10 });
+        doc.animator?.timelines?.push({ name: 'default', outTime: 10 });
         expect(kinds(doc)).toEqual([]);
     });
 
-    it('references that name nothing: a step\'s timeline, a rule\'s, a track\'s timeline — a flow only steps name is a flow', () => {
+    it('references that name nothing: a step\'s timeline and segment, a flow\'s start, a rule\'s timeline and flow, a track\'s timeline', () => {
         const doc = bell();
-        doc.animator?.flowSteps?.push({ id: 'lost', segment: { timeline: 'nope' }, flow: 'gone' });
-        doc.animator?.actions?.push({ name: 'timeline.stop', with: { timeline: 'nope2' }, triggers: [{ event: 'click' }] });
+        doc.animator?.flows?.[0]?.steps?.push({ name: 'lost', timeline: 'nope' }, { name: 'missing', timeline: 'grow', segment: 'nope4' });
+        if (doc.animator?.flows?.[1]) doc.animator.flows[1].initialStep = 'nope5';
+        doc.animator?.actions?.push({ name: 'timeline.stop', with: { timeline: 'nope2' }, triggers: [{ event: 'click' }] },
+            { name: 'flow.next', with: { flow: 'gone' }, triggers: [{ event: 'click' }] });
         doc.children?.push({ type: 'rect', id: 'stray', animate: { x: { byTimeline: [{ timeline: 'nope3', keyframes: [{ time: 0, value: 1 }] }] } } });
         expect(kinds(doc)).toEqual([
-            [PxTimelineIssueKind.referenceNotFound, 'timeline', 'nope', 'lost'],
+            [PxTimelineIssueKind.referenceNotFound, 'timeline', 'nope', 'pointer › lost'],
+            [PxTimelineIssueKind.referenceNotFound, 'segment', 'nope4', 'pointer › missing'],
+            [PxTimelineIssueKind.referenceNotFound, 'initialStep', 'nope5', 'notice'],
             [PxTimelineIssueKind.referenceNotFound, 'timeline', 'nope2', 'timeline.stop'],
+            [PxTimelineIssueKind.referenceNotFound, 'flow', 'gone', 'flow.next'],
             [PxTimelineIssueKind.referenceNotFound, 'timeline', 'nope3', 'stray'],
         ]);
     });
 
     it('one timeline in two flows; a step on a PART of the scroll timeline (the whole of it is a step)', () => {
         const doc = bell();
-        doc.animator?.flowSteps?.push({ id: 'taken', flow: 'notice', segment: { timeline: 'grow' } }, { id: 'scrolled', segment: { timeline: 'reveal', inTime: 0, outTime: 500 } });
+        const reveal = doc.animator?.timelines?.[4];
+        // a scroll timeline has no segments in the schema — a file that writes one anyway is told the step is not read
+        if (reveal) Object.assign(reveal, { segments: [{ name: 'half', inTime: 0, outTime: 500 }] });
+        doc.animator?.flows?.[1]?.steps?.push({ name: 'taken', timeline: 'grow' });
+        doc.animator?.flows?.[0]?.steps?.push({ name: 'scrolled', timeline: 'reveal', segment: 'half' });
         expect(kinds(doc)).toEqual([
-            [PxTimelineIssueKind.partOfScrollTimeline, '', 'reveal', 'scrolled'],
-            [PxTimelineIssueKind.timelineShared, '', 'grow', 'taken'],
+            [PxTimelineIssueKind.partOfScrollTimeline, '', 'reveal', 'pointer › scrolled'],
+            [PxTimelineIssueKind.timelineShared, '', 'grow', 'notice › taken'],
         ]);
     });
 
-    it('an attribute two flows move — `default` and `notice`; transform parts count as one', () => {
+    it('a flow with no name; a rule that names a parked flow — it does nothing (1.35)', () => {
+        const doc = bell();
+        doc.animator?.flows?.push({ name: '', steps: [{ name: 'a', timeline: 'dip' }] });
+        if (doc.animator?.flows?.[1]) doc.animator.flows[1].parked = true;
+        expect(kinds(doc)).toEqual([
+            [PxTimelineIssueKind.flowUnnamed, 'flows', '', ''],
+            [PxTimelineIssueKind.parkedFlowNamed, 'flow', 'notice', 'flow.next'],
+        ]);
+    });
+
+    it('an attribute two flows move — `pointer` and `notice`; transform parts count as one', () => {
         const doc = bell();
         doc.children?.push({ type: 'rect', id: 'mixed', animate: {
             opacity: { byTimeline: [{ timeline: 'grow', keyframes: [{ time: 0, value: 1 }] }, { timeline: 'ring', keyframes: [{ time: 0, value: 0 }] }] },
-            rotate: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 90 }] },
+            rotate: { byTimeline: [{ timeline: 'dip', keyframes: [{ time: 0, value: 0 }, { time: 200, value: 90 }] }] },
             scale: { byTimeline: [{ timeline: 'ring', keyframes: [{ time: 0, value: [2, 2] }] }] },
         } });
         expect(kinds(doc)).toEqual([
@@ -114,15 +136,15 @@ describe('timeline checks', () => {
             x: { keyframes: [{ time: 0, value: 0 }], byTimeline: [{ timeline: 'grow', keyframes: [{ time: 0, value: 1 }] }] },
         } });
         expect(kinds(doc).filter(k => k[3] === 'both')).toEqual([]);
-        const named: PxDocument = { type: 'svg', animator: { timelines: [{ id: 'only', outTime: 100 }] },
+        const named: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'only', outTime: 100 }] },
             children: [{ type: 'rect', id: 'r', animate: { x: { keyframes: [{ time: 0, value: 0 }, { time: 100, value: 1 }] } } }] };
         expect(kinds(named)).toEqual([[PxTimelineIssueKind.keyframesWithoutDefault, 'x', '', 'r']]);
     });
 
-    it('several timelines, one with no id: a finding — with several, every timeline is named (2026-11-26); one timeline: none', () => {
+    it('several timelines, one with no name: a finding — with several, every timeline is named (2026-11-26); one timeline: none', () => {
         const unnamed = (doc: PxDocument) => timelineIssues(doc).filter(i => i.kind === PxTimelineIssueKind.unnamedAmongSeveral);
         expect(unnamed(bell()).map(i => [i.key, i.id])).toEqual([['timelines', '']]);
-        const allNamed: PxDocument = { type: 'svg', animator: { timelines: [{ id: 'Timeline1', outTime: 100 }, { id: 'Timeline2', outTime: 100 }] } };
+        const allNamed: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'Timeline1', outTime: 100 }, { name: 'Timeline2', outTime: 100 }] } };
         expect(unnamed(allNamed)).toEqual([]);
         const one: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 100 }] } };
         expect(unnamed(one)).toEqual([]);

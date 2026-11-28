@@ -5,6 +5,7 @@
 
 import type {
     PxAnimationPlayerApi as PxAnimatorAPICore,
+    PxTimelineControls,
 } from '@pixodesk/svg-animator-core';
 import type {
     PxEngineAnimationPlayerApi as PxEngineAnimatorApiCore,
@@ -25,8 +26,13 @@ export type PxAnimationPlayerApi = PxAnimatorAPICore<Element>;
  *  the components' `flowStep` prop holds. @internal */
 export type PxPlayerEngineApi = Omit<PxAnimationPlayerApi, 'variables'> & { flowHolder?: PxFlowHolder };
 
+/** What ONE engine gives — a step's part, or a one-timeline file (1.35): the page's api without what only a planned player
+ *  has (the flows by name, the play requests, a timeline's segments). @internal */
+export type PxStepEngineApi = Omit<PxAnimationPlayerApi, 'variables' | 'getFlow' | 'playFlows' | 'playTimelines' | 'getTimeline'>
+    & { getTimeline(name: string): PxTimelineControls | undefined; flowHolder?: PxFlowHolder };
+
 /** One document bound to one engine — a player of one timeline, and what a flow's step is built as (2026-11-22). @internal */
-export type PxBoundPlayerApi = PxPlayerEngineApi & PxFlowStepPlayer;
+export type PxBoundPlayerApi = PxStepEngineApi & PxFlowStepPlayer;
 
 /** What the web ENGINES construct — the api minus `playback` (the buttons, seeks and reads), composed in `finaliseAnimator`.
  *  @public @advanced */

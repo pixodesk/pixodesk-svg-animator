@@ -34,6 +34,9 @@ export { carryPrep } from './format/PxAnimatorConstants';
 // main entry) — public code reads the view through `getAnimatorConfig` / `prepareDocument`.
 export { resolveAnimatorTimeline } from './format/PxAnimatorConstants';
 export { actionTargetOf, type PxRuleTarget } from './format/PxAnimatorConstants';
+// a step's KEY inside the player, material by name (1.35)
+export { flowStepKey, flowStepOfKey, describeFlowStepKey, materialKey, flowStepKeysOf, flowStepRefsOf, timelineByName, segmentByName, unparkedFlowNamesOf } from './format/PxAnimatorConstants';
+export { timelinesOf, type PxTimelineInfo } from './playback/PxTimelineWindows';
 // Our camelCase values spelled the browser's way, where a player hands them to CSS / WAAPI (review §25).
 export { cssPlaybackDirection, cssRangeOfMoment, clampShare, type PxCssPlaybackDirection, type PxCssRangeName, type PxScrollMomentSettings, type PxScrollSettings } from './format/PxAnimatorConstants';
 // A motion-path segment table — owned by whoever evaluates segments repeatedly (an animator, a compile).

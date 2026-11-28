@@ -3,50 +3,48 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-// The plan (2026-11-22; units 2026-11-20) — flows side by side, the flow `default` with a step for every timeline no
-// step names, one document per step over the same picture, the clash rule, the page's lists.
+// The plan (2026-11-22; units 2026-11-20; 1.35) — what plays: the file's flows not parked, else its timelines not parked;
+// a timeline playing by itself is a unit of its own steps (the whole of it, a step per segment); one document per step over
+// the same picture, the clash rule, the page's lists.
 
 import { describe, expect, it } from 'vitest';
 import type { PxDocument, PxNode } from '../format/PxAnimatorTypes';
 import { PxDocStage } from '../format/PxDocStage';
 import { prepareDocument } from '../pipeline/PxPrepareDocument';
-import { PX_DEFAULT_TIMELINE, PxTimelineEngine } from '../format/PxAnimatorConstants';
+import { PX_DEFAULT_TIMELINE, PxTimelineEngine, flowStepKey as k, materialKey } from '../format/PxAnimatorConstants';
 import { attributeOwnersOf, planUnits, stepDocumentOf, unitConfigOf, type PxUnitPlan } from './PxUnits';
 import { timelineWindowsOf } from './PxTimelineWindows';
 import { isRecord } from '../schema/PxSchema';
 
 const plain = (doc: PxDocument): PxDocument => prepareDocument(prepareDocument(doc, { stage: PxDocStage.resolved }), { engine: PxTimelineEngine.js });
 
-/** The bell button of the design doc, reduced: the shine on the default timeline (no step names it: the flow
- *  `default`), a `pointer` flow on `grow` + `dip`, a `notice` flow on `ring`, a `scrollIn` flow on the scroll timeline. */
+/** The bell button of the design doc, reduced: the shine on the default timeline (the flow `ambient` plays it), a
+ *  `pointer` flow on `grow` + `dip`, a `notice` flow on `ring`, a `scrollIn` flow on the scroll timeline. */
 function bell(): PxDocument {
     return {
         type: 'svg', viewBox: '0 0 100 100',
         animator: {
             timelines: [
                 { outTime: 4000, iterations: 'infinite' },
-                { id: 'grow', outTime: 150 },
-                { id: 'dip', outTime: 200 },
-                { id: 'ring', outTime: 1400 },
-                { id: 'reveal', type: 'scroll', outTime: 1000 },
+                { name: 'grow', outTime: 150, segments: [{ name: 'idle', inTime: 0, outTime: 0 }] },
+                { name: 'dip', outTime: 200 },
+                { name: 'ring', outTime: 1400, segments: [{ name: 'calm', inTime: 0, outTime: 0 }, { name: 'ringing', inTime: 0, outTime: 600 }] },
+                { name: 'reveal', type: 'scroll', outTime: 1000 },
             ],
-            flowSteps: [
-                { id: 'idle', flow: 'pointer', segment: { timeline: 'grow', inTime: 0, outTime: 0 } },
-                { id: 'hover', flow: 'pointer', segment: { timeline: 'grow' } },
-                { id: 'press', flow: 'pointer', segment: { timeline: 'dip' } },
-                { id: 'calm', flow: 'notice', segment: { timeline: 'ring', inTime: 0, outTime: 0 } },
-                { id: 'ringing', flow: 'notice', segment: { timeline: 'ring', inTime: 0, outTime: 600 } },
-                { id: 'shown', flow: 'scrollIn', segment: { timeline: 'reveal' } },
+            flows: [
+                { name: 'ambient', steps: [{ name: 'shine', timeline: 'default' }] },
+                { name: 'pointer', steps: [{ name: 'idle', timeline: 'grow', segment: 'idle' }, { name: 'hover', timeline: 'grow' }, { name: 'press', timeline: 'dip' }] },
+                { name: 'notice', steps: [{ name: 'calm', timeline: 'ring', segment: 'calm' }, { name: 'ringing', timeline: 'ring', segment: 'ringing' }] },
+                { name: 'scrollIn', steps: [{ name: 'shown', timeline: 'reveal' }] },
             ],
-            flows: [{ id: 'pointer' }, { id: 'notice' }, { id: 'scrollIn' }],
             actions: [
                 { name: 'timeline.start', triggers: [{ event: 'load' }] },
-                { name: 'flow.goTo', with: { flowStep: 'hover' }, triggers: [{ event: 'hoverIn' }] },
-                { name: 'flow.goTo', with: { flowStep: 'ringing' }, triggers: [{ event: 'click' }] },
+                { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'hoverIn' }] },
+                { name: 'flow.goTo', with: { flow: 'notice', step: 'ringing' }, triggers: [{ event: 'click' }] },
                 { name: 'flow.next', with: { flow: 'notice' }, triggers: [{ event: 'keyDown' }] },
                 { name: 'timeline.pause', with: { timeline: 'ring' }, triggers: [{ event: 'hoverOut' }] },
                 // 1.29: "at its end, go to hover" is an entry of the list
-                { name: 'flow.goTo', with: { flowStep: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: ['press'] } },
+                { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'pointer', step: 'press' }] } },
             ],
         },
         children: [
@@ -85,16 +83,17 @@ const keyframesOf = (d: PxDocument, id: string, prop: string): unknown => {
 };
 
 describe('the plan', () => {
-    it('the default timeline alone, with no step written: no plan (today\'s player); steps written: one flow', () => {
+    it('the default timeline alone, with no segment and no flow: no plan (today\'s player); a flow: its unit, its steps by key', () => {
         expect(planUnits(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }] }, children: [] }))).toBeUndefined();
-        const plan = planUnits(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }], flowSteps: [{ id: 'a' }, { id: 'b' }] }, children: [] }));
-        expect(plan?.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([['default', ['a', 'b']]]);
+        const plan = planUnits(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }],
+            flows: [{ name: 'f', steps: [{ name: 'a', timeline: 'default' }, { name: 'b', timeline: 'default' }] }] }, children: [] }));
+        expect(plan?.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([['f', [k('f', 'a'), k('f', 'b')]]]);
     });
 
-    it('a unit per running flow — `default` first (the shine\'s own step), then the flows as listed; scroll moves its own', () => {
+    it('a unit per playing flow, in the file\'s order; scroll moves its own', () => {
         const plan = planOf(plain(bell()));
         expect(plan.units.map(u => [u.flow, u.timelines, u.scroll])).toEqual([
-            ['default', [0], false],
+            ['ambient', [0], false],
             ['pointer', [1, 2], false],
             ['notice', [3], false],
             ['scrollIn', [4], true],
@@ -103,77 +102,95 @@ describe('the plan', () => {
 
     it('a step on a timeline the file lacks, or on one another flow uses, is not read', () => {
         const doc = bell();
-        doc.animator?.flowSteps?.push({ id: 'lost', segment: { timeline: 'nope' } }, { id: 'taken', flow: 'other', segment: { timeline: 'ring' } });
+        doc.animator?.flows?.[1]?.steps?.push({ name: 'lost', timeline: 'nope' });
+        doc.animator?.flows?.push({ name: 'other', steps: [{ name: 'taken', timeline: 'ring' }] });
         const plan = planOf(plain(doc));
-        expect(plan.units.flatMap(u => u.steps.map(s => s.id))).toEqual(['default', 'idle', 'hover', 'press', 'calm', 'ringing', 'shown']);
-        expect(plan.droppedSteps).toEqual([{ timeline: 3, flowStep: 'taken' }]);
+        expect(plan.units.flatMap(u => u.steps.map(s => s.id))).toEqual([k('ambient', 'shine'), k('pointer', 'idle'), k('pointer', 'hover'), k('pointer', 'press'),
+            k('notice', 'calm'), k('notice', 'ringing'), k('scrollIn', 'shown')]);
+        expect(plan.droppedSteps).toEqual([{ timeline: 3, flowStep: k('other', 'taken') }]);
     });
 
-    it('a timeline whose id an earlier one has is not read; a timeline no step names is a step of `default`', () => {
+    it('a timeline whose name an earlier one has is not read; with flows, a timeline no flow plays is material — it does not play (1.35)', () => {
         const doc = bell();
-        doc.animator?.timelines?.push({ id: 'grow', outTime: 50 }, { id: 'spare', outTime: 500 });
+        doc.animator?.timelines?.push({ name: 'grow', outTime: 50 }, { name: 'spare', outTime: 500 });
         const plan = planOf(plain(doc));
-        expect(plan.units.map(u => u.timelines)).toEqual([[0, 5], [1, 2], [3], [4]]);
-        expect(plan.units[0].steps.map(s => [s.id, s.implied])).toEqual([['default', true], ['spare', true]]);
+        expect(plan.timelines.map(t => t.name)).toEqual([PX_DEFAULT_TIMELINE, 'grow', 'dip', 'ring', 'reveal', 'spare']);
+        expect(plan.units.map(u => u.timelines)).toEqual([[0], [1, 2], [3], [4]]);
     });
 
-    it('every named timeline\'s window by its id', () => {
+    it('every named timeline\'s window by its name', () => {
         expect([...timelineWindowsOf(bell())]).toEqual([
             ['grow', { windowStart: 0, windowEnd: 150 }], ['dip', { windowStart: 0, windowEnd: 200 }],
             ['ring', { windowStart: 0, windowEnd: 1400 }], ['reveal', { windowStart: 0, windowEnd: 1000 }],
         ]);
     });
 
-    it('two timelines and nothing else are ONE flow of two steps — only flows run side by side (2026-11-22)', () => {
-        const plan = planOf(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }, { id: 'sun', outTime: 500 }] }, children: [] }));
-        expect(plan.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([['default', ['default', 'sun']]]);
+    it('two timelines and no flow play side by side, each by itself (1.35) — a parked one does not', () => {
+        const plan = planOf(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }, { name: 'sun', outTime: 500 }] }, children: [] }));
+        expect(plan.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([[undefined, ['default']], [undefined, ['sun']]]);
+        const parked = planOf(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }, { name: 'sun', outTime: 500, parked: true }] }, children: [] }));
+        expect(parked.units.map(u => u.steps.map(s => s.id))).toEqual([['default']]);
     });
 
-    it('in `default` a timeline\'s own step stands at its timeline\'s place (cases c and d of the brainstorm)', () => {
-        // c — the default timeline cut into intro · loop; `outro`, a second timeline no step names, comes after them
+    it('a timeline that plays by itself is a unit of its own steps: the whole of it, then one per segment (1.35)', () => {
         const c = planOf(plain({ type: 'svg', animator: {
-            timelines: [{ outTime: 2000 }, { id: 'outro', outTime: 500 }],
-            flowSteps: [{ id: 'intro', segment: { inTime: 0, outTime: 1000 } }, { id: 'loop', segment: { inTime: 1000, outTime: 2000 } }],
+            timelines: [{ outTime: 2000, segments: [{ name: 'intro', inTime: 0, outTime: 1000 }, { name: 'loop', inTime: 1000, outTime: 2000, iterations: 'infinite' }] }],
         }, children: [] }));
-        expect(c.units[0].steps.map(s => s.id)).toEqual(['intro', 'loop', 'outro']);
-        // d — the default timeline, no step names it (an idle loop), before hover · press on their own timelines
+        expect(c.units[0].steps.map(s => [s.id, s.implied, s.initial])).toEqual([
+            ['default', true, true], [materialKey(PX_DEFAULT_TIMELINE, 'intro'), true, false], [materialKey(PX_DEFAULT_TIMELINE, 'loop'), true, false]]);
+        expect(c.units[0].steps[2].step).toMatchObject({ segment: 'loop', inTime: 1000, outTime: 2000, iterations: 'infinite' });
+        // with a flow, the file plays its flows: the default timeline no flow plays is material
         const d = planOf(plain({ type: 'svg', animator: {
-            timelines: [{ outTime: 2000 }, { id: 'h', outTime: 150 }, { id: 'p', outTime: 200 }],
-            flowSteps: [{ id: 'hover', segment: { timeline: 'h' } }, { id: 'press', segment: { timeline: 'p' } }],
+            timelines: [{ outTime: 2000 }, { name: 'h', outTime: 150 }, { name: 'p', outTime: 200 }],
+            flows: [{ name: 'pointer', steps: [{ name: 'hover', timeline: 'h' }, { name: 'press', timeline: 'p' }] }],
         }, children: [] }));
-        expect(d.units[0].steps.map(s => s.id)).toEqual(['default', 'hover', 'press']);
+        expect(d.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([['pointer', [k('pointer', 'hover'), k('pointer', 'press')]]]);
     });
 
-    // 2026-11-22: the page calls the default timeline PX_DEFAULT_TIMELINE (''); its own step keeps the id `default`
-    it('the page says what runs: its flows, its timelines whole and by themselves — `default` named like any other', () => {
-        const doc = plain(bell());
-        expect(planUnits(doc, { flows: ['notice'] })?.units.map(u => u.flow)).toEqual(['notice']);
-        expect(planUnits(doc, { flows: ['notice', 'default'] })?.units.map(u => u.flow)).toEqual(['notice', 'default']);
-        const timelines = planUnits(doc, { timelines: ['grow', PX_DEFAULT_TIMELINE] });
-        expect(timelines?.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([[undefined, ['grow']], [undefined, ['default']]]);
-        expect(planUnits(doc, { flows: ['nope'] })?.units).toEqual([]);
+    it('a file plays its flows not parked — all parked: nothing plays; a flow with no name is not read (1.35)', () => {
+        const doc = bell();
+        for (const f of doc.animator?.flows ?? []) if (f.name !== 'notice') f.parked = true;
+        expect(planOf(plain(doc)).units.map(u => u.flow)).toEqual(['notice']);
+        for (const f of doc.animator?.flows ?? []) f.parked = true;
+        expect(planOf(plain(doc)).units).toEqual([]);
+        const unnamed = planOf(plain({ type: 'svg', animator: { timelines: [{ name: 't', outTime: 100 }],
+            flows: [{ name: '', steps: [{ name: 'a', timeline: 't' }] }] }, children: [] }));
+        expect(unnamed.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([[undefined, ['t']]]);
     });
 
-    it('the default timeline is the one with NO id, wherever it stands; plain keyframes are its (2026-11-22)', () => {
-        const doc = plain({ type: 'svg', animator: { timelines: [{ id: 'first', outTime: 300 }, { outTime: 1000 }] },
+    // the page calls the default timeline PX_DEFAULT_TIMELINE ('') or `default`; its own whole step has the id `default`
+    it('the page says what plays: its flows (a parked one too), its timelines whole and by themselves — `default` named like any other', () => {
+        const doc = bell();
+        if (doc.animator?.flows?.[2]) doc.animator.flows[2].parked = true;
+        const prepared = plain(doc);
+        expect(planUnits(prepared, { flows: ['notice'] })?.units.map(u => u.flow)).toEqual(['notice']);
+        expect(planUnits(prepared, { flows: ['notice', 'ambient'] })?.units.map(u => u.flow)).toEqual(['notice', 'ambient']);
+        const timelines = planUnits(prepared, { timelines: ['grow', PX_DEFAULT_TIMELINE] });
+        expect(timelines?.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([[undefined, ['grow', materialKey('grow', 'idle')]], [undefined, ['default']]]);
+        expect(planUnits(prepared, { timelines: ['default'] })?.units.map(u => u.steps[0].id)).toEqual(['default']);
+        expect(planUnits(prepared, { flows: ['nope'] })?.units).toEqual([]);
+    });
+
+    it('the default timeline is the one with NO name, wherever it stands; plain keyframes are its (2026-11-22)', () => {
+        const doc = plain({ type: 'svg', animator: { timelines: [{ name: 'first', outTime: 300 }, { outTime: 1000 }] },
             children: [{ type: 'rect', id: 'r', x: 0, animate: { x: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 10 }] } } }] });
         const plan = planOf(doc);
-        // 2026-11-22: its name is '' (PX_DEFAULT_TIMELINE); the step it is keeps the id `default`
+        // its name is '' (PX_DEFAULT_TIMELINE); its own whole step has the id `default`
         expect(plan.timelines.map(t => [t.name, t.isDefault])).toEqual([['first', false], [PX_DEFAULT_TIMELINE, true]]);
-        // `default`: the timeline `first` (its place first), then the default timeline's own step
-        expect(plan.units[0].steps.map(s => s.id)).toEqual(['first', 'default']);
-        const onDefault = stepDocumentOf(doc, plan, 0, 1, attributeOwnersOf(doc, plan));
+        // no flows: each timeline plays by itself, in the file's order
+        expect(plan.units.map(u => u.steps[0].id)).toEqual(['first', 'default']);
+        const onDefault = stepDocumentOf(doc, plan, 1, 0, attributeOwnersOf(doc, plan));
         expect(keyframesOf(onDefault, 'r', 'x')).toEqual([[0, 0], [1000, 10]]);
     });
 });
 
 describe('a step\'s document', () => {
-    it('the shine\'s own step: its timeline as it is, its tracks only, no steps or rules — the flow wires them', () => {
+    it('a flow\'s step of a whole timeline: the timeline as it is (its first frame before it plays), its tracks only, no steps or rules — the flow wires them', () => {
         const doc = plain(bell());
         const plan = planOf(doc);
         const shine = stepDocumentOf(doc, plan, 0, 0, attributeOwnersOf(doc, plan));
-        expect(shine.animator?.timelines).toEqual([{ outTime: 4000, iterations: 'infinite' }]);
-        expect(shine.animator?.flowSteps).toBeUndefined();
+        expect(shine.animator?.timelines).toEqual([{ outTime: 4000, iterations: 'infinite', whenIdle: 'firstFrame' }]);
+        expect(shine.animator?.flows).toBeUndefined();
         expect(shine.animator?.actions).toBeUndefined();
         expect(Object.keys(nodeById(shine, 'shine')?.animate ?? {})).toEqual(['x']);
         expect(nodeById(shine, 'bg')?.animate).toBeUndefined();
@@ -193,8 +210,8 @@ describe('a step\'s document', () => {
         expect(stepDocumentOf(doc, plan, 1, 0, claims).animator?.timelines?.[0]).toMatchObject({ inTime: 0, outTime: 1, iterations: 1 });
         // 1.29: the press's "at its end, go to hover" is the flow's entry too
         expect(unitConfigOf(doc, plan.units[1], plan).animator?.actions).toEqual([
-            { name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flowStep: 'hover' }, triggers: [{ event: 'hoverIn' }] },
-            { name: 'flow.goTo', with: { flowStep: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: ['press'] } },
+            { name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'hoverIn' }] },
+            { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'pointer', step: 'press' }] } },
         ]);
     });
 
@@ -224,18 +241,17 @@ describe('a step\'s document', () => {
             .toEqual([[0, 6], [200, 9]]);
     });
 
-    it('a timeline with an id is reached by its tracks — alone in the file (no default timeline), and as a flow\'s step', () => {
+    it('a timeline with a name is reached by its tracks — alone in the file (no default timeline), and as a flow\'s step', () => {
         const track = { byTimeline: [{ timeline: 'main', keyframes: [{ time: 0, value: 0 }, { time: 500, value: 50 }] }] };
-        const alone = plain({ type: 'svg', animator: { timelines: [{ id: 'main', outTime: 500 }] }, children: [{ type: 'rect', id: 'r', x: 0, animate: { x: track } }] });
+        const alone = plain({ type: 'svg', animator: { timelines: [{ name: 'main', outTime: 500 }] }, children: [{ type: 'rect', id: 'r', x: 0, animate: { x: track } }] });
         const solo = planOf(alone);
         expect(solo.units.map(u => u.steps.map(s => s.id))).toEqual([['main']]);
         expect(keyframesOf(stepDocumentOf(alone, solo, 0, 0, attributeOwnersOf(alone, solo)), 'r', 'x')).toEqual([[0, 0], [500, 50]]);
         const machines = plain({
             type: 'svg',
             animator: {
-                timelines: [{ id: 'main', outTime: 500 }, { id: 'other', outTime: 300 }],
-                flowSteps: [{ id: 'a', flow: 'm1', segment: { timeline: 'main' } }, { id: 'b', flow: 'm2', segment: { timeline: 'other' } }],
-                flows: [{ id: 'm1' }, { id: 'm2' }],
+                timelines: [{ name: 'main', outTime: 500 }, { name: 'other', outTime: 300 }],
+                flows: [{ name: 'm1', steps: [{ name: 'a', timeline: 'main' }] }, { name: 'm2', steps: [{ name: 'b', timeline: 'other' }] }],
             },
             children: [{ type: 'rect', id: 'r', x: 0, animate: { x: track } }],
         });
@@ -248,7 +264,7 @@ describe('a step\'s document', () => {
         const plan = planOf(doc);
         expect(unitConfigOf(doc, plan.units[2], plan).animator?.actions).toEqual([
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
-            { name: 'flow.goTo', with: { flowStep: 'ringing' }, triggers: [{ event: 'click' }] },
+            { name: 'flow.goTo', with: { flow: 'notice', step: 'ringing' }, triggers: [{ event: 'click' }] },
             { name: 'flow.next', with: { flow: 'notice' }, triggers: [{ event: 'keyDown' }] },
             { name: 'timeline.pause', triggers: [{ event: 'hoverOut' }] },
         ]);
@@ -258,9 +274,8 @@ describe('a step\'s document', () => {
 
     it('the clash rule: an attribute two running flows move stays with the first — a node\'s transform parts count as one', () => {
         const doc = plain({ type: 'svg', animator: {
-            timelines: [{ id: 'a', outTime: 100 }, { id: 'b', outTime: 100 }],
-            flowSteps: [{ id: 'one', flow: 'f1', segment: { timeline: 'a' } }, { id: 'two', flow: 'f2', segment: { timeline: 'b' } }],
-            flows: [{ id: 'f1' }, { id: 'f2' }],
+            timelines: [{ name: 'a', outTime: 100 }, { name: 'b', outTime: 100 }],
+            flows: [{ name: 'f1', steps: [{ name: 'one', timeline: 'a' }] }, { name: 'f2', steps: [{ name: 'two', timeline: 'b' }] }],
         }, children: [{ type: 'rect', id: 'r', opacity: 1, animate: {
             opacity: { byTimeline: [{ timeline: 'a', keyframes: [{ time: 0, value: 0 }, { time: 100, value: 1 }] }, { timeline: 'b', keyframes: [{ time: 0, value: 1 }, { time: 100, value: 0 }] }] },
             scale: { byTimeline: [{ timeline: 'a', keyframes: [{ time: 0, value: [1, 1] }, { time: 100, value: [2, 2] }] }] },
@@ -282,9 +297,8 @@ describe('a step\'s document', () => {
     // 2026-11-24 (F2): a pre-rendered file has no tree — the shared animations a binding plays are claimed by the element
     it('the clash rule on a pre-rendered file: by the binding\'s element — the second flow does not move what the first does', () => {
         const doc: PxDocument = { type: 'svg', animator: {
-            timelines: [{ id: 'a', outTime: 100 }, { id: 'b', outTime: 100 }],
-            flowSteps: [{ id: 'one', flow: 'f1', segment: { timeline: 'a' } }, { id: 'two', flow: 'f2', segment: { timeline: 'b' } }],
-            flows: [{ id: 'f1' }, { id: 'f2' }],
+            timelines: [{ name: 'a', outTime: 100 }, { name: 'b', outTime: 100 }],
+            flows: [{ name: 'f1', steps: [{ name: 'one', timeline: 'a' }] }, { name: 'f2', steps: [{ name: 'two', timeline: 'b' }] }],
             definitions: { animations: { fade: {
                 opacity: { byTimeline: [{ timeline: 'a', keyframes: [{ time: 0, value: 0 }, { time: 100, value: 1 }] }, { timeline: 'b', keyframes: [{ time: 0, value: 1 }, { time: 100, value: 0 }] }] },
             } } },

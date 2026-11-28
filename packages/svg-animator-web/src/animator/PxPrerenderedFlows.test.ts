@@ -15,8 +15,8 @@ import type { PxAnimationPlayerApi } from '../shared/PxAnimatorWebTypes';
 const DOC: PxDocumentJson = {
     id: 'pic', type: 'svg',
     animator: {
-        timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }, { id: 'p', engine: 'js', outTime: 1000, iterations: 'infinite' }],
-        flowSteps: [{ id: 'beat', flow: 'pulse', segment: { timeline: 'p' } }],
+        timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }, { name: 'p', engine: 'js', outTime: 1000, iterations: 'infinite' }],
+        flows: [{ name: 'ambient', steps: [{ name: 'glow', timeline: 'default' }] }, { name: 'pulse', steps: [{ name: 'beat', timeline: 'p' }] }],
         actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
         definitions: { animations: {
             fade: { opacity: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] } },
@@ -41,14 +41,16 @@ describe('the pre-rendered player — flows side by side (2026-11-22)', () => {
         vi.useRealTimers();
     });
 
-    it('both flows move their own element — the default timeline\'s and `pulse`\'s', () => {
+    it('both flows move their own element — `ambient` on the default timeline, `pulse` on `p`', () => {
         api = createPrerenderedAnimator({ document: DOC });
         vi.advanceTimersByTime(500);
         expect(attr('a', 'opacity')).toBeGreaterThan(0.3);
         expect(attr('a', 'opacity')).toBeLessThan(0.7);
         expect(attr('b', 'x')).toBeGreaterThan(2);
         expect(attr('b', 'x')).toBeLessThan(6);
-        expect(api.flow.get()).toEqual(['default', 'beat']);
+        // `flow` is the first playing flow's handle; every flow by its name (1.35)
+        expect(api.flow.get()).toEqual('glow');
+        expect(api.getFlow('pulse')?.get()).toEqual('beat');
     });
 
     it('the page says what runs: `flows: ["pulse"]` — the default timeline holds nothing', () => {

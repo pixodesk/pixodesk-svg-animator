@@ -39,7 +39,7 @@ export { PxValueKind } from './format/PxAnimatorConstants';
 export type { PxNormalizedBinding, PxRuntimeAnimation } from './animation/PxRuntimeChannel';
 
 // Which trigger, which engine
-export { actionRulesOf, actionEntryOf, conditionRulesOf, conditionEntryOf, flowStepViewsOf, initialFlowStepsOf, resolveTriggers, resolveActions, resolveGate, fromStepsOf, isPageEvent, isPageEventRule, ruleSpecOf, triggerEventList, triggerIssues, derivedResume, ruleEventEntry, ruleEntriesOf, rulesOfEntries, isPlaybackAction, defaultTimelineOf, isOnDefaultTimeline, allowedTriggerEvents, counterpartTriggerEvent, triggerListsEvent, triggerActionFor, triggerKeys, triggerKeyOf, triggerSpecOf, triggerEventOf, isTriggerEvents, PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PX_ACTION_NAMES, isFlowAction, flowStepMoveOf, flowStepIndexAfter, type PxFlowStepMove, fillModeOf, resolveTimelineEngine, isNativeForced, mayUseNativeScrollTimeline } from './format/PxAnimatorConstants';
+export { actionRulesOf, actionEntryOf, conditionRulesOf, conditionEntryOf, flowStepViewsOf, initialFlowStepsOf, resolveTriggers, resolveActions, resolveGate, fromStepsOf, isPageEvent, isPageEventRule, ruleSpecOf, triggerEventList, triggerIssues, derivedResume, ruleEventEntry, ruleEntriesOf, rulesOfEntries, isPlaybackAction, defaultTimelineOf, isOnDefaultTimeline, allowedTriggerEvents, counterpartTriggerEvent, triggerListsEvent, triggerActionFor, triggerKeys, triggerKeyOf, triggerSpecOf, triggerEventOf, isTriggerEvents, PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PX_ACTION_NAMES, isFlowAction, flowStepMoveOf, flowStepIndexAfter, type PxFlowStepMove, type PxSegmentTrigger, fillModeOf, resolveTimelineEngine, isNativeForced, mayUseNativeScrollTimeline } from './format/PxAnimatorConstants';
 
 // Adapter-driven frame-loop engine (platform-neutral playback) + the node props every renderer shares
 export { createAdapterSvgAnimationPlayer } from './playback/PxFrameLoop';
@@ -51,16 +51,16 @@ export { toDomProps } from './util/PxNodeProps';
 export type { PxConditionSources } from './format/PxAnimatorTypes';
 export type { PxResolvedTriggers, PxResolvedActions, PxResolvedGate, PxTriggerIssue, PxTriggerEventSpec, PxFlowTrigger } from './format/PxAnimatorConstants';
 // states (2026-11-20; segments 2026-11-15): the engine's view of a document with states, the states in their settings form
-export { flowStepReferenceIssues, duplicateFlowStepIds, isFlowStepEntry } from './playback/PxFlows';
+export { flowStepReferenceIssues, duplicateFlowStepIds } from './playback/PxFlows';
 export { createFlowSwitch } from './playback/PxFlowSwitch';
 export type { PxFlowSwitch, PxFlowSwitchOptions, PxFlowSwitchStep, PxFlowStepPlayer, PxFlowPartInfo, PxFlowWindowRequest, PxFlowWindowSource } from './playback/PxFlowSwitch';
 export { flowWindowDocumentOf } from './playback/PxFlowWindow';
 export type { PxWindowSource, PxWindowSpec } from './playback/PxFlowWindow';
 export { timelineIssues, PxTimelineIssueKind, type PxTimelineIssue } from './playback/PxTimelineChecks';
-export type { PxFlowRuntime, PxFlowStepReferenceIssue } from './playback/PxFlows';
+export type { PxFlowRuntime, PxFlowStepReferenceIssue, PxFlowSwitchControls } from './playback/PxFlows';
 // several timelines (2026-11-20): the units a player binds side by side, each a one-timeline document
 export { planUnits, stepDocumentOf, unitConfigOf, attributeOwnersOf, switchStepsOf, unknownRunNames, flowTransitionOf, PxStepPart } from './playback/PxUnits';
-export { showInTargetsOf, isShownIn, currentFlowStepsOf, flowNameOfUnit, showOneOfTargetsOf, shownOptionOf, type PxShowInTarget, type PxShowOneOfTarget } from './playback/PxShowIn';
+export { showInTargetsOf, isShownIn, showNowOf, flowNameOfUnit, showOneOfTargetsOf, shownOptionOf, type PxShowInTarget, type PxShowNow, type PxShowOneOfTarget } from './playback/PxShowIn';
 export { timelineWindowsOf } from './playback/PxTimelineWindows';
 export type { PxUnit, PxUnitPlan, PxPlannedStep, PxAttributeClaim, PxRunLists } from './playback/PxUnits';
 

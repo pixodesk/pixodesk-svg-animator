@@ -19,16 +19,16 @@
 // | `effects.showIn` (1.31) | `PxShowInWeb`: applied at bind and on every change of step, in any unit |
 // ============================================================================
 
-import { PX_DEFAULT_ID, PxDiagnosticCode, PxDiagnosticKind, getAnimatorConfig, type PxDocument, type PxFlowControls, type PxTimelineControls } from '@pixodesk/svg-animator-core';
+import { PX_DEFAULT_ID, PX_DEFAULT_TIMELINE, PxDiagnosticCode, PxDiagnosticKind, getAnimatorConfig, type PxDocument, type PxFlowControls, type PxTimelineControls, type PxTimelineHandle } from '@pixodesk/svg-animator-core';
 import {
-    attributeOwnersOf, createFlowSwitch, duplicateFlowStepIds, flowNameOfUnit, flowStepReferenceIssues, flowTransitionOf, flowWindowDocumentOf, forwardPlaybackControls, planUnits, PxStepPart,
-    showInTargetsOf, stepDocumentOf, switchStepsOf, unitConfigOf, unknownRunNames,
-    type PxAttributeClaim, type PxFlowPartInfo, type PxFlowSwitch, type PxFlowWindowSource, type PxRunLists, type PxUnitPlan,
+    attributeOwnersOf, createFlowSwitch, duplicateFlowStepIds, flowNameOfUnit, flowStepReferenceIssues, flowTransitionOf, flowWindowDocumentOf, forwardPlaybackControls, planUnits, PxPlaybackWrite, PxStepPart, showInTargetsOf, showNowOf, stepDocumentOf, switchStepsOf, unitConfigOf, unknownRunNames, type PxAttributeClaim, type PxFlowPartInfo, type PxFlowSwitch, type PxFlowSwitchControls, type PxFlowWindowSource, type PxRunLists, type PxUnitPlan,
 } from '@pixodesk/svg-animator-core/engine';
+import { describeFlowStepKey, flowStepKey, flowStepOfKey, materialKey, timelinesOf, type PxTimelineInfo } from '@pixodesk/svg-animator-core/internal';
+import type { PxFlowHolder } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxPlayerCallbacks } from '../shared/PxAnimatorCallbacks';
 import type { PxBoundPlayerApi, PxPlayerEngineApi } from '../shared/PxAnimatorWebTypes';
-import { reportTriggerProblems, wireTriggers } from '../triggers/PxAnimatorTriggers';
+import { reportTriggerProblems, wireTriggers, type PxPlaySegmentRequest } from '../triggers/PxAnimatorTriggers';
 import { webRaf } from '../shared/PxWebRaf';
 import { createShowInWeb, type PxShowInWeb } from './PxShowInWeb';
 import { createHider, type PxHider } from './PxHideWeb';
@@ -39,29 +39,155 @@ import type { PxVariableValue } from '@pixodesk/svg-animator-core';
  *  a pre-rendered build's own. `followed`: what a scroll timeline follows; `triggersByFlow`: a flow wires its triggers. */
 export type PxStepBinder = (doc: PxDocument, callbacks: PxPlayerCallbacks | undefined, followed: Element | undefined, triggersByFlow: boolean) => PxBoundPlayerApi;
 
+/** What one build over the picture is (1.35) — every play request makes a new one; the outer player forwards to it. */
+interface PxBuild {
+    readonly timeline: PxTimelineControls;
+    /** The flows that play, by name, in order. */
+    readonly flows: ReadonlyArray<string>;
+    flowControls(name: string): PxFlowSwitchControls | undefined;
+    /** The controls of the unit playing timeline `name` — none when no unit plays it. */
+    timelineControls(name: string): PxTimelineControls | undefined;
+    /** The switch of the unit where timeline `name` plays BY ITSELF — none when it does not. */
+    ownSwitch(name: string): PxFlowSwitch<PxBoundPlayerApi> | undefined;
+    readonly flowHolder?: PxFlowHolder;
+    isReady(): boolean;
+    getRootElement(): Element | null;
+    destroy(): void;
+}
+
 // @px-importance important
-/** The player of a document as the page runs it (2026-11-22): the document as it is when it is its default timeline
- *  alone, else its units side by side (`planUnits`). The full player and the pre-rendered builds both bind here. */
+/** The player of a document as the page plays it (2026-11-22; play requests 1.35): the document as it is when it is its
+ *  default timeline alone, else its units side by side (`planUnits`). A PLAY REQUEST (`playFlows`, `playTimelines`, a
+ *  `playSegment` on a timeline that does not play by itself) builds the units again over the same picture — whatever
+ *  played before stops. The full player and the pre-rendered builds both bind here. */
 export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: PxPlayerCallbacks | undefined, followed: Element | undefined, run?: PxRunLists,
     variables?: PxPrerenderedVariables): PxPlayerEngineApi {
-    const plan = planUnits(doc, run);
     const diag = createDiagnostics(callbacks, '[PxAnimator]');
-    for (const unknown of unknownRunNames(doc, run)) diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.runListNameUnknown, unknown.list, unknown.name);
     const hider = createHider();
-    if (!plan) {
-        const api = binder(doc, callbacks, followed, false);
-        createShowInWeb(doc, () => api.getRootElement(), () => new Map(), hider);   // `showIn` (1.31): no flow — every list's steps are absent
-        watchShowOneOf(doc, () => api.getRootElement(), hider, variables);
-        return api;
-    }
+    const timelines = timelinesOf(doc);
+    const flowNames = (): Array<string> => {
+        const animator = getAnimatorConfig(doc);
+        return (animator?.flows ?? []).map(f => f.name).filter((n): n is string => typeof n === 'string');
+    };
+    let lastRoot: Element | null = null;
     // the step checks, once for the whole file — a unit wires only its own steps and rules
     const config = getAnimatorConfig(doc);
-    for (const id of duplicateFlowStepIds(config?.flowSteps)) diag.warn(PxDiagnosticKind.document, PxDiagnosticCode.flowStepIdDuplicate, id);
+    for (const key of duplicateFlowStepIds(config?.flows)) diag.warn(PxDiagnosticKind.document, PxDiagnosticCode.flowStepIdDuplicate, describeFlowStepKey(key));
     const showInSteps = showInTargetsOf(doc).flatMap(t => t.flowSteps);
-    if (config) for (const issue of flowStepReferenceIssues(config, plan.timelines.map(t => t.stepId), showInSteps)) diag.warn(PxDiagnosticKind.document, PxDiagnosticCode.flowStepNotFound, issue);
-    const api = bindUnits(doc, plan, binder, callbacks, followed, hider);
-    watchShowOneOf(doc, () => api.getRootElement(), hider, variables);
-    return api;
+    if (config) for (const issue of flowStepReferenceIssues(config, showInSteps)) diag.warn(PxDiagnosticKind.document, PxDiagnosticCode.flowStepNotFound,
+        { ...issue, target: describeFlowStepKey(issue.target), ids: issue.ids.map(describeFlowStepKey) });
+
+    /** One build for `lists` (none: the file says). */
+    const build = (lists: PxRunLists | undefined): PxBuild => {
+        for (const unknown of unknownRunNames(doc, lists)) diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.runListNameUnknown, unknown.list, unknown.name);
+        const plan = planUnits(doc, lists);
+        if (!plan) {
+            const api = binder(doc, callbacks, followed, false);
+            createShowInWeb(doc, () => api.getRootElement(), () => ({ steps: new Set<string>(), materials: new Set<string>() }), hider);
+            return {
+                timeline: api.timeline, flows: [], flowControls: () => undefined,
+                timelineControls: (name) => api.getTimeline(name), ownSwitch: () => undefined,
+                flowHolder: api.flowHolder, isReady: () => api.isReady(), getRootElement: () => api.getRootElement(), destroy: () => api.destroy(),
+            };
+        }
+        return bindUnits(doc, plan, binder, callbacks, followed, hider, (t, s) => requestSegment(t, s), () => lastRoot);
+    };
+
+    let current = build(run);
+    lastRoot = current.getRootElement() ?? lastRoot;
+    const showOneOf = watchShowOneOf(doc, () => current.getRootElement() ?? lastRoot, hider, variables);
+
+    /** A play request: what `lists` name plays — whatever played before stops. */
+    const replace = (lists: PxRunLists): void => {
+        lastRoot = current.getRootElement() ?? lastRoot;
+        current.destroy();
+        current = build(lists);
+        lastRoot = current.getRootElement() ?? lastRoot;
+        showOneOf?.update();
+    };
+    const timelineName = (name: string | undefined): string | undefined => name ?? timelines[0]?.name;
+    /** `playSegment` (the call and the action): steers a timeline that plays by itself, else a play request. */
+    const requestSegment = (timeline: string | undefined, segment: string): void => {
+        const name = timelineName(timeline);
+        const t = timelines.find(x => x.name === name) ?? (name === PX_DEFAULT_ID ? timelines.find(x => x.isDefault) : undefined);
+        if (!t || !Array.isArray(t.timeline.segments) || !t.timeline.segments.some(seg => isRecord(seg) && seg.name === segment)) {
+            diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.segmentNotFound, name ?? '', segment);
+            return;
+        }
+        if (!current.ownSwitch(t.name)) replace({ timelines: [t.name === PX_DEFAULT_TIMELINE ? PX_DEFAULT_ID : t.name] });
+        const own = current.ownSwitch(t.name);
+        if (!own) return;
+        const key = materialKey(t.name, segment);
+        if (own.controls.get()[0] === key) own.timeline.start();
+        else own.controls.goTo(key);
+    };
+    /** A timeline's `start()` (1.35): its whole step when it plays by itself, else a play request. */
+    const requestTimeline = (t: PxTimelineInfo): void => {
+        if (!current.ownSwitch(t.name)) replace({ timelines: [t.name === PX_DEFAULT_TIMELINE ? PX_DEFAULT_ID : t.name] });
+        const own = current.ownSwitch(t.name);
+        if (!own) { current.timelineControls(t.name)?.start(); return; }
+        if (own.controls.get()[0] === t.stepId) own.timeline.start();
+        else own.controls.goTo(t.stepId);
+    };
+
+    /** One flow's page handle — names in and out; it steers a flow that plays. */
+    const flowHandle = (name: string): PxFlowControls => {
+        const moving = (call: string, run: (c: PxFlowSwitchControls) => void): void => {
+            const c = current.flowControls(name);
+            if (c) run(c); else diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.flowNotPlaying, call, name);
+        };
+        return {
+            "next": (o) => moving('next', c => c.next(o?.transition)),
+            "previous": (o) => moving('previous', c => c.previous(o?.transition)),
+            "nextOrWrap": (o) => moving('nextOrWrap', c => c.nextOrWrap(o?.transition)),
+            "previousOrWrap": (o) => moving('previousOrWrap', c => c.previousOrWrap(o?.transition)),
+            "goTo": (step, o) => moving('goTo', c => c.goTo(flowStepKey(name, step), o?.whenLeaving, o?.transition)),
+            "get": () => {
+                const key = current.flowControls(name)?.get()[0];
+                return key !== undefined ? flowStepOfKey(key)?.step : undefined;
+            },
+            "getAll": () => {
+                const c = current.flowControls(name);
+                const keys = c ? c.getAll() : (config?.flowStepViews ?? []).filter(v => v.flow === name).map(v => v.id);
+                return keys.map(k => flowStepOfKey(k)?.step).filter((n): n is string => n !== undefined);
+            },
+        };
+    };
+    /** One timeline's page handle: steering calls act on the unit that plays it; `start()` and `playSegment()` request. */
+    const timelineHandle = (t: PxTimelineInfo): PxTimelineHandle => {
+        const controls = forwardPlaybackControls(() => current.timelineControls(t.name), (call, run) => {
+            if (call === PxPlaybackWrite.start) { requestTimeline(t); return; }
+            const c = current.timelineControls(t.name);
+            if (c) run(c); else if (call === PxPlaybackWrite.play) requestTimeline(t);
+        });
+        return { ...controls, "playSegment": (segment) => requestSegment(t.name, segment) };
+    };
+    const timelineByPageName = (name: string): PxTimelineInfo | undefined =>
+        timelines.find(t => t.name === name) ?? (name === PX_DEFAULT_ID || name === PX_DEFAULT_TIMELINE ? timelines.find(t => t.isDefault) : undefined);
+
+    return {
+        "timeline": forwardPlaybackControls(() => current.timeline, (_call, run) => run(current.timeline)),
+        "flow": {
+            "next": (o) => { const f = current.flows[0]; if (f) flowHandle(f).next(o); },
+            "previous": (o) => { const f = current.flows[0]; if (f) flowHandle(f).previous(o); },
+            "nextOrWrap": (o) => { const f = current.flows[0]; if (f) flowHandle(f).nextOrWrap(o); },
+            "previousOrWrap": (o) => { const f = current.flows[0]; if (f) flowHandle(f).previousOrWrap(o); },
+            "goTo": (step, o) => { const f = current.flows[0]; if (f) flowHandle(f).goTo(step, o); },
+            "get": () => { const f = current.flows[0]; return f ? flowHandle(f).get() : undefined; },
+            "getAll": () => { const f = current.flows[0]; return f ? flowHandle(f).getAll() : []; },
+        },
+        "getFlow": (name) => flowNames().includes(name) ? flowHandle(name) : undefined,
+        "getTimeline": (name) => { const t = timelineByPageName(name); return t ? timelineHandle(t) : undefined; },
+        "playFlows": (names) => { replace({ flows: [...names] }); current.timeline.start(); },
+        "playTimelines": (names) => { replace({ timelines: [...names] }); current.timeline.start(); },
+        "flowHolder": {
+            hold: (key, mount) => current.flowHolder?.hold(key, mount),
+            release: () => current.flowHolder?.release(),
+        },
+        "isReady": () => current.isReady(),
+        "getRootElement": () => current.getRootElement() ?? lastRoot,
+        "destroy": () => current.destroy(),
+    };
 }
 
 /** A pre-rendered player's variables — `showOneOf` reads a bound `which` from them, again on every change; the
@@ -73,10 +199,13 @@ export interface PxPrerenderedVariables {
 }
 
 /** `showOneOf` (1.32): applied now, and again whenever a pre-rendered player's variable changes. */
-function watchShowOneOf(doc: PxDocument, root: () => Element | null, hider: PxHider, variables: PxPrerenderedVariables | undefined): void {
+function watchShowOneOf(doc: PxDocument, root: () => Element | null, hider: PxHider, variables: PxPrerenderedVariables | undefined): { update(): void } | undefined {
     const oneOf = createShowOneOfWeb(doc, root, hider, variables ? name => variables.read(name) : undefined);
     if (oneOf && variables) variables.onChange(() => oneOf.update());
+    return oneOf;
 }
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The callbacks a unit other than the first gets: its diagnostics and its changes of step, no playback events. */
 function secondaryCallbacks(callbacks: PxPlayerCallbacks | undefined): PxPlayerCallbacks | undefined {
@@ -102,6 +231,7 @@ function bindUnit(
     callbacks: PxPlayerCallbacks | undefined,
     followed: Element | undefined,
     onStepChanged: () => void,
+    playSegment: PxPlaySegmentRequest,
 ): PxBoundUnit {
     const unit = plan.units[unitIndex];
     const { onPlaybackFinish, onFlowStepChange, conditionSources, ...stepCallbacks } = callbacks ?? {};
@@ -133,7 +263,9 @@ function bindUnit(
         raf: webRaf,
         onChange: (flowStep, previous, flow) => {
             onStepChanged();
-            onFlowStepChange?.(flowStep, previous, flow);
+            // the page hears a flow's steps by name — a timeline's own steps are no flow's
+            const now = flowStepOfKey(flowStep), before = flowStepOfKey(previous);
+            if (unit.flow !== undefined && now) onFlowStepChange?.(now.step, before?.step ?? previous, flow);
             for (const listener of [...stepListeners]) listener();
         },
         onPlayingChange: () => onStepChanged(),
@@ -161,7 +293,7 @@ function bindUnit(
         const config = getAnimatorConfig(unitConfigOf(doc, unit, plan)) ?? {};
         const report = createDiagnostics(callbacks, '[PxAnimator]');
         reportTriggerProblems(config, report);
-        detach = wireTriggers(root, flowSwitch.executor, unit.flow !== undefined ? flowSwitch : undefined, config, report, conditionSources, onStepChange);
+        detach = wireTriggers(root, flowSwitch.executor, unit.flow !== undefined ? flowSwitch : undefined, config, report, conditionSources, onStepChange, playSegment);
     }
     return {
         flowSwitch,
@@ -170,8 +302,7 @@ function bindUnit(
     };
 }
 
-/** One player over the units of `plan` — see the top of the file. `doc` is the plain document the picture was
- *  rendered from. */
+/** One build over the units of `plan` — see the top of the file. `doc` is the plain document the picture was rendered from. */
 function bindUnits(
     doc: PxDocument,
     plan: PxUnitPlan,
@@ -179,16 +310,17 @@ function bindUnits(
     callbacks: PxPlayerCallbacks | undefined,
     followed: Element | undefined,
     hider: PxHider,
-): PxPlayerEngineApi {
+    playSegment: PxPlaySegmentRequest,
+    lastRoot: () => Element | null,
+): PxBuild {
     const claims = attributeOwnersOf(doc, plan);
     let showIn: PxShowInWeb | undefined;
     const units = plan.units.map((_, i) => bindUnit(doc, plan, i, claims, binder, i === 0 ? callbacks : secondaryCallbacks(callbacks), followed,
-        () => showIn?.update()));
+        () => showIn?.update(), playSegment));
     const first = units[0];
-    // `showIn` (1.31): shown while one of its steps plays — each running flow's, by its name; both steps of a change's
-    // window (1.34, R2)
-    showIn = createShowInWeb(doc, () => first?.flowSwitch.currentPlayer().getRootElement() ?? null,
-        () => new Map(plan.units.map((unit, i) => [flowNameOfUnit(plan, unit), units[i].flowSwitch.playing()])), hider);
+    // `show` (1.31; pointers 1.35): shown while a pointer holds — the steps whose parts play, the material they play
+    showIn = createShowInWeb(doc, () => first?.flowSwitch.currentPlayer().getRootElement() ?? lastRoot(),
+        () => showNowOf(plan, units.map(u => u.flowSwitch.playingParts())), hider);
     const clocks = units.filter(u => !u.scroll);
     const each = (run: (t: PxTimelineControls) => void) => (): void => { for (const u of clocks) run(u.flowSwitch.timeline); };
 
@@ -203,33 +335,25 @@ function bindUnits(
     };
 
     const flows = plan.units.map((unit, i) => ({ unit, bound: units[i] })).filter(x => x.unit.flow !== undefined);
-    const flowOf = (flow: string | undefined) => flow === undefined
-        ? flows.find(x => x.unit.flow === PX_DEFAULT_ID) ?? flows[0]
-        : flows.find(x => x.unit.flow === flow);
-    const ownerOf = (flowStep: string) => flows.find(x => x.unit.steps.some(s => s.id === flowStep));
-    const flow: PxFlowControls = {
-        "goTo": (args) => ownerOf(args.flowStep)?.bound.flowSwitch.controls.goTo(args),
-        "next": (args) => flowOf(args?.flow)?.bound.flowSwitch.controls.next(args),
-        "previous": (args) => flowOf(args?.flow)?.bound.flowSwitch.controls.previous(args),
-        "nextOrWrap": (args) => flowOf(args?.flow)?.bound.flowSwitch.controls.nextOrWrap(args),
-        "previousOrWrap": (args) => flowOf(args?.flow)?.bound.flowSwitch.controls.previousOrWrap(args),
-        "get": (name) => name === undefined ? flows.flatMap(x => x.bound.flowSwitch.controls.get()) : flowOf(name)?.bound.flowSwitch.controls.get() ?? [],
-        "getAll": () => flows.flatMap(x => x.bound.flowSwitch.controls.getAll()),
-    };
-
-    const unitOfTimeline = (name: string): PxBoundUnit | undefined => {
-        const at = plan.timelines.findIndex(t => t.name === name);
-        if (at < 0) return undefined;
-        const index = plan.units.findIndex(u => u.timelines.includes(at));
+    const indexOf = (name: string): number => plan.timelines.findIndex(t => t.name === name);
+    const unitPlaying = (name: string): PxBoundUnit | undefined => {
+        const at = indexOf(name);
+        const index = at < 0 ? -1 : plan.units.findIndex(u => u.timelines.includes(at));
         return index < 0 ? undefined : units[index];
     };
 
     return {
         timeline,
-        flow,
-        getTimeline: (name) => unitOfTimeline(name)?.flowSwitch.timeline,
+        flows: flows.map(x => x.unit.flow).filter((f): f is string => f !== undefined),
+        flowControls: (name) => flows.find(x => x.unit.flow === name)?.bound.flowSwitch.controls,
+        timelineControls: (name) => unitPlaying(name)?.flowSwitch.timeline,
+        ownSwitch: (name) => {
+            const at = indexOf(name);
+            const index = at < 0 ? -1 : plan.units.findIndex(u => u.flow === undefined && u.steps[0]?.timeline === at);
+            return index < 0 ? undefined : units[index].flowSwitch;
+        },
         flowHolder: {
-            hold: (id, mount) => ownerOf(id)?.bound.flowSwitch.hold(id, mount),
+            hold: (key, mount) => flows.find(x => x.unit.steps.some(s => s.id === key))?.bound.flowSwitch.hold(key, mount),
             release: () => { for (const x of flows) x.bound.flowSwitch.release(); },
         },
         isReady: () => units.every(u => u.flowSwitch.currentPlayer().isReady()),

@@ -46,7 +46,10 @@ export function createInertAnimator(): PxAnimationPlayerApi {
         // no target ever: every read its "not ready" value, every write dropped
         timeline: forwardPlaybackControls(() => undefined, () => {}),
         flow: forwardFlowControls(() => undefined, () => {}),
+        getFlow: () => undefined,
         getTimeline: () => undefined,
+        playFlows: () => {},
+        playTimelines: () => {},
         // no document: no variables — every read empty, every write ignored
         variables: new PxVariablesRuntime({ type: 'svg' }, undefined, undefined).api,
         isReady: () => false,
