@@ -54,6 +54,22 @@ describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule',
         expect([...showNowOf(plan, [[], []]).steps]).toEqual([]);
     });
 
+    it('the timeline with no name is `default` to a pointer — its segment plays as `{ timeline: "default", segment }`', () => {
+        const plan = planUnits({
+            type: 'svg', viewBox: '0 0 10 10',
+            animator: {
+                timelines: [{ outTime: 1000, segments: [{ name: 'in', inTime: 0, outTime: 400 }, { name: 'rest', inTime: 400, outTime: 1000 }] }],
+                flows: [{ name: 'card', steps: [{ name: 'a', timeline: 'default', segment: 'in' }, { name: 'b', timeline: 'default', segment: 'rest' }] }],
+            },
+            children: [],
+        });
+        if (!plan) throw new Error('no plan');
+        const now = showNowOf(plan, [[{ step: k('card', 'a'), part: PxStepPart.main }]]);
+        expect([...now.materials].sort()).toEqual([materialKey('default'), materialKey('default', 'in')].sort());
+        expect(isShownIn({ flowSteps: [], materials: [materialKey('default', 'in')] }, now)).toBe(true);
+        expect(isShownIn({ flowSteps: [], materials: [materialKey('default', 'rest')] }, now)).toBe(false);
+    });
+
     it('the elements that say it: the tree\'s nodes with an id, then the bindings (bare ids)', () => {
         expect(showInTargetsOf(DOC).map(t => t.id + ':' + [...t.flowSteps, ...t.materials].join('+'))).toEqual([
             'g1:' + k('story', 'a'), 'r1:' + k('story', 'b') + '+' + k('lamp', 'on'), 'r2:' + materialKey('l', 'on') + '+' + materialKey('main'), 'pre:' + k('lamp', 'on')]);

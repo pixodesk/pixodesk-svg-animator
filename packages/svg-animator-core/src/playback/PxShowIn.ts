@@ -23,7 +23,7 @@
 // ============================================================================
 
 import type { PxDocument, PxNode, PxShowEffect } from '../format/PxAnimatorTypes';
-import { flowStepKeysOf, getBindings, materialKey } from '../format/PxAnimatorConstants';
+import { flowStepKeysOf, getBindings, materialKey, PX_DEFAULT_ID } from '../format/PxAnimatorConstants';
 import { PxStepPart, type PxUnit, type PxUnitPlan } from './PxUnits';
 
 /** One element shown only while some pointers hold — its id (bare, as rendered), the steps (KEYS) and the material
@@ -128,11 +128,13 @@ export function showNowOf(plan: PxUnitPlan, parts: ReadonlyArray<ReadonlyArray<{
             if (!step.implied) steps.add(key);
             const at = part === PxStepPart.inTransition ? step.inTransition?.timeline : part === PxStepPart.outTransition ? step.outTransition?.timeline : step.timeline;
             const timeline = at !== undefined ? plan.timelines[at] : undefined;
-            if (!timeline || timeline.isDefault) continue;
-            materials.add(materialKey(timeline.name));
+            if (!timeline) continue;
+            // the timeline with no name is `default` to a pointer (`{ "timeline": "default" }`)
+            const name = timeline.isDefault ? PX_DEFAULT_ID : timeline.name;
+            materials.add(materialKey(name));
             const segment = part === PxStepPart.inTransition ? step.inTransition?.segment.name
                 : part === PxStepPart.outTransition ? step.outTransition?.segment.name : step.step.segment;
-            if (segment !== undefined) materials.add(materialKey(timeline.name, segment));
+            if (segment !== undefined) materials.add(materialKey(name, segment));
         }
     });
     return { steps, materials };
