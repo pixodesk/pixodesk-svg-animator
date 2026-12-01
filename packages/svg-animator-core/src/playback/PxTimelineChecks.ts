@@ -26,7 +26,7 @@
 // ============================================================================
 
 import { animatorOf } from '../format/PxDocStage';
-import { PX_DEFAULT_ID, PX_DEFAULT_TIMELINE, PxFlowAction, PxTimelineAction, describeFlowStepKey, flowStepKey, flowStepMoveOf } from '../format/PxAnimatorConstants';
+import { PX_DEFAULT_TIMELINE, PxFlowAction, PxTimelineAction, describeFlowStepKey, flowStepKey, flowStepMoveOf } from '../format/PxAnimatorConstants';
 import type { PxDocument } from '../format/PxAnimatorTypes';
 import { attributeOwnersOf, planUnits } from './PxUnits';
 import { timelinesOf } from './PxTimelineWindows';
@@ -102,8 +102,9 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
     const timelines = timelinesOf(doc);
     const hasDefault = timelines.some(t => t.isDefault);
     const timelineNames = new Set(timelines.map(t => t.name));
-    const timelineOf = (ref: unknown) => typeof ref === 'string'
-        ? timelines.find(x => x.name === ref) ?? (ref === PX_DEFAULT_ID ? timelines.find(x => x.isDefault) : undefined) : undefined;
+    // none (or an empty name): the timeline with no name — 1.36, no `default` word
+    const timelineOf = (ref: unknown) => ref === undefined || ref === PX_DEFAULT_TIMELINE ? timelines.find(x => x.isDefault)
+        : typeof ref === 'string' ? timelines.find(x => x.name === ref) : undefined;
     const hasSegment = (timeline: { timeline: Record<string, unknown> } | undefined, name: string): boolean =>
         !!timeline && listOf(timeline.timeline.segments).some(seg => nameOf(seg) === name);
     const stepKeys = new Set<string>();

@@ -13,7 +13,7 @@ import {
     applyWireSteps, applyWireStepsDown, PX_WIRE_BASELINE_VERSION, downgradeWireDocument, compareWireVersion, convertWireDocument, formatWireVersion,
     parseWireVersion, PX_WIRE_STEPS, PX_WIRE_VERSION, readWireVersion, wireVersionAdvice,
     PxWireStepKind, PxWireVersionRelation, type PxWireVersionStep, upFlowWords, upActionsList, downActionsList, downFlowEnds, downShowIn,
-    upActionsAndFlowsShape, upStepSegments, upTimelineFirstFlows,
+    upActionsAndFlowsShape, upStepSegments, upTimelineFirstFlows, upTimelineLeftOut, downTimelineLeftOut,
 } from './PxWireVersion';
 import { isRecord } from '../schema/PxSchema';
 import { validateDocument } from '../format/PxAnimatorTypes';
@@ -383,7 +383,7 @@ describe('1.28 amended a third time (2026-11-22) — the flow words', () => {
         expect(animator.timelines).toEqual([{ outTime: 3000, segments: [
             { name: 'intro', inTime: 0, outTime: 1000 }, { name: 'loop', inTime: 1000, outTime: 3000 }] }]);
         expect(animator.flows).toEqual([{ name: 'default', steps: [
-            { name: 'intro', timeline: 'default', segment: 'intro' }, { name: 'loop', timeline: 'default', segment: 'loop' }] }]);
+            { name: 'intro', segment: 'intro' }, { name: 'loop', segment: 'loop' }] }]);   // 1.36: the timeline with no name is left out
         expect(animator.actions).toEqual([
             { name: 'flow.goTo', with: { flow: 'default', step: 'loop' }, triggers: [{ event: 'click' }] },
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
@@ -518,7 +518,7 @@ describe('1.30 (2026-11-23) — next and previous stop at the ends; the `…OrWr
 
     it('a 1.29 file keeps its meaning: its next and previous wrapped, so they arrive as `…OrWrap`', () => {
         const r = convertWireDocument(at129());
-        expect(r.applied.map(s => s.to)).toEqual(['1.30', '1.33', '1.34', '1.35']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.30', '1.33', '1.34', '1.35', '1.36']);
         // 1.33: an entry `{ name, with, triggers, when }`; 1.35: every flow action names its flow, a step is `{ flow, step }`
         expect(rawAnimator(r.doc).actions).toEqual([
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
@@ -630,12 +630,12 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
 
     it('a 1.32 file arrives in the 1.33 shape (then 1.34\'s segments, 1.35\'s nesting), exactly, and validates with no finding', () => {
         const r = convertWireDocument(at132());
-        expect(r.applied.map(s => s.to)).toEqual(['1.33', '1.34', '1.35']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.33', '1.34', '1.35', '1.36']);
         const pages = (step: string) => ({ flow: 'pages', step }), dflt = (step: string) => ({ flow: 'default', step });
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.35.0',
+                version: '1.36.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -647,7 +647,7 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
                 // 1.33: a step's `initial` → its flow's start; a step of no flow → the flow `default`. 1.35: the steps in it
                 flows: [
                     { name: 'pages', initialStep: 'on', steps: [{ name: 'off', timeline: 'lamp', segment: 'off' }, { name: 'on', timeline: 'lamp', segment: 'on' }] },
-                    { name: 'default', initialStep: 'loop', steps: [{ name: 'intro', timeline: 'default', segment: 'intro' }, { name: 'loop', timeline: 'default', segment: 'loop' }] },
+                    { name: 'default', initialStep: 'loop', steps: [{ name: 'intro', segment: 'intro' }, { name: 'loop', segment: 'loop' }] },
                 ],
                 actions: [
                     { name: 'timeline.start', triggers: [{ event: 'load' }] },
@@ -718,9 +718,9 @@ describe('1.34 (2026-11-26) — a step\'s `segment`, its transition segments, an
 
     it('a 1.33 file converts by the 1.34 step (then 1.35\'s)', () => {
         const r = convertWireDocument({ type: 'svg', animator: { version: '1.33.0', timelines: [{ outTime: 1000 }], flowSteps: [{ id: 'a', timelineOptions: { outTime: 500 } }] } });
-        expect(r.applied.map(s => s.to)).toEqual(['1.34', '1.35']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.34', '1.35', '1.36']);
         expect(rawAnimator(r.doc).timelines).toEqual([{ outTime: 1000, segments: [{ name: 'a', inTime: 0, outTime: 500 }] }]);
-        expect(rawAnimator(r.doc).flows).toEqual([{ name: 'default', steps: [{ name: 'a', timeline: 'default', segment: 'a' }] }]);
+        expect(rawAnimator(r.doc).flows).toEqual([{ name: 'default', steps: [{ name: 'a', segment: 'a' }] }]);
     });
 });
 
@@ -748,11 +748,11 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
 
     it('a 1.34 file arrives exactly in the 1.35 shape and validates with no finding', () => {
         const r = convertWireDocument(at134());
-        expect(r.applied.map(s => s.to)).toEqual(['1.35']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.35', '1.36']);
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.35.0',
+                version: '1.36.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },
@@ -843,5 +843,43 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
         expect(rawAnimator(d).actions).toEqual([{ name: 'flow.goTo', with: { flow: 'default', step: 'sun' }, triggers: [{ event: 'click' }] }]);
         const checked = validateDocument(d);
         expect(checked.findings).toEqual([]);
+    });
+});
+
+describe('1.36 (2026-12-01) — no word for the timeline with no name: a step or a pointer leaves its timeline out', () => {
+    it('`"timeline": "default"` (and `""`) is dropped from steps and `timelineSegments` pointers; a named one stays', () => {
+        const d: Record<string, unknown> = { type: 'svg', animator: {
+            timelines: [{ outTime: 1000, segments: [{ name: 'in', inTime: 0, outTime: 500 }] }, { name: 'sun', outTime: 800 }],
+            flows: [{ name: 'f', steps: [{ name: 'a', timeline: 'default', segment: 'in' }, { name: 'b', timeline: '' }, { name: 'c', timeline: 'sun' }] }],
+            actions: [{ name: 'timeline.start', with: { timeline: 'default' }, triggers: [{ event: 'click' }] }],
+        }, children: [{ type: 'rect', id: 'r', width: 1, height: 1, effects: { show: { when: { timelineSegments: [{ timeline: 'default', segment: 'in' }, { timeline: 'sun' }] } } } }] };
+        upTimelineLeftOut(d);
+        expect(rawAnimator(d).flows).toEqual([{ name: 'f', steps: [{ name: 'a', segment: 'in' }, { name: 'b' }, { name: 'c', timeline: 'sun' }] }]);
+        const children = d['children'];
+        expect(Array.isArray(children) && children[0]).toMatchObject({ effects: { show: { when: { timelineSegments: [{ segment: 'in' }, { timeline: 'sun' }] } } } });
+        // an action naming none is on every timeline — with two, `default` (the unnamed one only) stays as it was
+        expect(rawAnimator(d).actions).toEqual([{ name: 'timeline.start', with: { timeline: 'default' }, triggers: [{ event: 'click' }] }]);
+    });
+
+    it('one timeline: an action\'s `default` is dropped too (every timeline is that one); a timeline really called `default` keeps it all', () => {
+        const one: Record<string, unknown> = { type: 'svg', animator: {
+            timelines: [{ outTime: 1000 }],
+            actions: [{ name: 'timeline.pause', with: { timeline: 'default' }, triggers: [{ event: 'click' }] }],
+        } };
+        upTimelineLeftOut(one);
+        expect(rawAnimator(one).actions).toEqual([{ name: 'timeline.pause', with: {}, triggers: [{ event: 'click' }] }]);
+
+        const named: Record<string, unknown> = { type: 'svg', animator: {
+            timelines: [{ name: 'default', outTime: 1000 }, { name: 'sun', outTime: 800 }],
+            flows: [{ name: 'f', steps: [{ name: 'a', timeline: 'default' }] }],
+        } };
+        upTimelineLeftOut(named);
+        expect(rawAnimator(named).flows).toEqual([{ name: 'f', steps: [{ name: 'a', timeline: 'default' }] }]);
+    });
+
+    it('down: a step that leaves its timeline out names `default` again (1.35 required it)', () => {
+        const d: Record<string, unknown> = { type: 'svg', animator: { timelines: [{ outTime: 1000 }], flows: [{ name: 'f', steps: [{ name: 'a' }] }] } };
+        downTimelineLeftOut(d);
+        expect(rawAnimator(d).flows).toEqual([{ name: 'f', steps: [{ name: 'a', timeline: 'default' }] }]);
     });
 });

@@ -122,7 +122,7 @@ interface PxAnimationPlayerOptions {
     flows?: Array<string>;                 // what runs: those flows (`default` for the flow `default`); with
                                            //   neither list, every flow — Flows in Playback and triggers
     timelines?: Array<string>;             // …or those timelines, each whole and by itself, side by side
-                                           //   ("" — PX_DEFAULT_TIMELINE — for the timeline with no id)
+                                           //   (names — the timeline with no name: getTimeline().start())
     container?: string | Element;          // CSS selector or element to render into (its content is
                                            //   replaced). Omit it to animate an SVG already in the
                                            //   page, found by the document's `id`
@@ -257,8 +257,8 @@ interface PxAnimationPlayerApi {
                                            //   a step, `timeline` is that step's playback
     getFlow(name: string): PxFlowControls | undefined;  // one flow by its name — steers it while it plays;
                                            //   undefined for a name the file does not have
-    getTimeline(name: string): PxTimelineHandle | undefined;  // one timeline by its name ("" or "default": the
-                                           //   timeline with no name) — its controls act on what plays it, and
+    getTimeline(name?: string): PxTimelineHandle | undefined;  // one timeline by its name (none: the timeline
+                                           //   with no name) — its controls act on what plays it, and
                                            //   playSegment(segment); undefined for a name the file does not have
     playFlows(names: Array<string>): void;     // a PLAY REQUEST (1.35): these flows play, each from its start —
                                            //   whatever played before stops; [] plays nothing

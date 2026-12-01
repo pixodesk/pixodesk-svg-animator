@@ -454,7 +454,7 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
                 () => apiHolderRef.current?.flow,
                 (call, run) => { guardWrite(call); const flows = apiHolderRef.current?.flow; if (flows) run(flows); }),
             getFlow: (name: string) => apiHolderRef.current?.getFlow(name),
-            getTimeline: (name: string) => apiHolderRef.current?.getTimeline(name),
+            getTimeline: (name?: string) => apiHolderRef.current?.getTimeline(name),
             // a play request (1.35) — a write like a button
             playFlows: (names: Array<string>) => { guardWrite('playFlows'); apiHolderRef.current?.playFlows(names); },
             playTimelines: (names: Array<string>) => { guardWrite('playTimelines'); apiHolderRef.current?.playTimelines(names); },

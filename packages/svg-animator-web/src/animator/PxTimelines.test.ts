@@ -30,7 +30,7 @@ function buttonDoc(): PxDocument {
             ],
             // 1.35: with flows, a timeline plays through a flow's step — the shine has its own flow
             flows: [
-                { name: 'ambient', steps: [{ name: 'shine', timeline: 'default' }] },
+                { name: 'ambient', steps: [{ name: 'shine' }] },
                 { name: 'pointer', steps: [{ name: 'idle', timeline: 'grow', segment: 'idle' }, { name: 'hover', timeline: 'grow' }, { name: 'press', timeline: 'dip' }] },
             ],
             actions: [

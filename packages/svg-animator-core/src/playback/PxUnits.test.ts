@@ -32,7 +32,8 @@ function bell(): PxDocument {
                 { name: 'reveal', type: 'scroll', outTime: 1000 },
             ],
             flows: [
-                { name: 'ambient', steps: [{ name: 'shine', timeline: 'default' }] },
+                // 1.36: a step on the timeline with no name leaves its timeline out
+                { name: 'ambient', steps: [{ name: 'shine' }] },
                 { name: 'pointer', steps: [{ name: 'idle', timeline: 'grow', segment: 'idle' }, { name: 'hover', timeline: 'grow' }, { name: 'press', timeline: 'dip' }] },
                 { name: 'notice', steps: [{ name: 'calm', timeline: 'ring', segment: 'calm' }, { name: 'ringing', timeline: 'ring', segment: 'ringing' }] },
                 { name: 'scrollIn', steps: [{ name: 'shown', timeline: 'reveal' }] },
@@ -86,7 +87,7 @@ describe('the plan', () => {
     it('the default timeline alone, with no segment and no flow: no plan (today\'s player); a flow: its unit, its steps by key', () => {
         expect(planUnits(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }] }, children: [] }))).toBeUndefined();
         const plan = planUnits(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }],
-            flows: [{ name: 'f', steps: [{ name: 'a', timeline: 'default' }, { name: 'b', timeline: 'default' }] }] }, children: [] }));
+            flows: [{ name: 'f', steps: [{ name: 'a' }, { name: 'b' }] }] }, children: [] }));
         expect(plan?.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([['f', [k('f', 'a'), k('f', 'b')]]]);
     });
 
@@ -158,8 +159,9 @@ describe('the plan', () => {
         expect(unnamed.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([[undefined, ['t']]]);
     });
 
-    // the page calls the default timeline PX_DEFAULT_TIMELINE ('') or `default`; its own whole step has the id `default`
-    it('the page says what plays: its flows (a parked one too), its timelines whole and by themselves — `default` named like any other', () => {
+    // the page names timelines by their names (1.36: `default` is no word for the one with no name — the player's own request
+    // names that one by its empty name, PX_DEFAULT_TIMELINE); its own whole step has the id `default` (internal)
+    it('the page says what plays: its flows (a parked one too), its timelines whole and by themselves — by their names only (1.36)', () => {
         const doc = bell();
         if (doc.animator?.flows?.[2]) doc.animator.flows[2].parked = true;
         const prepared = plain(doc);
@@ -167,7 +169,8 @@ describe('the plan', () => {
         expect(planUnits(prepared, { flows: ['notice', 'ambient'] })?.units.map(u => u.flow)).toEqual(['notice', 'ambient']);
         const timelines = planUnits(prepared, { timelines: ['grow', PX_DEFAULT_TIMELINE] });
         expect(timelines?.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([[undefined, ['grow', materialKey('grow', 'idle')]], [undefined, ['default']]]);
-        expect(planUnits(prepared, { timelines: ['default'] })?.units.map(u => u.steps[0].id)).toEqual(['default']);
+        // `default` names no timeline of this file
+        expect(planUnits(prepared, { timelines: ['default'] })?.units).toEqual([]);
         expect(planUnits(prepared, { flows: ['nope'] })?.units).toEqual([]);
     });
 
@@ -270,6 +273,23 @@ describe('a step\'s document', () => {
         ]);
         expect(unitConfigOf(doc, plan.units[3], plan).animator?.actions).toBeUndefined();   // scroll: no list
         expect(stepDocumentOf(doc, plan, 3, 0, attributeOwnersOf(doc, plan)).animator?.timelines?.[0]).toMatchObject({ type: 'scroll', outTime: 1000 });
+    });
+
+    it('a rule naming one timeline of a flow over several is heard only while its step plays that one — "click: pause" copied per timeline acts once (2026-12-01)', () => {
+        const base = bell();
+        const doc = plain({ ...base, animator: { ...base.animator, actions: [
+            { name: 'timeline.pause', with: { timeline: 'grow' }, triggers: [{ event: 'click' }] },
+            { name: 'timeline.pause', with: { timeline: 'dip' }, triggers: [{ event: 'click' }] },
+        ] } });
+        const plan = planOf(doc);
+        // `pointer` plays `grow` (idle, hover) and `dip` (press): each copy at its own steps
+        expect(unitConfigOf(doc, plan.units[1], plan).animator?.actions).toEqual([
+            { name: 'timeline.pause', triggers: [{ event: 'click' }], when: { flowSteps: [{ flow: 'pointer', step: 'idle' }, { flow: 'pointer', step: 'hover' }] } },
+            { name: 'timeline.pause', triggers: [{ event: 'click' }], when: { flowSteps: [{ flow: 'pointer', step: 'press' }] } },
+        ]);
+        // `ambient` and `notice` play neither
+        expect(unitConfigOf(doc, plan.units[0], plan).animator?.actions).toBeUndefined();
+        expect(unitConfigOf(doc, plan.units[2], plan).animator?.actions).toBeUndefined();
     });
 
     it('the clash rule: an attribute two running flows move stays with the first — a node\'s transform parts count as one', () => {

@@ -484,7 +484,70 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         up: (doc) => { upTimelineFirstFlows(doc); },
         // No `down`: 1.35 says what 1.34 could not — one segment played by several steps, a flow taken out of what plays.
     },
+    {
+        from: '1.35',
+        to: '1.36',
+        code: PxSchemaChangeCode.timelineLeftOut,
+        kind: PxWireStepKind.converted,
+        up: (doc) => { upTimelineLeftOut(doc); },
+        down: (doc) => { downTimelineLeftOut(doc); },   // a spelling: the left-out timeline is `default` again
+    },
 ];
+
+/** 1.35's word for the timeline with no name — frozen here (1.36 has none). */
+const ALIAS_1_35 = 'default';
+
+/** A plain object of a document. */
+const isWireObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** The steps and the `timelineSegments` pointers of a document — what names a timeline the way a step does. */
+function timelineRefHolders(doc: Record<string, unknown>): Array<Record<string, unknown>> {
+    const isObj = isWireObject;
+    const out: Array<Record<string, unknown>> = [];
+    const animator = getAnimatorBlock(doc);
+    for (const flow of Array.isArray(animator?.['flows']) ? animator['flows'].filter(isObj) : []) {
+        for (const step of Array.isArray(flow['steps']) ? flow['steps'].filter(isObj) : []) out.push(step);
+    }
+    // `timelineSegments` lists — `effects.show.when` (and wherever 1.35 holds one), on any node
+    const walk = (v: unknown): void => {
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (!isObj(v)) return;
+        for (const [key, child] of Object.entries(v)) {
+            if (key === 'timelineSegments' && Array.isArray(child)) out.push(...child.filter(isObj));
+            else walk(child);
+        }
+    };
+    walk(doc['children']);
+    return out;
+}
+
+/** Whether a 1.35 document has a timeline really called `default` (then the word is its name, not the alias). */
+function hasTimelineNamedAlias(doc: Record<string, unknown>): boolean {
+    const timelines = getAnimatorBlock(doc)?.['timelines'];
+    return Array.isArray(timelines) && timelines.some(t => isWireObject(t) && t['name'] === ALIAS_1_35);
+}
+
+/** 1.35 → 1.36 (see the step's `code`) — frozen at the words of the two versions: `"timeline": "default"` (or `""`) is dropped
+ *  from steps and `timelineSegments` pointers, and from actions' `with` when the file has one timeline; a timeline really
+ *  called `default` keeps every reference to it. @internal */
+export function upTimelineLeftOut(doc: Record<string, unknown>): void {
+    if (hasTimelineNamedAlias(doc)) return;
+    const isAlias = (v: unknown): boolean => v === ALIAS_1_35 || v === '';
+    for (const holder of timelineRefHolders(doc)) if (isAlias(holder['timeline'])) delete holder['timeline'];
+    const animator = getAnimatorBlock(doc);
+    const timelines = animator?.['timelines'];
+    // an action naming none is on EVERY timeline — the same as the one timeline only while there is one
+    if (Array.isArray(timelines) && timelines.length > 1) return;
+    for (const entry of Array.isArray(animator?.['actions']) ? animator['actions'].filter(isWireObject) : []) {
+        const args = entry['with'];
+        if (isWireObject(args) && isAlias(args['timeline'])) delete args['timeline'];
+    }
+}
+
+/** 1.36 → 1.35: a step or a pointer that leaves its timeline out names `default` again (1.35 required the field). */
+export function downTimelineLeftOut(doc: Record<string, unknown>): void {
+    for (const holder of timelineRefHolders(doc)) if (holder['timeline'] === undefined) holder['timeline'] = ALIAS_1_35;
+}
 
 /** 1.34 → 1.35 (see the step's `code`) — frozen at the words of the two versions. Timelines and flows: `id` → `name`;
  *  each step's window becomes a segment of its timeline (named after the step; steps with the same window on one

@@ -720,7 +720,7 @@ inside it. A segment of no length (`inTime` = `outTime`) holds that frame.
 | Field | Means |
 |---|---|
 | `name` | what entries of `actions` (`with.step`, `when.flowSteps`), `effects.show` and the page call it — unique in its flow: a later step with a name already used there is ignored, with a warning ([PX1115](../diagnostics.md#what-the-document-says)). From outside its flow it is a pointer, `{ "flow": "button", "step": "intro" }` |
-| `timeline` | the timeline it plays, by its `name` — `default` (or `""`) names the timeline with no name |
+| `timeline` | the timeline it plays, by its `name`. None: the timeline with no name (1.36 — no word stands for it) |
 | `segment` | the segment of that timeline it plays. None: the whole timeline, its own `inTime` – `outTime` |
 | `inTransitionSegment` | a segment of the same timeline, played once each time the step is entered, before `segment` — [Transitions between steps](#transitions-between-steps) |
 | `outTransitionSegment` | a segment of the same timeline, played once each time the step is left, after it lets go by its `whenLeaving` |
@@ -758,8 +758,9 @@ starts it ([What plays — the page's requests](#what-plays--the-pages-requests)
 flow has a `name`, every flow action names its flow.
 
 **The default timeline** is the timeline with no `name` — wherever it stands in `timelines`; a file has at most one (a
-second one with no name is not read). Keyframes that name no timeline are its. From outside it is called `""` — the
-constant `PX_DEFAULT_TIMELINE` — or `default`. So a file with one timeline and nothing else plays as it always did.
+second one with no name is not read). Keyframes that name no timeline are its; a step or a `timelineSegments` pointer that
+leaves its `timeline` out means it; the page gets it with `player.getTimeline()`. No word stands for it — a timeline called
+`default` is just a timeline with that name (1.36). So a file with one timeline and nothing else plays as it always did.
 
 ```json
 "timelines": [ { "outTime": 2000, "iterations": "infinite" }, { "name": "sparkle", "outTime": 800, "parked": true } ]
@@ -1016,7 +1017,7 @@ The web player, React and Vue read it, and so does a pre-rendered SVG + JS file;
 With no word from the page the file says ([What plays](#what-plays--flows-timelines-parked)). The `flows` and
 `timelines` options and props (`PxRunListProps`) say exactly what runs instead — a play request said once, as
 `playFlows` / `playTimelines`: `flows` — those flows (a parked one too); `timelines` — each of those timelines whole, by
-itself, side by side. `default` or `""` (`PX_DEFAULT_TIMELINE`) names the default timeline. What does not run holds
+itself, side by side. The lists hold names — the default timeline is not listed (`player.getTimeline().start()`). What does not run holds
 nothing: its attributes show the elements' own values and its `actions` entries are not heard. A changed list plans again over the same picture — the element stays.
 A name the file does not have is ignored, with a warning ([PX1507](../diagnostics.md#the-props-a-component-was-given)).
 
@@ -1031,8 +1032,8 @@ A name the file does not have is ignored, with a warning ([PX1507](../diagnostic
 | | |
 |---|---|
 | A step | plays with the ordinary playback on its own timeline. Going to another step stops it — it lets go of what it holds — and the next plays from its start (its in-transition, when it has one), also when the playback was paused or off |
-| `timeline.*` with no `timeline` | acts on the whole picture — every flow. With a `timeline`: on the flow that plays it |
-| `player.timeline` | its buttons and speed act on the whole picture; its reads and seeks are of the first flow that runs — its current step. `player.getTimeline(name)` is the same kind of handle for that timeline — its steering calls act on the flow that plays it, its `start()` and `playSegment()` are play requests when it does not play by itself (`""` or `default`: the default timeline; `undefined` for a name the file lacks) |
+| `timeline.*` with no `timeline` | acts on the whole picture — every flow. With a `timeline`: on the flow that plays it, while its current step plays that timeline — `click → timeline.pause` named for each of a flow's timelines pauses the step that plays, once |
+| `player.timeline` | its buttons and speed act on the whole picture; its reads and seeks are of the first flow that runs — its current step. `player.getTimeline(name)` is the same kind of handle for that timeline — its steering calls act on the flow that plays it, its `start()` and `playSegment()` are play requests when it does not play by itself (`getTimeline()`: the default timeline; `undefined` for a name the file lacks) |
 | The callbacks | `onPlaybackStart` … `onPlaybackFinish` report the first flow; `onFlowStepChange` reports every flow. A step that goes on at its end reports no finish |
 | Key events | heard on the page, only while the picture is in view and not while typing in a field |
 | What shows before anything plays | a timeline that plays by itself: its `whenIdle`; a flow's step: its first frame; an attribute no running step moves: the node's own value |
@@ -1279,7 +1280,7 @@ write yourself cannot drift from the four shipped ones:
   names (a `PxFlowStepView`, the runtime view's `flowStepViews`; a step's `timelineOptions` until 1.34); `initialFlowStepsOf(flows)` is where each flow starts, by flow id.
   `flowStepReferenceIssues(view, extraIds?)` lists the `flow.goTo` that name nothing
   (`PxFlowStepReferenceIssue`, PX1114), `duplicateFlowStepIds(steps)` the ids used twice (PX1115). `PX_DEFAULT_ID` is
-  `default` (the default flow), `PX_DEFAULT_TIMELINE` is `""` (the default timeline); `defaultTimelineOf(view)` is the default timeline and `isOnDefaultTimeline(step)` says whether a step is a
+  `default` (the default flow), `PX_DEFAULT_TIMELINE` is `""` (the default timeline's name inside the engines — a file leaves it out); `defaultTimelineOf(view)` is the default timeline and `isOnDefaultTimeline(step)` says whether a step is a
   part of it. `forwardFlowControls(target, write)` builds the forwarding `flow` every wrapper hands out — the twin of
   `forwardPlaybackControls`. `shouldWireOwnTriggers(callbacks)` tells an engine whether to wire its document's triggers
   itself — not for a flow's step, whose flow wires them once. (`isFlowActionObject` and `PxActionObject`, a go-to

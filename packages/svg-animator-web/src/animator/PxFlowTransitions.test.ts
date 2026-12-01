@@ -27,8 +27,8 @@ const SEGMENTS: Array<PxTimelineSegment> = [
     { name: 'cardOut', inTime: 2600, outTime: 3000 },
     { name: 'idle', inTime: 0, outTime: 600, iterations: 'infinite' },
 ];
-const CARD: PxFlowStep = { name: 'card', timeline: 'default', segment: 'card', inTransitionSegment: 'cardIn', outTransitionSegment: 'cardOut' };
-const IDLE: PxFlowStep = { name: 'idle', timeline: 'default', segment: 'idle' };
+const CARD: PxFlowStep = { name: 'card', segment: 'card', inTransitionSegment: 'cardIn', outTransitionSegment: 'cardOut' };
+const IDLE: PxFlowStep = { name: 'idle', segment: 'idle' };
 
 function doc(steps: Array<PxFlowStep> = [CARD, IDLE], flow?: Omit<PxFlow, 'name' | 'steps'>): PxDocument {
     return {
@@ -119,7 +119,7 @@ describe('transitions between flow steps (1.34)', () => {
     });
 
     it('no out-transition: with an overlap the leaving segment plays on under the next step — or holds (`leavingStep`)', () => {
-        const plain: PxFlowStep = { name: 'card', timeline: 'default', segment: 'card' };
+        const plain: PxFlowStep = { name: 'card', segment: 'card' };
         const api = createSvgAnimationPlayer({ document: doc([plain, IDLE]), container: '#box' });
         vi.advanceTimersByTime(1000);                      // card at ~1600 — no in-transition: its segment from the start
         api.flow.goTo('idle', { transition: { overlap: 400, mix: 'previousOnTop', leavingStep: 'holds' } });

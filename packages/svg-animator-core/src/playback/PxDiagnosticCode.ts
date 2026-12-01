@@ -306,7 +306,7 @@ export enum PxDiagnosticCode {
 
     /**
      * A name in the `flows` or `timelines` option or prop — or of `playFlows` / `playTimelines` (1.35) — that the file
-     * does not have (2026-11-22) — ignored. `default` names the timeline with no name.
+     * does not have (2026-11-22) — ignored. The lists hold names (1.36: the timeline with no name is not listed — `getTimeline()`).
      * @data the list (`flows` or `timelines`) · the name
      */
     runListNameUnknown = 1507,

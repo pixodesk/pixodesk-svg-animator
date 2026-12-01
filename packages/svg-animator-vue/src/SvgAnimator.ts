@@ -426,7 +426,7 @@ const SvgAnimationPlayer = defineComponent({
                 () => apiRef.value?.flow,
                 (call, run) => { guardWrite(call); const flows = apiRef.value?.flow; if (flows) run(flows); }),
             getFlow: (name: string) => apiRef.value?.getFlow(name),
-            getTimeline: (name: string) => apiRef.value?.getTimeline(name),
+            getTimeline: (name?: string) => apiRef.value?.getTimeline(name),
             // a play request (1.35) — a write like a button
             playFlows: (names: Array<string>) => { guardWrite('playFlows'); apiRef.value?.playFlows(names); },
             playTimelines: (names: Array<string>) => { guardWrite('playTimelines'); apiRef.value?.playTimelines(names); },

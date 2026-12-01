@@ -93,8 +93,8 @@ export function bindWithEngineChoice(
     const diag = createDiagnostics(callbacks, '[PxAnimator]');
     const api = mode === PxControlMode.static ? guardStaticPlayback(diag, bindEngine(doc, adapter, callbacks, rootElement, diag, false, undefined, triggersByFlow))
         : bindEngine(doc, adapter, callbacks, rootElement, diag, true, followed, triggersByFlow);
-    // one timeline — the default one: `getTimeline(PX_DEFAULT_TIMELINE)` finds it (2026-11-22)
-    api.getTimeline = (id) => (id === PX_DEFAULT_TIMELINE ? api.timeline : undefined);
+    // one timeline, with no name: `getTimeline()` finds it (1.36 — an empty name reads the same; `default` is no word)
+    api.getTimeline = (id) => (id === undefined || id === PX_DEFAULT_TIMELINE ? api.timeline : undefined);
     return api;
 }
 

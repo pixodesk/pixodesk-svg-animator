@@ -17,7 +17,7 @@ const DOC: PxDocument = {
     type: 'svg', viewBox: '0 0 10 10',
     animator: {
         timelines: [{ engine: 'js', outTime: 3000, segments: [{ name: 'intro', inTime: 0, outTime: 1000 }, { name: 'loop', inTime: 1000, outTime: 2000, iterations: 'infinite' }, { name: 'success', inTime: 2000, outTime: 3000 }] }],
-        flows: [{ name: 'f', steps: [{ name: 'intro', timeline: 'default', segment: 'intro' }, { name: 'loop', timeline: 'default', segment: 'loop' }, { name: 'success', timeline: 'default', segment: 'success' }] }],
+        flows: [{ name: 'f', steps: [{ name: 'intro', segment: 'intro' }, { name: 'loop', segment: 'loop' }, { name: 'success', segment: 'success' }] }],
         // intro goes next at its end (a step's `whenFinished` object until 1.29)
         actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: 'click' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'f', step: 'intro' }] } }],
     },

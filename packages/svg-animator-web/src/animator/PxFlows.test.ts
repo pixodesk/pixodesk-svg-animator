@@ -30,9 +30,9 @@ function doc(byName: Record<string, TestStep>, actions: PxActions = [{ name: 'ti
     const atEnd: PxActions = [];
     const segments: Array<PxTimelineSegment> = [];
     const stepOf = (name: string, settings: Partial<Omit<PxTimelineSegment, 'name'>>): PxFlowStep => {
-        if (!Object.keys(settings).length) return { name, timeline: 'default' };
+        if (!Object.keys(settings).length) return { name };
         segments.push({ name, inTime: 0, outTime: 3000, ...settings });
-        return { name, timeline: 'default', segment: name };
+        return { name, segment: name };
     };
     const steps: Array<PxFlowStep> = Object.entries(byName).map(([name, { whenFinished, ...options }]) => {
         if (whenFinished === undefined || typeof whenFinished === 'string') return stepOf(name, whenFinished === undefined ? options : { ...options, whenFinished });
@@ -237,7 +237,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         const twice: PxDocument = doc(THREE);
         const states = twice.animator?.flows?.[0]?.steps;
         if (!states) throw new Error('no states');
-        states.push({ name: 'intro', timeline: 'default', segment: 'success' });
+        states.push({ name: 'intro', segment: 'success' });
         const api = createSvgAnimationPlayer({ document: twice, container: '#box', onWarning: (w) => warnings.push(w.code) });
         expect(api.flow.getAll()).toEqual(['intro', 'loop', 'success']);
         expect(warnings).toContain(PxDiagnosticCode.flowStepIdDuplicate);

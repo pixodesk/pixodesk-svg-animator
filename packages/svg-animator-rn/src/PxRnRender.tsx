@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-import { type PxDefinitions, type PxNode } from '@pixodesk/svg-animator-core';
+import { PX_DEFAULT_TIMELINE, type PxDefinitions, type PxNode } from '@pixodesk/svg-animator-core';
 import { isShownIn, shownOptionOf, toDomProps, type PxShowNow } from '@pixodesk/svg-animator-core/engine';
 import { flowStepKeysOf, materialKey } from '@pixodesk/svg-animator-core/internal';
 import { sanitizeAttributeValue, PX_DISALLOWED_SVG_TAGS_LOWER, PX_TEXT_CONTENT_ATTR } from '@pixodesk/svg-animator-core/internal';
@@ -75,7 +75,8 @@ export function renderRnNode(node: PxNode, opts: RenderRnNodeOptions = {}, key?:
     const tag = String(type || 'g');
     // `show` (1.33): not drawn while none of its steps is current — the web's `display: none`; `showOneChild` the same
     if (effects?.show && opts.currentFlowSteps && !isShownIn({ flowSteps: flowStepKeysOf(effects.show.when.flowSteps),
-        materials: (effects.show.when.timelineSegments ?? []).map(r => materialKey(r.timeline, r.segment)) }, opts.currentFlowSteps)) return null;
+        // a pointer that leaves its timeline out: the timeline with no name (1.36)
+        materials: (effects.show.when.timelineSegments ?? []).map(r => materialKey(r.timeline ?? PX_DEFAULT_TIMELINE, r.segment)) }, opts.currentFlowSteps)) return null;
     if (typeof node.id === 'string' && opts.hiddenIds?.has(node.id)) return null;
     const oneOf = effects?.showOneChild;
     if (oneOf?.options) {

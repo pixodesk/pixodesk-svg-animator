@@ -1283,11 +1283,11 @@ function isStopBehavior(v: unknown): v is PxStopPlaybackBehavior {
 
 const isRecordValue = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** The timeline `name` names in `timelines` (1.35) — the first with it; the alias `default` (or none) is the timeline with
- *  no name. None when the file lacks it. @internal */
+/** The timeline `name` names in `timelines` (1.35) — the first with it; none (or an empty name) is the timeline with no name
+ *  (1.36 — the alias `default` until then). None when the file lacks it. @internal */
 export function timelineByName(timelines: ReadonlyArray<unknown> | undefined, name: string | undefined): Record<string, unknown> | undefined {
     const list = Array.isArray(timelines) ? timelines.filter(isRecordValue) : [];
-    if (name === undefined || name === PX_DEFAULT_TIMELINE || name === PX_DEFAULT_ID) {
+    if (name === undefined || name === PX_DEFAULT_TIMELINE) {
         const unnamed = list.find(t => typeof t.name !== 'string');
         if (unnamed || name === undefined) return unnamed;
     }
@@ -1325,22 +1325,24 @@ function transitionPartOf(timeline: string, seg: PxTimelineSegment | undefined):
 /** The steps of every flow as the engines read them (1.35) — each with its material resolved: its segment's range and
  *  settings laid flat on it (a step of the whole timeline: none — its timeline's own), its transition parts read off their
  *  segments, `initial` on the step its flow's `initialStep` names; `id` its KEY ({@link flowStepKey}), `name` its own.
- *  Not read (the checks say why): a step of a flow with no name, a name used before in its flow, a step with no timeline or
- *  naming a segment its timeline lacks. @public @advanced */
+ *  Not read (the checks say why): a step of a flow with no name, a name used before in its flow, a step naming a timeline or a
+ *  segment the file lacks. A step that leaves its timeline out plays the timeline with no name (1.36). @public @advanced */
 export function flowStepViewsOf(flows: ReadonlyArray<PxFlow> | undefined, timelines: ReadonlyArray<unknown> | undefined): Array<PxFlowStepView> {
     const out: Array<PxFlowStepView> = [];
     const seen = new Set<string>();
     for (const flow of Array.isArray(flows) ? flows : []) {
         if (!isRecordValue(flow) || typeof flow.name !== 'string' || flow.name === '') continue;
         for (const step of Array.isArray(flow.steps) ? flow.steps : []) {
-            if (!isRecordValue(step) || typeof step.name !== 'string' || typeof step.timeline !== 'string') continue;
+            if (!isRecordValue(step) || typeof step.name !== 'string' || (step.timeline !== undefined && typeof step.timeline !== 'string')) continue;
             const key = flowStepKey(flow.name, step.name);
             if (seen.has(key)) continue;
-            const timeline = timelineByName(timelines, step.timeline);
+            // left out: the timeline with no name — its name is none (PX_DEFAULT_TIMELINE) to the engines
+            const timelineName = typeof step.timeline === 'string' ? step.timeline : PX_DEFAULT_TIMELINE;
+            const timeline = timelineByName(timelines, timelineName);
             const seg = typeof step.segment === 'string' ? segmentByName(timeline, step.segment) : undefined;
             if (typeof step.segment === 'string' && !seg) continue;
             seen.add(key);
-            const view: PxFlowStepView = { id: key, name: step.name, flow: flow.name, timeline: step.timeline };
+            const view: PxFlowStepView = { id: key, name: step.name, flow: flow.name, timeline: timelineName };
             if (seg) {
                 view.segment = seg.name;
                 view.inTime = seg.inTime;
@@ -1353,8 +1355,8 @@ export function flowStepViewsOf(flows: ReadonlyArray<PxFlow> | undefined, timeli
                 if (seg.whenStopped !== undefined) view.whenStopped = seg.whenStopped;
                 if (seg.whenLeaving !== undefined) view.whenLeaving = seg.whenLeaving;
             }
-            const inPart = typeof step.inTransitionSegment === 'string' ? transitionPartOf(step.timeline, segmentByName(timeline, step.inTransitionSegment)) : undefined;
-            const outPart = typeof step.outTransitionSegment === 'string' ? transitionPartOf(step.timeline, segmentByName(timeline, step.outTransitionSegment)) : undefined;
+            const inPart = typeof step.inTransitionSegment === 'string' ? transitionPartOf(timelineName, segmentByName(timeline, step.inTransitionSegment)) : undefined;
+            const outPart = typeof step.outTransitionSegment === 'string' ? transitionPartOf(timelineName, segmentByName(timeline, step.outTransitionSegment)) : undefined;
             if (inPart) view.inTransitionSegment = inPart;
             if (outPart) view.outTransitionSegment = outPart;
             if (flow.initialStep === step.name) view.initial = true;

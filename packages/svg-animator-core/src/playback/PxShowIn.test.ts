@@ -8,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PxDocument, PxNode } from '../format/PxAnimatorTypes';
 import { materializeNodeEffects } from '../effects/PlayerEffectsUtil';
-import { flowStepKey as k, materialKey } from '../format/PxAnimatorConstants';
+import { flowStepKey as k, materialKey, PX_DEFAULT_TIMELINE } from '../format/PxAnimatorConstants';
 import { isShownIn, showInTargetsOf, showNowOf, showOneOfTargetsOf, shownOptionOf } from './PxShowIn';
 import { planUnits, PxStepPart } from './PxUnits';
 
@@ -54,20 +54,20 @@ describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule',
         expect([...showNowOf(plan, [[], []]).steps]).toEqual([]);
     });
 
-    it('the timeline with no name is `default` to a pointer — its segment plays as `{ timeline: "default", segment }`', () => {
+    it('the timeline with no name: a step and a pointer leave it out — its segment plays as `{ segment }` (1.36)', () => {
         const plan = planUnits({
             type: 'svg', viewBox: '0 0 10 10',
             animator: {
                 timelines: [{ outTime: 1000, segments: [{ name: 'in', inTime: 0, outTime: 400 }, { name: 'rest', inTime: 400, outTime: 1000 }] }],
-                flows: [{ name: 'card', steps: [{ name: 'a', timeline: 'default', segment: 'in' }, { name: 'b', timeline: 'default', segment: 'rest' }] }],
+                flows: [{ name: 'card', steps: [{ name: 'a', segment: 'in' }, { name: 'b', segment: 'rest' }] }],
             },
             children: [],
         });
         if (!plan) throw new Error('no plan');
         const now = showNowOf(plan, [[{ step: k('card', 'a'), part: PxStepPart.main }]]);
-        expect([...now.materials].sort()).toEqual([materialKey('default'), materialKey('default', 'in')].sort());
-        expect(isShownIn({ flowSteps: [], materials: [materialKey('default', 'in')] }, now)).toBe(true);
-        expect(isShownIn({ flowSteps: [], materials: [materialKey('default', 'rest')] }, now)).toBe(false);
+        expect([...now.materials].sort()).toEqual([materialKey(PX_DEFAULT_TIMELINE), materialKey(PX_DEFAULT_TIMELINE, 'in')].sort());
+        expect(isShownIn({ flowSteps: [], materials: [materialKey(PX_DEFAULT_TIMELINE, 'in')] }, now)).toBe(true);
+        expect(isShownIn({ flowSteps: [], materials: [materialKey(PX_DEFAULT_TIMELINE, 'rest')] }, now)).toBe(false);
     });
 
     it('the elements that say it: the tree\'s nodes with an id, then the bindings (bare ids)', () => {

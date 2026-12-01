@@ -29,7 +29,7 @@ export type PxPlayerEngineApi = Omit<PxAnimationPlayerApi, 'variables'> & { flow
 /** What ONE engine gives — a step's part, or a one-timeline file (1.35): the page's api without what only a planned player
  *  has (the flows by name, the play requests, a timeline's segments). @internal */
 export type PxStepEngineApi = Omit<PxAnimationPlayerApi, 'variables' | 'getFlow' | 'playFlows' | 'playTimelines' | 'getTimeline'>
-    & { getTimeline(name: string): PxTimelineControls | undefined; flowHolder?: PxFlowHolder };
+    & { getTimeline(name?: string): PxTimelineControls | undefined; flowHolder?: PxFlowHolder };
 
 /** One document bound to one engine — a player of one timeline, and what a flow's step is built as (2026-11-22). @internal */
 export type PxBoundPlayerApi = PxStepEngineApi & PxFlowStepPlayer;

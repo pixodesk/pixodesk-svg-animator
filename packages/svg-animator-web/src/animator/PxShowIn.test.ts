@@ -20,7 +20,7 @@ function doc(children: PxDocument['children']): PxDocument {
             timelines: [{ engine: 'js', outTime: 2000, segments: [{ name: 'a', inTime: 0, outTime: 1000 }, { name: 'b', inTime: 1000, outTime: 2000 }] },
                 { name: 'l', engine: 'js', outTime: 2000, segments: [{ name: 'off', inTime: 0, outTime: 1000 }, { name: 'on', inTime: 1000, outTime: 2000 }] }],
             flows: [
-                { name: 'pages', steps: [{ name: 'a', timeline: 'default', segment: 'a' }, { name: 'b', timeline: 'default', segment: 'b' }] },
+                { name: 'pages', steps: [{ name: 'a', segment: 'a' }, { name: 'b', segment: 'b' }] },
                 { name: 'lamp', steps: [{ name: 'off', timeline: 'l', segment: 'off' }, { name: 'on', timeline: 'l', segment: 'on' }] },
             ],
         },
@@ -125,7 +125,7 @@ describe('effects.show (1.33; showIn 1.31)', () => {
             id: 'pic', type: 'svg',
             animator: {
                 timelines: [{ engine: 'js', outTime: 2000, segments: [{ name: 'a', inTime: 0, outTime: 1000 }, { name: 'b', inTime: 1000, outTime: 2000 }] }],
-                flows: [{ name: 'pages', steps: [{ name: 'a', timeline: 'default', segment: 'a' }, { name: 'b', timeline: 'default', segment: 'b' }] }],
+                flows: [{ name: 'pages', steps: [{ name: 'a', segment: 'a' }, { name: 'b', segment: 'b' }] }],
                 bindings: [{ element: '#x', animateWith: [], show: { when: { flowSteps: [{ flow: 'pages', step: 'b' }] } } }, { element: '#y', animateWith: [], show: { when: { flowSteps: [{ flow: 'pages', step: 'a' }] } } }],
             },
         };
@@ -190,7 +190,7 @@ describe('effects.showOneChild (1.33; showOneOf 1.32)', () => {
     it('with show on a child: hidden by either — the one hider', () => {
         const d = face(0, {
             timelines: [{ engine: 'js', outTime: 1000, segments: [{ name: 'a', inTime: 0, outTime: 500 }, { name: 'b', inTime: 500, outTime: 1000 }] }],
-            flows: [{ name: 'pages', steps: [{ name: 'a', timeline: 'default', segment: 'a' }, { name: 'b', timeline: 'default', segment: 'b' }] }],
+            flows: [{ name: 'pages', steps: [{ name: 'a', segment: 'a' }, { name: 'b', segment: 'b' }] }],
         });
         const kids = d.children?.[0].children;
         if (!kids) throw new Error('no kids');

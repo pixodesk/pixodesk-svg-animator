@@ -343,6 +343,15 @@ export enum PxSchemaChangeCode {
      * step name nothing has stays a pointer into `default`, so the checks report it.
      */
     timelineFirstFlows = 34,
+    /**
+     * 1.35 → 1.36 (2026-12-01): no word stands for the timeline with no name. A step and a `timelineSegments` pointer
+     * that leave their `timeline` out mean it (`{ "name": "intro", "segment": "in" }`); a name means that timeline — a
+     * timeline called `default` is just a timeline with that name. An action's `timeline` is unchanged: left out, every
+     * timeline. Page code: `player.getTimeline()` is the timeline with no name, `getTimeline('press')` a named one; the
+     * `timelines` list holds names. A 1.35 file converts on read: `"timeline": "default"` (and `""`) is dropped from
+     * steps and pointers, and from actions when the file has one timeline — unless a timeline really has that name.
+     */
+    timelineLeftOut = 35,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

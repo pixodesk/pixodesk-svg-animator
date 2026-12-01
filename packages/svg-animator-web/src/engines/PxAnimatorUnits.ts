@@ -13,13 +13,13 @@
 // |---|---|
 // | `timeline` buttons and speed | every unit a clock drives — the whole picture |
 // | `timeline` reads and seeks | the FIRST unit (in run order) — its current step's playback |
-// | `getTimeline(id)` | the unit that plays that timeline (`PX_DEFAULT_TIMELINE`, "": the timeline with no id) |
+// | `getTimeline(name?)` | the unit that plays that timeline (no name: the timeline with no name — 1.36, no `default` word) |
 // | `flow` | `goTo` — the step's unit; `next` / `previous` — its flow's (none: `default`, else the first); `get` — each flow's current |
 // | playback events | the first unit's only; every unit tells `onFlowStepChange` |
 // | `effects.showIn` (1.31) | `PxShowInWeb`: applied at bind and on every change of step, in any unit |
 // ============================================================================
 
-import { PX_DEFAULT_ID, PX_DEFAULT_TIMELINE, PxDiagnosticCode, PxDiagnosticKind, getAnimatorConfig, type PxDocument, type PxFlowControls, type PxTimelineControls, type PxTimelineHandle } from '@pixodesk/svg-animator-core';
+import { PX_DEFAULT_TIMELINE, PxDiagnosticCode, PxDiagnosticKind, getAnimatorConfig, type PxDocument, type PxFlowControls, type PxTimelineControls, type PxTimelineHandle } from '@pixodesk/svg-animator-core';
 import {
     attributeOwnersOf, createFlowSwitch, duplicateFlowStepIds, flowNameOfUnit, flowStepReferenceIssues, flowTransitionOf, flowWindowDocumentOf, forwardPlaybackControls, planUnits, PxPlaybackWrite, PxStepPart, showInTargetsOf, showNowOf, stepDocumentOf, switchStepsOf, unitConfigOf, unknownRunNames, type PxAttributeClaim, type PxFlowPartInfo, type PxFlowSwitch, type PxFlowSwitchControls, type PxFlowWindowSource, type PxRunLists, type PxUnitPlan,
 } from '@pixodesk/svg-animator-core/engine';
@@ -109,12 +109,13 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
     /** `playSegment` (the call and the action): steers a timeline that plays by itself, else a play request. */
     const requestSegment = (timeline: string | undefined, segment: string): void => {
         const name = timelineName(timeline);
-        const t = timelines.find(x => x.name === name) ?? (name === PX_DEFAULT_ID ? timelines.find(x => x.isDefault) : undefined);
+        const t = timelines.find(x => x.name === name);
         if (!t || !Array.isArray(t.timeline.segments) || !t.timeline.segments.some(seg => isRecord(seg) && seg.name === segment)) {
             diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.segmentNotFound, name ?? '', segment);
             return;
         }
-        if (!current.ownSwitch(t.name)) replace({ timelines: [t.name === PX_DEFAULT_TIMELINE ? PX_DEFAULT_ID : t.name] });
+        // a play request by its name — the one with no name by its empty one (the plan matches it; not a page word)
+        if (!current.ownSwitch(t.name)) replace({ timelines: [t.name] });
         const own = current.ownSwitch(t.name);
         if (!own) return;
         const key = materialKey(t.name, segment);
@@ -123,7 +124,7 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
     };
     /** A timeline's `start()` (1.35): its whole step when it plays by itself, else a play request. */
     const requestTimeline = (t: PxTimelineInfo): void => {
-        if (!current.ownSwitch(t.name)) replace({ timelines: [t.name === PX_DEFAULT_TIMELINE ? PX_DEFAULT_ID : t.name] });
+        if (!current.ownSwitch(t.name)) replace({ timelines: [t.name] });
         const own = current.ownSwitch(t.name);
         if (!own) { current.timelineControls(t.name)?.start(); return; }
         if (own.controls.get()[0] === t.stepId) own.timeline.start();
@@ -162,8 +163,9 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
         });
         return { ...controls, "playSegment": (segment) => requestSegment(t.name, segment) };
     };
-    const timelineByPageName = (name: string): PxTimelineInfo | undefined =>
-        timelines.find(t => t.name === name) ?? (name === PX_DEFAULT_ID || name === PX_DEFAULT_TIMELINE ? timelines.find(t => t.isDefault) : undefined);
+    // no name (or an empty one): the timeline with no name — 1.36, no `default` word
+    const timelineByPageName = (name: string | undefined): PxTimelineInfo | undefined =>
+        timelines.find(t => t.name === (name ?? PX_DEFAULT_TIMELINE));
 
     return {
         "timeline": forwardPlaybackControls(() => current.timeline, (_call, run) => run(current.timeline)),

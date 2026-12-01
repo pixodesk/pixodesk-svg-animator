@@ -23,7 +23,7 @@
 // ============================================================================
 
 import type { PxDocument, PxNode, PxShowEffect } from '../format/PxAnimatorTypes';
-import { flowStepKeysOf, getBindings, materialKey, PX_DEFAULT_ID } from '../format/PxAnimatorConstants';
+import { flowStepKeysOf, getBindings, materialKey, PX_DEFAULT_TIMELINE } from '../format/PxAnimatorConstants';
 import { PxStepPart, type PxUnit, type PxUnitPlan } from './PxUnits';
 
 /** One element shown only while some pointers hold — its id (bare, as rendered), the steps (KEYS) and the material
@@ -44,7 +44,8 @@ export interface PxShowNow {
 function materialsOf(show: PxShowEffect): Array<string> {
     const out: Array<string> = [];
     for (const ref of show.when.timelineSegments ?? []) {
-        if (ref && typeof ref.timeline === 'string' && ref.timeline !== '') out.push(materialKey(ref.timeline, typeof ref.segment === 'string' ? ref.segment : undefined));
+        // no timeline (1.36): the one with no name — its name is none (`PX_DEFAULT_TIMELINE`) in the keys too
+        if (ref) out.push(materialKey(typeof ref.timeline === 'string' ? ref.timeline : PX_DEFAULT_TIMELINE, typeof ref.segment === 'string' ? ref.segment : undefined));
     }
     return out;
 }
@@ -129,8 +130,8 @@ export function showNowOf(plan: PxUnitPlan, parts: ReadonlyArray<ReadonlyArray<{
             const at = part === PxStepPart.inTransition ? step.inTransition?.timeline : part === PxStepPart.outTransition ? step.outTransition?.timeline : step.timeline;
             const timeline = at !== undefined ? plan.timelines[at] : undefined;
             if (!timeline) continue;
-            // the timeline with no name is `default` to a pointer (`{ "timeline": "default" }`)
-            const name = timeline.isDefault ? PX_DEFAULT_ID : timeline.name;
+            // the timeline with no name: a pointer leaves its timeline out (1.36 — `default` until then)
+            const name = timeline.isDefault ? PX_DEFAULT_TIMELINE : timeline.name;
             materials.add(materialKey(name));
             const segment = part === PxStepPart.inTransition ? step.inTransition?.segment.name
                 : part === PxStepPart.outTransition ? step.outTransition?.segment.name : step.step.segment;

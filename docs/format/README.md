@@ -189,8 +189,9 @@ interface SVG_JSON extends NODE {
         // Each entry is a discriminated object mirroring WAAPI's DocumentTimeline / ScrollTimeline /
         // ViewTimeline; timing and the playback dynamics live INSIDE it, and each type carries only the
         // fields that mean something for it. The entry with NO name is the default timeline (2026-11-22), wherever
-        // it stands — at most one; plain keyframes ride it, the page calls it "" (PX_DEFAULT_TIMELINE) or "default", and
-        // nothing else may name it. Omitting `timelines` = one clock timeline with all defaults. What plays when the page
+        // it stands — at most one; plain keyframes ride it, a step or a `timelineSegments` pointer that leaves its
+        // `timeline` out means it, and the page gets it with `player.getTimeline()` (1.36: no word stands for it —
+        // `default` is just a name). Omitting `timelines` = one clock timeline with all defaults. What plays when the page
         // says nothing (1.35): the flows not `parked` — with no flows, every timeline not `parked`, side by side.
         timelines?: Array<
             | {
@@ -311,7 +312,7 @@ interface SVG_JSON extends NODE {
             steps?: Array<{                        // in order — next / previous follow it (the root's `flowSteps` until 1.35)
                 name: string;                      // what { flow, step } pointers call it — unique in its flow; a repeated
                                                    // name: the first wins (PX1115)
-                timeline: string;                  // → timelines: what it plays — the whole of it (its own inTime / outTime)…
+                timeline?: string;                 // → timelines: what it plays (none: the one with no name, 1.36) — the whole of it (its own inTime / outTime)…
                 segment?: string;                  // …or one of that timeline's segments, by the segment's settings
                 inTransitionSegment?: string;      // a segment of the same timeline, played once each time the step is entered
                 outTransitionSegment?: string;     // a segment of the same timeline, played once each time it is left (after
@@ -432,7 +433,7 @@ interface SVG_JSON extends NODE {
             animateWith: Array<string>; // names into definitions.animations, applied in order
             show?: { when: {            // the element's `effects.show` (1.33; `showIn` 1.31) — no nodes to carry it here
                 flowSteps?: Array<{ flow: string, step: string }>;
-                timelineSegments?: Array<{ timeline: string, segment?: string }>;
+                timelineSegments?: Array<{ timeline?: string, segment?: string }>;   // timeline none: the one with no name (1.36)
             } };
             showOneChild?: { when?: { index?: number | string }, options?: Array<{ element: '#id' }> };  // a group's
                                                 // `showOneChild` (1.33; `showOneOf` 1.32); `index` may stay binding text here —
@@ -519,7 +520,7 @@ interface EFFECTS {
     textPath?:        { pathData: string | Animated /*inline SVG d, static or keyframed {pathData}*/, pathOverflow?, lengthAdjust?, method?, spacing?, startOffset?, textLength? };
     text?:            { useGlyphs?: boolean };  // render text from embedded glyph outlines (definitions.fonts)
     show?:            { when: { flowSteps?: Array<{ flow: string, step: string }>,  // shown only while a step is current,
-                                    timelineSegments?: Array<{ timeline: string, segment?: string }> } };  // or this material plays
+                                    timelineSegments?: Array<{ timeline?: string, segment?: string }> } };  // or this material plays (timeline none: the one with no name)
                                                      // (1.33; `showIn` 1.31; pointers 1.35) — kept by the lowering; a
                                                      // pre-rendered SVG has it on the binding
     showOneChild?:    { when?: { index?: number },   // on a group: only the child at this position is shown (1.33;

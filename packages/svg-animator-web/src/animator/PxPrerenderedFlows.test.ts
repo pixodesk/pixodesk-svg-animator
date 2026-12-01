@@ -16,7 +16,7 @@ const DOC: PxDocumentJson = {
     id: 'pic', type: 'svg',
     animator: {
         timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }, { name: 'p', engine: 'js', outTime: 1000, iterations: 'infinite' }],
-        flows: [{ name: 'ambient', steps: [{ name: 'glow', timeline: 'default' }] }, { name: 'pulse', steps: [{ name: 'beat', timeline: 'p' }] }],
+        flows: [{ name: 'ambient', steps: [{ name: 'glow' }] }, { name: 'pulse', steps: [{ name: 'beat', timeline: 'p' }] }],
         actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
         definitions: { animations: {
             fade: { opacity: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] } },

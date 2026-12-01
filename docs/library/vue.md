@@ -263,7 +263,7 @@ interface PxAnimationPlayerHandle {
     readonly flow: PxFlowControls;        // the first playing flow's handle — goTo(step) · next() · previous() ·
                                            //   get() · getAll() (each move emits `flowStepChange`)
     getFlow(name: string): PxFlowControls | undefined;  // one flow by its name — steers it while it plays
-    getTimeline(name: string): PxTimelineHandle | undefined;  // one timeline of the file by its `name`, and playSegment
+    getTimeline(name?: string): PxTimelineHandle | undefined;  // one timeline of the file by its `name` (none: the one with no name), and playSegment
     playFlows(names: Array<string>): void;     // a play request: these flows play — whatever played before stops
     playTimelines(names: Array<string>): void; // a play request: these timelines play, each by itself
     readonly variables: PxVariablesApi;    // the document's variables — get · set · setVariables · reset ·

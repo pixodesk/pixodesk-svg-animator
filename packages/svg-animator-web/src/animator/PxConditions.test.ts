@@ -31,9 +31,9 @@ function doc(actions: PxActions): PxDocument {
             ] }],
             definitions: { variables: { unlocked: { type: 'boolean', defaultValue: false }, progress: { type: 'number', defaultValue: 0 } } },
             flows: [{ name: 'f', steps: [
-                { name: 'idle', timeline: 'default', segment: 'idle' },
-                { name: 'loading', timeline: 'default', segment: 'loading' },
-                { name: 'done', timeline: 'default', segment: 'done' },
+                { name: 'idle', segment: 'idle' },
+                { name: 'loading', segment: 'loading' },
+                { name: 'done', segment: 'done' },
             ] }],
             actions,
         },
@@ -135,7 +135,7 @@ describe('when.condition (1.33)', () => {
             animator: {
                 timelines: [{ engine: 'js', outTime: 2000, segments: [{ name: 'idle', inTime: 0, outTime: 1000 }, { name: 'done', inTime: 1000, outTime: 2000 }] }],
                 definitions: { variables: { unlocked: { type: 'boolean', defaultValue: false } } },
-                flows: [{ name: 'f', steps: [{ name: 'idle', timeline: 'default', segment: 'idle' }, { name: 'done', timeline: 'default', segment: 'done' }] }],
+                flows: [{ name: 'f', steps: [{ name: 'idle', segment: 'idle' }, { name: 'done', segment: 'done' }] }],
                 actions: [{ name: 'flow.goTo', with: { flow: 'f', step: 'done' }, triggers: [{ event: 'click' }], when: { condition: 'var(unlocked)' } }],
             },
         };

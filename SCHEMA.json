@@ -1635,9 +1635,6 @@
                         "type": "string"
                       }
                     },
-                    "required": [
-                      "timeline"
-                    ],
                     "additionalProperties": false
                   }
                 }
@@ -3683,8 +3680,7 @@
                     }
                   },
                   "required": [
-                    "name",
-                    "timeline"
+                    "name"
                   ],
                   "additionalProperties": false
                 }
@@ -5313,9 +5309,6 @@
                               "type": "string"
                             }
                           },
-                          "required": [
-                            "timeline"
-                          ],
                           "additionalProperties": false
                         }
                       }

@@ -752,15 +752,15 @@ const _ck_PxFlowStepRef: KeysMatch<PxFlowStepRef, _PxFlowStepRef> = true;
 /** A pointer at material from outside its timeline (1.35): a timeline — the whole of it — or one of its segments (a
  *  segment's `name` is unique only in its timeline). @public */
 export interface _PxTimelineSegmentRef {
-    /** A `name` of `animator.timelines`. */
-    timeline: string;
+    /** A `name` of `animator.timelines`; none: the timeline with no name (1.36 — `default` until then). */
+    timeline?: string;
     /** A `name` of that timeline's `segments`. None: the whole timeline. */
     segment?: string;
 }
 
 /** @public @advanced */
 export const PxTimelineSegmentRefSchema = implementsInterface<_PxTimelineSegmentRef>()(px.object({
-    timeline: px.string(),
+    timeline: px.string().optional(),
     segment: px.string().optional(),
 }));
 /** @public */
@@ -1289,8 +1289,8 @@ export interface _PxFlowStep {
     /** What the rules, `show` and the page call it (`{ flow, step }`, `player.getFlow(f).goTo(step)`) — and what the editor
      *  shows. Unique in its flow: a later step with a name already used there is ignored, with a warning (PX1115). */
     name: string;
-    /** The timeline it plays — a `name` of `animator.timelines`. */
-    timeline: string;
+    /** The timeline it plays — a `name` of `animator.timelines`; none: the timeline with no name (1.36 — `default` until then). */
+    timeline?: string;
     /** The segment of that timeline it plays — none: the whole timeline (its own `inTime` / `outTime`). */
     segment?: string;
     /** A segment of the same timeline, played once each time the step is entered, before `segment`. */
@@ -1302,7 +1302,7 @@ export interface _PxFlowStep {
 /** @public @advanced */
 export const PxFlowStepSchema = implementsInterface<_PxFlowStep>()(px.object({
     name: px.string(),
-    timeline: px.string(),
+    timeline: px.string().optional(),
     segment: px.string().optional(),
     inTransitionSegment: px.string().optional(),
     outTransitionSegment: px.string().optional(),
@@ -3350,9 +3350,10 @@ export interface PxAnimationPlayerApi<TRoot = unknown> {
     readonly flow: PxFlowControls;
     /** One flow by its `name` (1.35) — steers it while it plays; `undefined` for a name the file does not have. */
     getFlow(name: string): PxFlowControls | undefined;
-    /** One timeline by its `name` — `"default"` for the timeline with no name (2026-11-20) — the same kind of handle as
-     *  `timeline`, acting on that timeline alone, and `playSegment` (1.35); `undefined` for a name the file does not have. */
-    getTimeline(name: string): PxTimelineHandle | undefined;
+    /** One timeline by its `name` — no name: the timeline with no name (1.36 — `"default"` until then) — the same kind of
+     *  handle as `timeline`, acting on that timeline alone, and `playSegment` (1.35); `undefined` for a name the file does
+     *  not have. */
+    getTimeline(name?: string): PxTimelineHandle | undefined;
     /** A PLAY REQUEST (1.35): these flows play, side by side, each from its start — whatever played before stops.
      *  `[]`: nothing plays. The same as the components' `flows` list. */
     playFlows(names: Array<string>): void;
