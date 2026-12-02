@@ -60,6 +60,21 @@ component — add `'use client'` at the top of the file that renders it.
 
 ## TypeScript
 
+**A transition's `overlap` is not read; `whenLeaving: 'animateToStart'` does not compile.** Changed in 1.37 (2026-12-02):
+a transition's time is `duration`, and where it sits follows from the change — the leaving step's last ms when its end is
+known; a step's `whenLeaving` says only WHEN it lets go; a stop can blend to its rest frame
+([A stop that blends](./playback-and-triggers.md#a-stop-that-blends--stoptransition)).
+
+<!-- px-check off old and new spelling, prose -->
+| Was | Is |
+|---|---|
+| `"transition": { "overlap": 200 }` · `goTo('done', { transition: { overlap: 200 } })` | `"transition": { "duration": 200 }` — on an at-end entry or after `animateToEnd` the next step now starts 200 ms BEFORE the end (until 1.37: after it, the step's last frame held); `"leavingStep": "holds"` keeps that old picture |
+| `"whenLeaving": "animateToStart"` (a timeline, a segment, a `flow.goTo` entry) | gone — `jump`, or a step that stops its playback (`"whenStopped": "animateToStart"`), or a blend: `"transition": { "duration": 300 }` |
+| (new) | `"stopTransition": { "duration": 200 }` on a timeline or a segment · `"with": { "transition": { … } }` on `timeline.stop` — a stop to the start or the end blends there |
+
+Stamped 1.36 files are converted on read (`overlap` → `duration`, `animateToStart` → `jump`); there is no way back to
+1.36 — it cannot say a stop's blend.
+
 **A step's `timeline` or `timelineOptions` is not read; `PxFlowStepTimelineOptions` is not exported.** Changed in
 1.34 (2026-11-26): a step's timeline and its options are one object, its `segment` — and a step may play an
 in-transition and an out-transition, and two steps may overlap while they hand over

@@ -22,8 +22,8 @@ import {
     type PxConditionRule,
 } from '@pixodesk/svg-animator-core';
 
-const isWhenLeaving = (v: string): v is PxWhenLeaving => v === PxWhenLeaving.jump || v === PxWhenLeaving.animateToEnd || v === PxWhenLeaving.animateToStart;
-/** A stop's manner — `animateToStart` and `animateToEnd` are a go-to's ways of leaving too; an entry's action says which it is. */
+const isWhenLeaving = (v: string): v is PxWhenLeaving => v === PxWhenLeaving.jump || v === PxWhenLeaving.animateToEnd;
+/** A stop's manner — `animateToEnd` is a go-to's way of leaving too; an entry's action says which it is. */
 const isStopBehavior = (v: string): v is PxStopPlaybackBehavior => v === PxStopPlaybackBehavior.jumpToStart || v === PxStopPlaybackBehavior.animateToStart
     || v === PxStopPlaybackBehavior.jumpToEnd || v === PxStopPlaybackBehavior.animateToEnd || v === PxStopPlaybackBehavior.animateToEndAndBack;
 import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
@@ -160,7 +160,7 @@ export function wireTriggers(
             case PxTriggerList.playPlayback: gate.requestStart(false, () => executor.playPlayback()); break;
             case PxTriggerList.resumePlayback: executor.resumePlayback(); break;
             case PxTriggerList.pausePlayback: executor.pausePlayback(); break;
-            case PxTriggerList.stopPlayback: executor.stopPlayback(stopping); break;
+            case PxTriggerList.stopPlayback: executor.stopPlayback(stopping, rule.transition); break;
         }
     };
 
@@ -196,7 +196,7 @@ export function wireTriggers(
             case PxTriggerAction.playPlayback: gate.requestStart(direct, () => executor.playPlayback()); break;
             case PxTriggerAction.resumePlayback: executor.resumePlayback(); break;
             case PxTriggerAction.pausePlayback: executor.pausePlayback(); break;
-            case PxTriggerAction.stopPlayback: executor.stopPlayback(stopping); break;
+            case PxTriggerAction.stopPlayback: executor.stopPlayback(stopping, spec?.transition); break;
         }
     };
 

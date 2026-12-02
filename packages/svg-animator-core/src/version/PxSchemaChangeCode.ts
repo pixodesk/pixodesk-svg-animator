@@ -352,6 +352,16 @@ export enum PxSchemaChangeCode {
      * steps and pointers, and from actions when the file has one timeline — unless a timeline really has that name.
      */
     timelineLeftOut = 35,
+    /**
+     * 1.36 → 1.37 (2026-12-02): a step's leaving says only WHEN it lets go — `whenLeaving` is `jump` (at once) or
+     * `animateToEnd` (once its pass has played to its end); `animateToStart` is gone (going back to a start is the
+     * playback's — `whenStopped`). A transition's time is `duration` (`overlap` until now), and where it sits follows from the
+     * change: A's last ms when A's end is known (an at-end arrow, `animateToEnd`, an out-transition), from the change on at a
+     * cut. A stop can blend to its rest frame: `transition` in a `timeline.stop` entry's `with`, `stopTransition` on a
+     * timeline or a segment (for `jumpToStart` / `jumpToEnd`). A 1.36 file converts on read: `overlap` becomes `duration`,
+     * `whenLeaving: "animateToStart"` becomes `jump`.
+     */
+    leavingAndStopping = 36,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

@@ -40,7 +40,7 @@
 // ============================================================================
 
 import { isCompiledAnimation, PxStepTransitionSchema, type PxStepTransition, type PxActionObject, type PxActionRule, type PxAnimationDefinition, type PxCompiledAnimation, type PxDefinitions, type PxDocument, type PxFlowStepView, type PxNode, type PxTransitionSegment } from '../format/PxAnimatorTypes';
-import { PX_DEFAULT_TIMELINE, PxFlowAction, PxPlaybackDirection, actionEntryOf, conditionEntryOf, flowStepViewsOf, materialKey, unparkedFlowNamesOf, PxWhenFinished, PxWhenIdle, PxWhenLeaving, flowStepIndexAfter, flowStepMoveOf, fromStepsOf, getAnimatorConfig, isPlaybackAction, resolveTimelineEngine } from '../format/PxAnimatorConstants';
+import { PX_DEFAULT_TIMELINE, PxFlowAction, PxPlaybackDirection, actionEntryOf, conditionEntryOf, flowStepViewsOf, materialKey, unparkedFlowNamesOf, PxStopPlaybackBehavior, PxTriggerList, PxWhenFinished, PxWhenIdle, PxWhenLeaving, flowStepIndexAfter, flowStepMoveOf, fromStepsOf, getAnimatorConfig, isPlaybackAction, resolveTimelineEngine } from '../format/PxAnimatorConstants';
 import { atEndActionOf } from './PxFlows';
 import type { PxFlowSwitchStep } from './PxFlowSwitch';
 import { timelinesOf, timelineWindowsOf, type PxTimelineInfo } from './PxTimelineWindows';
@@ -140,6 +140,8 @@ function ownStepsOf(t: PxTimelineInfo): Array<PxPlannedStep> {
         if (isDirection(seg.iterationDirection)) view.iterationDirection = seg.iterationDirection;
         if (isPictureWord(seg.whenFinished)) view.whenFinished = seg.whenFinished;
         if (isLeaving(seg.whenLeaving)) view.whenLeaving = seg.whenLeaving;
+        if (isStopping(seg.whenStopped)) view.whenStopped = seg.whenStopped;
+        if (isTransition(seg.stopTransition)) view.stopTransition = seg.stopTransition;
         out.push({ id, timeline: t.index, step: view, implied: true, initial: false });
     }
     return out;
@@ -232,9 +234,18 @@ export function planUnits(doc: PxDocument, run?: PxRunLists): PxUnitPlan | undef
     });
 
     const only = units.length === 1 ? units[0] : undefined;
+    // the one timeline alone plays as a single playback — unless a stop blends (1.37): that needs the switch's window
     if (!hasRunLists(run) && only && only.flow === undefined && only.steps.length === 1
-        && timelines[only.steps[0].timeline].isDefault && timelines.length === 1) return undefined;
+        && timelines[only.steps[0].timeline].isDefault && timelines.length === 1 && !hasStopBlend(timelines, animator)) return undefined;
     return { units, timelines, droppedSteps: dropped };
+}
+
+/** Whether a stop of the file blends to its rest frame (1.37) — a timeline's `stopTransition`, or a `timeline.stop` entry's
+ *  `with.transition`. */
+function hasStopBlend(timelines: ReadonlyArray<PxTimelineInfo>, animator: unknown): boolean {
+    if (timelines.some(t => isRecord(t.timeline.stopTransition))) return true;
+    const entries = isRecord(animator) && Array.isArray(animator.actions) ? animator.actions : [];
+    return entries.some(e => isRecord(e) && e.name === PxTriggerList.stopPlayback && isRecord(e.with) && isRecord(e.with.transition));
 }
 
 // ── the clash rule ─────────────────────────────────────────────────────────────────────────
@@ -573,11 +584,14 @@ function goesOnAtEnd(then: PxActionObject | undefined, stepIndex: number, count:
     return !move || flowStepIndexAfter(stepIndex, count, move) !== undefined;
 }
 
-const isLeaving = (v: unknown): v is PxWhenLeaving =>
-    v === PxWhenLeaving.jump || v === PxWhenLeaving.animateToEnd || v === PxWhenLeaving.animateToStart;
+const isLeaving = (v: unknown): v is PxWhenLeaving => v === PxWhenLeaving.jump || v === PxWhenLeaving.animateToEnd;
+const isStopping = (v: unknown): v is PxStopPlaybackBehavior => v === PxStopPlaybackBehavior.jumpToStart || v === PxStopPlaybackBehavior.animateToStart
+    || v === PxStopPlaybackBehavior.jumpToEnd || v === PxStopPlaybackBehavior.animateToEnd || v === PxStopPlaybackBehavior.animateToEndAndBack;
+const isTransition = (v: unknown): v is PxStepTransition => isRecord(v);
 
 /** A unit's steps as its flow switch reads them: where each goes at its end (the `flowStep.finished` rules, 1.29), how
- *  it is left (its own `whenLeaving`, else its timeline's), where the flow starts (its flow's `initialStep`), whether
+ *  it is left (its own `whenLeaving`, else its timeline's), how it is stopped and blends to that frame (its own
+ *  `whenStopped` / `stopTransition`, else its timeline's — 1.37), where the flow starts (its flow's `initialStep`), whether
  *  it repeats for ever (its own `iterations`, else its timeline's). A timeline's own steps go nowhere at their end. @internal */
 export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArray<PxActionRule> = []): Array<PxFlowSwitchStep> {
     const ids = unit.steps.map(s => s.id);
@@ -592,11 +606,16 @@ export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArr
         const iterations = step?.iterations ?? timeline.iterations;
         // how it is left: its own, else its timeline's (1.33), else a cut
         const leaving = isLeaving(step?.whenLeaving) ? step.whenLeaving : isLeaving(timeline.whenLeaving) ? timeline.whenLeaving : PxWhenLeaving.jump;
+        const ownStop = step?.whenStopped, ownBlend = step?.stopTransition;
+        const stopping = isStopping(ownStop) ? ownStop : isStopping(timeline.whenStopped) ? timeline.whenStopped : undefined;
+        const stopTransition = isTransition(ownBlend) ? ownBlend : isTransition(timeline.stopTransition) ? timeline.stopTransition : undefined;
         return {
             id: planned.id,
             then,
             ...(then !== undefined && wf?.transition !== undefined ? { thenTransition: wf.transition } : {}),
             whenLeaving: leaving,
+            ...(stopping !== undefined ? { whenStopped: stopping } : {}),
+            ...(stopTransition !== undefined ? { stopTransition } : {}),
             initial: planned.initial,
             endless: iterations === 'infinite',
             hasIn: planned.inTransition !== undefined,

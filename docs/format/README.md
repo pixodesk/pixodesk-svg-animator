@@ -210,8 +210,9 @@ interface SVG_JSON extends NODE {
                     whenFinished?: 'hold' | 'jumpToStart' | 'animateToStart';  // a picture word; where a step goes on at its
                                                    // end is an entry's — 'flowStep.finished', `when.flowSteps` that step
                     whenStopped?: 'jumpToStart' | 'animateToStart' | 'jumpToEnd' | 'animateToEnd' | 'animateToEndAndBack';
-                    whenLeaving?: 'jump' | 'animateToEnd' | 'animateToStart';  // how a step of it is left when another is
-                                                   // asked for: at once, after this pass, or played back to its start
+                    stopTransition?: TRANSITION;   // how that stop blends to its rest frame (1.37); none = the timeline's
+                    whenLeaving?: 'jump' | 'animateToEnd';  // when a step of it lets go once another is asked for: at once,
+                                                   // or once this pass has played to its end (1.37: no 'animateToStart')
                 }>;
                 type?: 'time';                     // the clock — something STARTS it (the actions). OPTIONAL: absent = 'time'
                 engine?: 'auto' | 'native' | 'js';  // WHO RUNS IT (default 'auto'): the browser where it can — WAAPI here,
@@ -240,14 +241,17 @@ interface SVG_JSON extends NODE {
                                                    // the pass, then backwards to the rest pose. `actions["timeline.stop"]` until 1.29;
                                                    // reset → jumpToStart, rewind → animateToStart, stop.completeIteration → animateToEnd
                                                    // until 1.22. A start has no key: it always plays from the start
+                stopTransition?: TRANSITION;       // how a stop to 'jumpToStart' / 'jumpToEnd' BLENDS to that frame (1.37): from the
+                                                   // picture where it is, over its duration; none = a cut. An entry may say its own
                 whenOutOfView?: 'pause' | 'continue' | 'stop';
                                                    // the visibility GATE — a condition on every driver, not an event: while none of it
                                                    // is on screen (default 'pause' — a real pause; 'continue' = keep running; 'stop' = a
                                                    // hard stop at once). Seen again, it undoes what it did (resumes its pause, starts
                                                    // again after its stop). `actions.outOfView` until 1.29
-                whenLeaving?: 'jump' | 'animateToEnd' | 'animateToStart';  // how its step is left when another step of the flow
-                                                   // is asked for (default 'jump'): at once, after this pass, or played back to its
-                                                   // start (1.33; a step's own key until then). A step and a go-to may say their own
+                whenLeaving?: 'jump' | 'animateToEnd';  // WHEN its step lets go once another step of the flow is asked for
+                                                   // (default 'jump'): at once, or once this pass has played to its end (1.33; a
+                                                   // step's own key until then; 'animateToStart' until 1.37 — going back to a start
+                                                   // is the playback's, whenStopped). A segment and a go-to may say their own
                 whenFinished?: 'hold' | 'jumpToStart' | 'animateToStart';  // what the PICTURE shows once the playback is finished —
                                                    // the clock's rule, not a button's, so a timeline key (`atEnd` until 1.25,
                                                    // `actions.finish` until 1.23): after the natural end, or a stop that went to the end.
@@ -349,6 +353,8 @@ interface SVG_JSON extends NODE {
                     timeline?: string;             // as above
                     whenStopped?: 'jumpToStart' | 'animateToStart' | 'jumpToEnd' | 'animateToEnd' | 'animateToEndAndBack';
                                                    // this stop's own manner; none = the timeline's whenStopped (`behavior` until 1.33)
+                    transition?: TRANSITION;       // this stop's blend to its rest frame — jumpToStart / jumpToEnd (1.37);
+                                                   // none = the timeline's stopTransition
                 };
                 triggers?: Array<TRIGGER>;
                 when?: WHEN;
@@ -368,7 +374,7 @@ interface SVG_JSON extends NODE {
                 with?: {
                     flow: string;                  // → flows — every flow action names its flow (1.35: there is no default flow)
                     step: string;                  // → that flow's steps (`flowStep` until 1.35)
-                    whenLeaving?: 'jump' | 'animateToEnd' | 'animateToStart';  // how the current step is left this time;
+                    whenLeaving?: 'jump' | 'animateToEnd';  // when the current step lets go this time;
                                                    // none = its own whenLeaving (`behavior` until 1.33)
                     transition?: TRANSITION;       // how the two steps hand over this time; none = the flow's (1.34)
                 };
@@ -471,14 +477,16 @@ interface WHEN {
 }
 
 // How the step left (A) hands over to the step entered (B) — an arrow's `with.transition`, else its flow's
-// `transition`, else none: one part after the other (1.34)
+// `transition`, else none: one part after the other (1.34). The same object says how a stop blends to its rest frame
+// (1.37: a `timeline.stop` entry's `with.transition`, a timeline's or a segment's `stopTransition`)
 interface TRANSITION {
-    overlap?: number;                           // ms A's end and B's start play together; 0 (default) = one after the other.
-                                                // Never longer than A's out-transition, when A has one
-    mix?: 'crossfade' | 'nextOnTop' | 'previousOnTop';  // an attribute both animate while they overlap: from A's value to
-                                                // B's (default) · B's from the first frame · A's until the overlap ends
-    leavingStep?: 'playsOn' | 'holds';          // A while they overlap: goes on playing (default) · stops at its pose
-    easing?: string | [number, number, number, number];  // the crossfade's curve — a keyframe's easing; none = linear
+    duration?: number;                          // ms both are on screen, mixed; 0 (default) = one after the other (`overlap`
+                                                // until 1.37). A's LAST ms when A's end is known (an at-end entry, animateToEnd,
+                                                // its out-transition — never longer than it); from the change at a cut; from a stop
+    mix?: 'crossfade' | 'nextOnTop' | 'previousOnTop';  // an attribute both animate meanwhile: from A's value to B's
+                                                // (default) · B's from the first frame · A's until the end. Not read by a stop
+    leavingStep?: 'playsOn' | 'holds';          // A meanwhile: goes on playing (default) · stops at its pose
+    easing?: string | [number, number, number, number];  // the blend's curve — a keyframe's easing; none = linear
 }
 
 // One SVG element
@@ -674,7 +682,8 @@ own `segment`) — are converted when they are read.
 | `flowStep.finished` | a bare word comes from outside, a dotted name is the animation's own — and it says WHAT finished; `finished` until 1.33 |
 | `segment` · `inTransitionSegment` · `outTransitionSegment` | the three parts of a step are one kind of thing — a segment of its timeline — so they end in one word; the main part is the plain one. The step names them; the segments say from where to where and how (1.35; each step held its own ranges until then) |
 | `transition` | how two steps hand over needs both of them, so it is the arrow's — an entry's `with`, the page call's argument — with a default per flow, one style for every change. A transition is A's out-transition segment and B's in-transition segment, overlapped and mixed as it says |
-| `overlap` · `mix` · `leavingStep` | what you would say aloud: how long they play together, how two values meet, what the step being left does. `nextOnTop` / `previousOnTop` are a video editor's clips, one above the other |
+| `duration` · `mix` · `leavingStep` | what you would say aloud: how long they play together, how two values meet, what the step being left does. `nextOnTop` / `previousOnTop` are a video editor's clips, one above the other. `duration`, not `overlap` (until 1.37): the same object says how a stop blends, where nothing overlaps, and every other tool calls it a duration — where the time sits follows from the change, so it needs no sign |
+| `stopTransition` | a stop's blend is the timeline's, beside `whenStopped`; not a bare `transition` — a timeline also says `whenLeaving`, and its hand-over is the flow's |
 | `initialStep` | the start is said once, on the parent — as dotLottie's, XState's and SCXML's `initial`; with none, SCXML's rule too — the first in order. A step's `initial: true` until 1.33, `initialFlowStep` until 1.35 |
 | `timeline.start` · `timeline.play` · `timeline.stop` · `timeline.pause` · `timeline.resume` | an action names the BUTTON an event presses — a verb and the noun it acts on, the same five words as the handle's methods; one family, so `timeline.resume` cannot be read as "start again". `start` always means from the start; `play` is the media word for "start, or carry on". `start` · `stop` · `pause` · `resume` until 1.23; `timeline.play` since 1.26 |
 | `whenFinished` | nobody presses the end of the playback — the clock gets there — so its rule is a timeline key beside `whenIdle`, not a button; it pairs with `whenIdle` and names the state it governs: the playback is `finished`, and the key says only what the picture shows. `atEnd` until 1.25; `actions.finish` (until 1.23) sat among the buttons |

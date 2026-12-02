@@ -356,8 +356,8 @@ interface PxFlowControls {
 
 // How a move goes this time
 interface PxFlowGoToOptions {
-    whenLeaving?: PxWhenLeaving;           // how the current step is left this time; none: its own
-    transition?: PxStepTransition;         // how the two steps hand over this time — { overlap, mix, leavingStep,
+    whenLeaving?: PxWhenLeaving;           // when the current step lets go this time; none: its own
+    transition?: PxStepTransition;         // how the two steps hand over this time — { duration, mix, leavingStep,
                                            //   easing }; none: the flow's (Transitions between steps)
 }
 interface PxFlowMoveOptions {

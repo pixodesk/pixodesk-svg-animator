@@ -3140,11 +3140,58 @@
                       "animateToEndAndBack"
                     ]
                   },
+                  "stopTransition": {
+                    "type": "object",
+                    "properties": {
+                      "duration": {
+                        "type": "number"
+                      },
+                      "mix": {
+                        "enum": [
+                          "crossfade",
+                          "nextOnTop",
+                          "previousOnTop"
+                        ]
+                      },
+                      "leavingStep": {
+                        "enum": [
+                          "playsOn",
+                          "holds"
+                        ]
+                      },
+                      "easing": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "number"
+                              }
+                            ],
+                            "minItems": 4,
+                            "maxItems": 4
+                          }
+                        ]
+                      }
+                    },
+                    "additionalProperties": false
+                  },
                   "whenLeaving": {
                     "enum": [
                       "jump",
-                      "animateToEnd",
-                      "animateToStart"
+                      "animateToEnd"
                     ]
                   }
                 },
@@ -3208,6 +3255,54 @@
                 "animateToEndAndBack"
               ]
             },
+            "stopTransition": {
+              "type": "object",
+              "properties": {
+                "duration": {
+                  "type": "number"
+                },
+                "mix": {
+                  "enum": [
+                    "crossfade",
+                    "nextOnTop",
+                    "previousOnTop"
+                  ]
+                },
+                "leavingStep": {
+                  "enum": [
+                    "playsOn",
+                    "holds"
+                  ]
+                },
+                "easing": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "minItems": 4,
+                      "maxItems": 4
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "whenOutOfView": {
               "enum": [
                 "pause",
@@ -3218,8 +3313,7 @@
             "whenLeaving": {
               "enum": [
                 "jump",
-                "animateToEnd",
-                "animateToStart"
+                "animateToEnd"
               ]
             },
             "whenFinished": {
@@ -3613,7 +3707,7 @@
               "transition": {
                 "type": "object",
                 "properties": {
-                  "overlap": {
+                  "duration": {
                     "type": "number"
                   },
                   "mix": {
@@ -3946,6 +4040,54 @@
                           "animateToEnd",
                           "animateToEndAndBack"
                         ]
+                      },
+                      "transition": {
+                        "type": "object",
+                        "properties": {
+                          "duration": {
+                            "type": "number"
+                          },
+                          "mix": {
+                            "enum": [
+                              "crossfade",
+                              "nextOnTop",
+                              "previousOnTop"
+                            ]
+                          },
+                          "leavingStep": {
+                            "enum": [
+                              "playsOn",
+                              "holds"
+                            ]
+                          },
+                          "easing": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "number"
+                                  }
+                                ],
+                                "minItems": 4,
+                                "maxItems": 4
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
                       }
                     },
                     "additionalProperties": false
@@ -4419,14 +4561,13 @@
                       "whenLeaving": {
                         "enum": [
                           "jump",
-                          "animateToEnd",
-                          "animateToStart"
+                          "animateToEnd"
                         ]
                       },
                       "transition": {
                         "type": "object",
                         "properties": {
-                          "overlap": {
+                          "duration": {
                             "type": "number"
                           },
                           "mix": {
@@ -4595,7 +4736,7 @@
                       "transition": {
                         "type": "object",
                         "properties": {
-                          "overlap": {
+                          "duration": {
                             "type": "number"
                           },
                           "mix": {
@@ -4763,7 +4904,7 @@
                       "transition": {
                         "type": "object",
                         "properties": {
-                          "overlap": {
+                          "duration": {
                             "type": "number"
                           },
                           "mix": {
@@ -4931,7 +5072,7 @@
                       "transition": {
                         "type": "object",
                         "properties": {
-                          "overlap": {
+                          "duration": {
                             "type": "number"
                           },
                           "mix": {
@@ -5099,7 +5240,7 @@
                       "transition": {
                         "type": "object",
                         "properties": {
-                          "overlap": {
+                          "duration": {
                             "type": "number"
                           },
                           "mix": {

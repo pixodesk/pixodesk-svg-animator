@@ -709,6 +709,9 @@ export interface PxPlaySegmentActionArgs {
 export interface PxStopActionArgs extends PxTimelineActionArgs {
     /** How this stop looks — none: the timeline's own `whenStopped`. */
     whenStopped?: PxStopPlaybackBehavior;
+    /** How this stop blends to its rest frame (1.37) — `jumpToStart` / `jumpToEnd` only (the others already play there);
+     *  none: the timeline's own `stopTransition`. */
+    transition?: PxStepTransition;
 }
 
 /** `with` of `flow.goTo`. @public */
@@ -927,31 +930,33 @@ export type PxTriggerEventObject = PxInfer<typeof PxTriggerEventObjectSchema>;
 const STOP_BEHAVIORS = [PxStopPlaybackBehavior.jumpToStart, PxStopPlaybackBehavior.animateToStart, PxStopPlaybackBehavior.jumpToEnd,
     PxStopPlaybackBehavior.animateToEnd, PxStopPlaybackBehavior.animateToEndAndBack] as const;
 /** A go-to's ways of leaving — what its `whenLeaving` may say. */
-const LEAVING_BEHAVIORS = [PxWhenLeaving.jump, PxWhenLeaving.animateToEnd, PxWhenLeaving.animateToStart] as const;
+const LEAVING_BEHAVIORS = [PxWhenLeaving.jump, PxWhenLeaving.animateToEnd] as const;
 
 /**
  * How the step left (A) hands over to the step entered (B) — `transition` on an arrow (an entry's `with`, a page call's
  * argument) or on a flow (the default of every change in it), 1.34. Both steps' own parts play as they are — A's
  * `outTransitionSegment`, B's `inTransitionSegment` (each optional); this says how the two meet. With none anywhere:
- * one part after the other — a cut when neither step has a transition segment.
+ * one part after the other — a cut when neither step has a transition segment. The same object says how a stop blends
+ * to its rest frame (1.37: a `timeline.stop` entry's `with.transition`, a timeline's `stopTransition`).
  * @public
  */
 export interface _PxStepTransition {
-    /** How long A's end and B's start play together, ms — B starts this long before A's tail ends (its out-transition;
-     *  with none, its main part plays on). 0: one after the other. Not longer than A's out-transition, when it has one. */
-    overlap?: number;
-    /** How an attribute both animate is mixed while they overlap — see {@link PxTransitionMix}. A value that cannot be
-     *  mixed (a word, two paths of different shape) switches at the overlap's middle. */
+    /** How long the two are on screen together, mixed, ms (1.37; `overlap` until then). Where that time sits: A's last ms
+     *  when A's end is known — an at-end arrow, `whenLeaving: animateToEnd`, A's out-transition (then not longer than it);
+     *  from the change on at a cut; from the stop on for a stop. 0: one after the other — a cut. */
+    duration?: number;
+    /** How an attribute both animate is mixed — see {@link PxTransitionMix}. A value that cannot be mixed (a word, two paths
+     *  of different shape) switches at the middle. Not read by a stop: its rest frame is fixed. */
     mix?: PxTransitionMix;
-    /** What A does while they overlap — see {@link PxLeavingStep}. */
+    /** What A does meanwhile — see {@link PxLeavingStep}; for a stop, the picture it blends from. */
     leavingStep?: PxLeavingStep;
-    /** The curve of the crossfade — a keyframe's easing words. */
+    /** The curve of the blend — a keyframe's easing words. */
     easing?: PxEasingOrRef;
 }
 
 /** @public @advanced */
 export const PxStepTransitionSchema = implementsInterface<_PxStepTransition>()(px.object({
-    overlap: px.number(0).optional(),
+    duration: px.number(0).optional(),
     mix: px.enum([PxTransitionMix.crossfade, PxTransitionMix.nextOnTop, PxTransitionMix.previousOnTop] as const, PxTransitionMix.crossfade).optional(),
     leavingStep: px.enum([PxLeavingStep.playsOn, PxLeavingStep.holds] as const, PxLeavingStep.playsOn).optional(),
     easing: PxEasingOrRefSchema.optional(),
@@ -968,6 +973,7 @@ export const PxTimelineActionArgsSchema = implementsInterface<PxTimelineActionAr
 export const PxStopActionArgsSchema = implementsInterface<PxStopActionArgs>()(px.object({
     timeline: px.string().optional(),
     whenStopped: px.enum(STOP_BEHAVIORS).optional(),
+    transition: PxStepTransitionSchema.optional(),
 }));
 /** @public @advanced */
 export const PxGoToActionArgsSchema = implementsInterface<PxGoToActionArgs>()(px.object({
@@ -1249,7 +1255,7 @@ const PxTimelineEngineSchema = px.enum([PxTimelineEngineSetting.auto, PxTimeline
  * @public
  */
 export interface PxTimelineSegment extends Partial<Pick<_PxTimeTimeline, 'playbackSpeed' | 'delay' | 'iterations' | 'iterationDirection'
-    | 'whenFinished' | 'whenStopped' | 'whenLeaving'>> {
+    | 'whenFinished' | 'whenStopped' | 'stopTransition' | 'whenLeaving'>> {
     /** What a step, `show` and the page call it — and what the editor shows. Unique in its timeline: a later segment with
      *  a name already used there is not read, with a warning. */
     name: string;
@@ -1272,7 +1278,8 @@ export const PxTimelineSegmentSchema = implementsInterface<PxTimelineSegment>()(
     whenFinished: px.enum([PxWhenFinished.hold, PxWhenFinished.jumpToStart, PxWhenFinished.animateToStart] as const).optional(),
     whenStopped: px.enum([PxStopPlaybackBehavior.jumpToStart, PxStopPlaybackBehavior.animateToStart, PxStopPlaybackBehavior.jumpToEnd,
         PxStopPlaybackBehavior.animateToEnd, PxStopPlaybackBehavior.animateToEndAndBack] as const).optional(),
-    whenLeaving: px.enum([PxWhenLeaving.jump, PxWhenLeaving.animateToEnd, PxWhenLeaving.animateToStart] as const).optional(),
+    stopTransition: PxStepTransitionSchema.optional(),
+    whenLeaving: px.enum(LEAVING_BEHAVIORS).optional(),
 }));
 const _ck_PxTimelineSegment: KeysMatch<PxInfer<typeof PxTimelineSegmentSchema>, Required<PxTimelineSegment>> = true;
 
@@ -1327,7 +1334,7 @@ export interface PxTransitionSegment {
  *  transition parts, and `initial` from its flow's `initialStep` (`flowStepViewsOf`). `id` is its KEY — unique in the
  *  file (`flowStepKey(flow, name)`); `name` is its own. NOT a wire shape. @public @advanced */
 export interface PxFlowStepView extends Partial<Pick<_PxTimeTimeline, 'inTime' | 'outTime' | 'playbackSpeed' | 'delay'
-    | 'iterations' | 'iterationDirection' | 'whenFinished' | 'whenStopped' | 'whenLeaving'>> {
+    | 'iterations' | 'iterationDirection' | 'whenFinished' | 'whenStopped' | 'stopTransition' | 'whenLeaving'>> {
     id: string;
     name: string;
     flow: string;
@@ -1423,12 +1430,15 @@ export interface _PxTimeTimeline {
      *  `animateToStart` (the `returning` state), `jumpToEnd`, `animateToEnd` (after the current pass; both rest `finished`,
      *  then `whenFinished` applies), `animateToEndAndBack`. An entry of `actions` may say its own (`behavior`). */
     whenStopped?: PxStopPlaybackBehavior;
+    /** How a stop to `jumpToStart` / `jumpToEnd` blends to that frame (1.37) — from the picture where it is, over its
+     *  `duration`; none: a cut. A `timeline.stop` entry may say its own (`with.transition`). See {@link _PxStepTransition}. */
+    stopTransition?: PxStepTransition;
     /** None of it on screen — the visibility gate's closing edge (1.29; `actions.outOfView` until then): `pause`
      *  (default), `continue`, `stop`. Back in view, the gate undoes what it did (resumes, or starts again). */
     whenOutOfView?: PxOutOfViewBehavior;
-    /** How it is left when a step of the same flow is asked for (1.33; a step's own key until then): `jump` (default) — a
-     *  cut; `animateToEnd` — the pass plays to its end first; `animateToStart` — it plays back to its start first. A step
-     *  says its own in `timelineOptions`; an entry of `actions` says its own in `with`. */
+    /** WHEN it lets go when another step of the same flow is asked for (1.33; a step's own key until then): `jump`
+     *  (default) — at once; `animateToEnd` — once its pass has played to its end (1.37: `animateToStart` gone — going to a
+     *  start is the playback's, `whenStopped`). A segment says its own; an entry of `actions` says its own in `with`. */
     whenLeaving?: PxWhenLeaving;
     /** What the picture shows once the playback is `finished` — the natural end, or a stop that went there: `hold` the
      *  last frame (default), `jumpToStart` / `animateToStart` back to the rest pose. The playback stays `finished` either
@@ -1466,8 +1476,9 @@ export const PxTimeTimelineSchema = implementsInterface<_PxTimeTimeline>()(px.ob
     iterations: px.union([px.number(PX_DEFAULT_ITERATIONS), px.literal('infinite')], PX_DEFAULT_ITERATIONS).optional(),
     iterationDirection: px.enum([PxPlaybackDirection.normal, PxPlaybackDirection.reverse, PxPlaybackDirection.alternate, PxPlaybackDirection.alternateReverse] as const, PxPlaybackDirection.normal).optional(),
     whenStopped: PxStopPlaybackPresetSchema.optional(),
+    stopTransition: PxStepTransitionSchema.optional(),
     whenOutOfView: PxOutOfViewPresetSchema.optional(),
-    whenLeaving: px.enum([PxWhenLeaving.jump, PxWhenLeaving.animateToEnd, PxWhenLeaving.animateToStart] as const, PxWhenLeaving.jump).optional(),
+    whenLeaving: px.enum(LEAVING_BEHAVIORS, PxWhenLeaving.jump).optional(),
     whenFinished: PxWhenFinishedSchema.optional(),
     whenIdle: px.enum([PxWhenIdle.static, PxWhenIdle.firstFrame] as const, PX_PLAYBACK_DEFAULTS.whenIdle).optional(),
     inViewThreshold: px.number(PX_PLAYBACK_DEFAULTS.inViewThreshold).optional(),
@@ -1616,6 +1627,8 @@ export interface _PxAnimatorConfig {
     conditionRules?: Array<PxConditionRule>;
     /** RUNTIME VIEW — the default timeline's `whenStopped`, carried through (the executor reads it). */
     whenStopped?: PxStopPlaybackBehavior;
+    /** RUNTIME VIEW — the default timeline's `stopTransition` (1.37), carried through: a stop's blend to its rest frame. */
+    stopTransition?: PxStepTransition;
     /** RUNTIME VIEW — the default timeline's `whenOutOfView`, carried through (the gate reads it). */
     whenOutOfView?: PxOutOfViewBehavior;
     /** The wire's rest pose, carried through so a WRITER round-trips it; the engines read `fill`. */
@@ -3400,8 +3413,9 @@ export interface PxPlayExecutor {
     /** Start or carry on: resume a pause, turn a return around, start otherwise; nothing while playing. */
     playPlayback(): void;
     /** The configured stop (`timeline.whenStopped`), or `behavior` — an entry's own manner (1.29); nothing to stop when
-     *  off or returning. */
-    stopPlayback(behavior?: PxStopPlaybackBehavior): void;
+     *  off or returning. `transition`: an entry's blend to the rest frame (1.37) — read where a window can be built (the
+     *  flow switch); a single playback stops as its manner says. */
+    stopPlayback(behavior?: PxStopPlaybackBehavior, transition?: PxStepTransition): void;
     /** Freeze where it is (only while playing). */
     pausePlayback(): void;
     /** Continue from the paused position (only while paused). */

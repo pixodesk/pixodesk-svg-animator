@@ -1325,5 +1325,19 @@
   "added": [],
   "removed": [],
   "note": "PXS35 — 1.35 → 1.36 (2026-12-01): no word stands for the timeline with no name. A step and a `timelineSegments` pointer that leave their `timeline` out mean it (`{ \"name\": \"intro\", \"segment\": \"in\" }`); a name means that timeline — a timeline called `default` is just a timeline with that name. An action's `timeline` is unchanged: left out, every timeline. Page code: `player.getTimeline()` is the timeline with no name, `getTimeline('press')` a named one; the `timelines` list holds names. A 1.35 file converts on read: `\"timeline\": \"default\"` (and `\"\"`) is dropped from steps and pointers, and from actions when the file has one timeline — unless a timeline really has that name."
+ },
+ {
+  "version": "1.37",
+  "date": "2026-12-02",
+  "added": [
+   "animator.actions[]|timeline.stop.with.transition",
+   "animator.flows[].transition.duration",
+   "animator.timelines[]|time.segments[].stopTransition",
+   "animator.timelines[]|time.stopTransition"
+  ],
+  "removed": [
+   "animator.flows[].transition.overlap"
+  ],
+  "note": "PXS36 — 1.36 → 1.37 (2026-12-02): a step's leaving says only WHEN it lets go — `whenLeaving` is `jump` (at once) or `animateToEnd` (once its pass has played to its end); `animateToStart` is gone (going back to a start is the playback's — `whenStopped`). A transition's time is `duration` (`overlap` until now), and where it sits follows from the change: A's last ms when A's end is known (an at-end arrow, `animateToEnd`, an out-transition), from the change on at a cut. A stop can blend to its rest frame: `transition` in a `timeline.stop` entry's `with`, `stopTransition` on a timeline or a segment (for `jumpToStart` / `jumpToEnd`). A 1.36 file converts on read: `overlap` becomes `duration`, `whenLeaving: \"animateToStart\"` becomes `jump`."
  }
 ]

@@ -272,6 +272,8 @@ function bindUnit(
         },
         onPlayingChange: () => onStepChanged(),
         onPlaybackFinish: () => onPlaybackFinish?.(),
+        // a stop's blend plays a quiet window: the page hears that stop from the switch (1.37)
+        onPlaybackStop: () => stepCallbacks.onPlaybackStop?.(),
         bind: (stepIndex, events, part) => {
             const which = part ?? PxStepPart.main;
             // a scroll timeline has no transition segments: only a step's segment follows the scrolling
@@ -279,14 +281,15 @@ function bindUnit(
             return binder(partDoc(stepIndex, which), { ...stepCallbacks, onPlaybackFinish: events.onPlaybackFinish }, scroll ? followed : undefined, true);
         },
         partInfo,
-        // the window of a change (1.34): A's tail and B's head pre-mixed into one plain document
+        // the window of a change (1.34): A's tail and B's head pre-mixed into one plain document; a stop's blend (1.37): the
+        // picture where it is and the rest frame — told nothing, the playback is already stopped
         bindWindow: (request, events) => binder(flowWindowDocumentOf(doc, {
             durationMs: request.durationMs,
             leaving: sourcesOf(request.leaving),
             entering: sourcesOf(request.entering),
-            mix: request.transition.mix,
+            mix: request.forStop ? undefined : request.transition.mix,
             easing: request.transition.easing,
-        }), { ...stepCallbacks, onPlaybackFinish: events.onPlaybackFinish }, undefined, true),
+        }), request.forStop ? { onPlaybackFinish: events.onPlaybackFinish } : { ...stepCallbacks, onPlaybackFinish: events.onPlaybackFinish }, undefined, true),
     });
     // the unit's triggers and gate, once — over the switch's executor (the current step's playback)
     let detach = (): void => {};
