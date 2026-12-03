@@ -60,20 +60,30 @@ component — add `'use client'` at the top of the file that renders it.
 
 ## TypeScript
 
-**A transition's `overlap` is not read; `whenLeaving: 'animateToStart'` does not compile.** Changed in 1.37 (2026-12-02):
-a transition's time is `duration`, and where it sits follows from the change — the leaving step's last ms when its end is
-known; a step's `whenLeaving` says only WHEN it lets go; a stop can blend to its rest frame
-([A stop that blends](./playback-and-triggers.md#a-stop-that-blends--stoptransition)).
+**`whenLeaving`, a flow's `transition`, a step's `inTransitionSegment` / `outTransitionSegment`, or a transition's
+`overlap` / `mix` / `leavingStep` is not read; `goTo(step, { whenLeaving })` does not compile.** Changed in 1.37
+(2026-12-02): how one step hands over to the next is said in one place — the `transition` of the action that asks for
+the change ([Transitions between steps](./playback-and-triggers.md#transitions-between-steps)); a jump can blend
+([A jump that blends](./playback-and-triggers.md#a-jump-that-blends--jumptransition)).
 
 <!-- px-check off old and new spelling, prose -->
 | Was | Is |
 |---|---|
-| `"transition": { "overlap": 200 }` · `goTo('done', { transition: { overlap: 200 } })` | `"transition": { "duration": 200 }` — on an at-end entry or after `animateToEnd` the next step now starts 200 ms BEFORE the end (until 1.37: after it, the step's last frame held); `"leavingStep": "holds"` keeps that old picture |
-| `"whenLeaving": "animateToStart"` (a timeline, a segment, a `flow.goTo` entry) | gone — `jump`, or a step that stops its playback (`"whenStopped": "animateToStart"`), or a blend: `"transition": { "duration": 300 }` |
-| (new) | `"stopTransition": { "duration": 200 }` on a timeline or a segment · `"with": { "transition": { … } }` on `timeline.stop` — a stop to the start or the end blends there |
+| `"whenLeaving": "animateToEnd"` (a timeline, a segment, a `flow.goTo` entry) | the connector's `"transition": { "starts": "whenPreviousStepEnds" }` |
+| `"whenLeaving": "jump"` | nothing — `"starts": "immediately"` is the default |
+| `"whenLeaving": "animateToStart"` | a step that stops its playback (`"whenStopped": "animateToStart"`), or a blend: `"transition": { "duration": 300 }` |
+| a flow's `"transition": { … }` | the same object on each connector — every flow action's `with.transition`; none is a cut |
+| a step's `inTransitionSegment` · `outTransitionSegment` | an entrance or an exit is a step of its own, with a `flowStep.finished` entry at its end |
+| `"transition": { "overlap": 200 }` | `"transition": { "duration": 200 }` — on a `flowStep.finished` entry it starts 200 ms before the end (`starts` defaults to `durationBeforePreviousStepEnds` there) |
+| `"mix": "crossfade"` · `"nextOnTop"` · `"previousOnTop"` | `"sameAttribute": "mixed"` · `"nextStepWins"` · `"previousStepWins"` |
+| `"leavingStep": "playsOn"` · `"holds"` | `"previousStep": "playing"` · `"frozen"` |
+| (new) | `starts` · `nextStep` · `nextStepStartsAt` · `ifInterrupted` |
+| (new) | `"jumpTransition": { "duration": 200 }` on a timeline or a segment, and in a `timeline.stop` entry's `with` — every jump (`whenStopped` `jumpToStart` / `jumpToEnd`, `whenFinished` `jumpToStart`) blends there |
+| `goTo('done', { whenLeaving, transition })` · `PxFlowGoToOptions` | `goTo('done', { transition })` · `PxFlowMoveOptions` |
+| `PxWhenLeaving` · `PxTransitionMix` · `PxLeavingStep` · `PxTransitionSegment` | gone · `PxSameAttribute` · `PxTransitionStepState` · gone; new: `PxTransitionStart`, `PxNextStepStart`, `PxIfInterrupted`, `PxJumpTransition` |
 
-Stamped 1.36 files are converted on read (`overlap` → `duration`, `animateToStart` → `jump`); there is no way back to
-1.36 — it cannot say a stop's blend.
+Stamped 1.36 files are converted on read only so far as `overlap` → `duration`; the removed keys are reported as unknown
+and not read — rewrite them as above. There is no way back to 1.36.
 
 **A step's `timeline` or `timelineOptions` is not read; `PxFlowStepTimelineOptions` is not exported.** Changed in
 1.34 (2026-11-26): a step's timeline and its options are one object, its `segment` — and a step may play an
@@ -143,7 +153,7 @@ says what happens on an event, and a timeline's own keys say what it does by its
 New in the same step: a rule could say `from` (only while a flow is at those steps) and `behavior` (its own manner of
 stopping or leaving) — since 1.33 an entry's `when.flowSteps` and `with.whenStopped` / `with.whenLeaving`:
 [Only at some steps](./playback-and-triggers.md#only-at-some-steps--whenflowsteps),
-[An entry's own manner](./playback-and-triggers.md#an-entrys-own-manner--whenstopped-and-whenleaving). Stamped 1.28
+[An entry's own manner](./playback-and-triggers.md#an-entrys-own-manner--whenstopped-and-jumptransition). Stamped 1.28
 files are converted on read.
 
 **`animator.timeline`, `segments` or `states`, the `segment` or `state` prop, `onSegmentChange` / `onStateChange`,

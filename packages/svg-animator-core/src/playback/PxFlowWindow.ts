@@ -5,21 +5,21 @@
  *---------------------------------------------------------------------------------------*/
 
 // ============================================================================
-// THE WINDOW OF A CHANGE (2026-11-26, kf app/docs/app-design/flow-step-transitions.build.md) — the overlap of a change
-// A → B (`transition.overlap`) as ONE temporary playback: A's tail and B's head sampled at the frame rate, mixed per kind
-// of value (`transition.mix`, the crossfade's `easing`), written as compiled channels of one plain document. Every
-// engine plays it the same way — the frame loop, the native one, a pre-rendered build.
+// THE WINDOW OF A CHANGE (2026-11-26; transitions 2026-12-02) — the `duration` of a change A → B as ONE temporary playback:
+// both sides sampled at the frame rate, mixed per kind of value (`transition.sameAttribute`, along its `easing`), written
+// as compiled channels of one plain document. Every engine plays it the same way — the frame loop, the native one, a
+// pre-rendered build. A jump's blend is a window too: the picture where it stands → the frame it jumps to.
 //
 // | piece | what it is |
 // |---|---|
-// | a source | a part's document (`stepDocumentOf`), its playback ms at the window's start, its ms per window ms (0: held), how long it plays in the window |
-// | `leaving` | A's tail — the part it is in, playing on or held (`leavingStep`) |
-// | `entering` | B's head — its in-transition, then its segment |
+// | a source | a document — a step's (`stepDocumentOf`), or a window's (a change asked for while one plays) — its playback ms at the window's start, its ms per window ms (0: held), how long it plays in the window |
+// | `leaving` | A where it is — playing on, or `frozen` |
+// | `entering` | B from where it starts — playing, or `frozen` |
 // | the document | the plain document's tree with no `animate`, the window's channels as shared animations bound by element id, one timeline of the window's length, played once, held at its end |
 // ============================================================================
 
 import type { PxCompiledAnimation, PxDocument, PxEasingOrRef } from '../format/PxAnimatorTypes';
-import { getAnimatorConfig, getDefinitions, PX_DEFAULT_ITERATIONS, PxPlaybackDirection, PxTimelineEngine, PxTransitionMix, PxWhenFinished, PxWhenIdle } from '../format/PxAnimatorConstants';
+import { getAnimatorConfig, getDefinitions, PX_DEFAULT_ITERATIONS, PxPlaybackDirection, PxSameAttribute, PxTimelineEngine, PxWhenFinished, PxWhenIdle } from '../format/PxAnimatorConstants';
 import { PxTimeTimelineSchema } from '../format/PxAnimatorTypes';
 import { normalizeBindings, resolveEasing } from '../animation/PxDefinitions';
 import { windowChannel, type PxWindowPiece } from '../animation/PxRuntimeChannel';
@@ -30,7 +30,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 /** One part a side plays in the window. @internal */
 export interface PxWindowSource {
-    /** The part's document — `stepDocumentOf`. */
+    /** Its document — a step's (`stepDocumentOf`), or a window's. */
     readonly doc: PxDocument;
     /** Its playback ms at the window's start — iterations included. */
     readonly atMs: number;
@@ -45,7 +45,7 @@ export interface PxWindowSpec {
     readonly durationMs: number;
     readonly leaving: ReadonlyArray<PxWindowSource>;
     readonly entering: ReadonlyArray<PxWindowSource>;
-    readonly mix?: PxTransitionMix;
+    readonly sameAttribute?: PxSameAttribute;
     readonly easing?: PxEasingOrRef;
     /** Samples per second — 60 when none. */
     readonly sampleRate?: number;
@@ -92,7 +92,7 @@ function layoutOf(sources: ReadonlyArray<PxWindowSource>, durationMs: number): S
     return { pieces };
 }
 
-/** The crossfade's weight of B at a window ms — the easing's curve over the window; linear when none. */
+/** The blend's weight of B at a window ms — the easing's curve over the window; linear when none. */
 function weightOf(doc: PxDocument, durationMs: number, easing: PxEasingOrRef | undefined): (w: number) => number {
     const bezier = easing === undefined ? undefined : resolveEasing(easing, getDefinitions(doc));
     const curve = bezier ? cubicBezier(bezier) : undefined;
@@ -128,7 +128,7 @@ export function flowWindowDocumentOf(base: PxDocument, spec: PxWindowSpec): PxDo
     const leaving = layoutOf(spec.leaving, durationMs);
     const entering = layoutOf(spec.entering, durationMs);
     const weight = weightOf(base, durationMs, spec.easing);
-    const mix = spec.mix ?? PxTransitionMix.crossfade;
+    const sameAttribute = spec.sameAttribute ?? PxSameAttribute.mixed;
 
     // every element and attribute either side animates, B's channel the template (its unit wins)
     const templates = new Map<string, Map<string, PxCompiledAnimation>>();
@@ -146,7 +146,7 @@ export function flowWindowDocumentOf(base: PxDocument, spec: PxWindowSpec): PxDo
     for (const [id, byProp] of templates) {
         const channels: Record<string, PxCompiledAnimation> = {};
         for (const [prop, template] of byProp) {
-            const ch = windowChannel(template, { leaving: piecesOf(leaving, id, prop), entering: piecesOf(entering, id, prop), times, weight, mix });
+            const ch = windowChannel(template, { leaving: piecesOf(leaving, id, prop), entering: piecesOf(entering, id, prop), times, weight, sameAttribute });
             if (ch.keyframes.length) channels[prop] = ch;
         }
         if (!Object.keys(channels).length) continue;

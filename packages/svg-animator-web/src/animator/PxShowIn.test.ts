@@ -106,12 +106,12 @@ describe('effects.show (1.33; showIn 1.31)', () => {
         const d = doc([{ type: 'rect', id: 'pa', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'pages', step: 'a' }] } } } }]);
         const segments = d.animator?.timelines?.[0]?.type !== 'scroll' ? d.animator?.timelines?.[0]?.segments : undefined;
         if (!segments) throw new Error('no segments');
-        segments[0] = { ...segments[0], iterations: 'infinite', whenLeaving: 'animateToEnd' };
+        segments[0] = { ...segments[0], iterations: 'infinite' };
         d.animator = { ...d.animator, actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }] };
         api = createSvgAnimationPlayer({ container: '#box', document: d });
         const root = api.getRootElement();
         vi.advanceTimersByTime(300);
-        api.flow.goTo('b');
+        api.flow.goTo('b', { transition: { starts: 'whenPreviousStepEnds' } });
         expect(shownOf(root, 'rect')).toBe(true);
         vi.advanceTimersByTime(900);
         expect(api.flow.get()).toEqual('b');

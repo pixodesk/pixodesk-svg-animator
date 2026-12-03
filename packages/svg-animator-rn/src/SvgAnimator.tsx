@@ -6,7 +6,7 @@
 
 import type { PxFlowControls, PxRunListProps, PxTimelineHandle } from '@pixodesk/svg-animator-core';
 import { toPxDocument, type PxDocumentJson, PxDiagnosticCode, PxDiagnosticKind, type PxAnimationPlayerHandle, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxDiagnostics, getAnimatorConfig, getDefinitions, prepareDocument, PxDocStage, PxFlowAction, PxTimelineEngine, PxWhenFinished, PxWhenIdle, PxOutOfViewBehavior, PxTriggerAction, PxTriggerEvent, PxPlaybackDirection, type PxDocument, type PxNode, type PxPlayExecutor, applyAnimatorConfig, type PxPlaybackOverrideInput, type PxVariablesOptions } from '@pixodesk/svg-animator-core';
-import { applyDeclarativeAction, clampSeekMs, composeApiExtras, resolveActions, forwardPlaybackControls, forwardFlowControls, type PxPlayTarget, showNowOf, PxStepPart, type PxShowNow, createRunClock, isValidPlaybackRate, type PxDeclarativeProps, PxPlaybackWorld, resolveDeclarativePlayback, resolvePlaybackWorld, progressSpanMs, seekCeilingMs, type PxControlProps, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent, PxControlMode, resolveControlMode, applyPlaybackOverride, controlModeTakesOverTrigger, PxVariablesRuntime, applyVariablesProp, attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unknownRunNames, flowStepMoveOf, flowStepIndexAfter, flowNameOfUnit, type PxRunLists, type PxUnitPlan } from '@pixodesk/svg-animator-core/engine';
+import { applyDeclarativeAction, clampSeekMs, composeApiExtras, resolveActions, forwardPlaybackControls, forwardFlowControls, type PxPlayTarget, showNowOf, type PxShowNow, createRunClock, isValidPlaybackRate, type PxDeclarativeProps, PxPlaybackWorld, resolveDeclarativePlayback, resolvePlaybackWorld, progressSpanMs, seekCeilingMs, type PxControlProps, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent, PxControlMode, resolveControlMode, applyPlaybackOverride, controlModeTakesOverTrigger, PxVariablesRuntime, applyVariablesProp, attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unknownRunNames, flowStepMoveOf, flowStepIndexAfter, flowNameOfUnit, type PxRunLists, type PxUnitPlan } from '@pixodesk/svg-animator-core/engine';
 import { flowStepOfKey } from '@pixodesk/svg-animator-core/internal';
 import { carryPrep, deepEquals, reportDocumentProblems, validateDeprecatedTransformChannels } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics, reportDocumentDiagnostics } from '@pixodesk/svg-animator-core/internal';
@@ -425,7 +425,7 @@ export function SvgAnimationPlayer({
         const plan = whole.plan;
         const at = plan ? plan.units[0].steps[Math.min(Math.max(stepIndex, 0), plan.units[0].steps.length - 1)]?.id : undefined;
         if (!plan || at === undefined) return { steps: new Set(), materials: new Set() };
-        return showNowOf(plan, [[{ step: at, part: PxStepPart.main }]]);
+        return showNowOf(plan, [[at]]);
     }, [whole, stepIndex]);
     /** A step was entered by the flow: its playback starts once its tracks are in place. */
     const startOnEnter = useRef(false);
@@ -597,7 +597,7 @@ export function SvgAnimationPlayer({
     };
     const player = composeApiExtras(api, { ...view, playbackListeners, duration: tracks.duration, iterations: tracks.iterations === Infinity ? 'infinite' : tracks.iterations }, (cb) => { requestAnimationFrame(cb); });
     executor = player.playExecutor;
-    // the flow's controls (2026-11-22): one flow; a step goes to the next at once (no `whenLeaving` on React Native)
+    // the flow's controls (2026-11-22): one flow; a change is a cut (no `transition` on React Native)
     if (switchSteps.length) {
         // past an end: nothing for `next` / `previous`, round for the `…OrWrap` twins (1.30)
         const step = (action: PxFlowAction): void => {

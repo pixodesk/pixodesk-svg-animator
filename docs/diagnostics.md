@@ -108,7 +108,7 @@ A code is permanent: numbers are never reused, and a retired one stays listed.
 | <a id="px1602"></a>**1602** | Rendering the compiled document threw, so `fallback` is shown. | the Error |
 | <a id="px1603"></a>**1603** | The error boundary caught a render failure below this component. | the Error · the React component stack |
 | <a id="px1604"></a>**1604** | `react-native-svg` cannot express part of this document, so it was left out or simplified. | what was left out |
-| <a id="px1605"></a>**1605** | React Native plays ONE flow (2026-11-22): the first that runs; the others are not played. Its steps go one to the next at once — a step's `whenLeaving` is not played on React Native. | the flows not played |
+| <a id="px1605"></a>**1605** | React Native plays ONE flow (2026-11-22): the first that runs; the others are not played. Its steps go one to the next at once — a connector's `transition` and a `jumpTransition` are not played on React Native. | the flows not played |
 
 ## Variables
 

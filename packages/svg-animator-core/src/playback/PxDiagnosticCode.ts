@@ -353,7 +353,7 @@ export enum PxDiagnosticCode {
 
     /**
      * React Native plays ONE flow (2026-11-22): the first that runs; the others are not played. Its steps go one to the
-     * next at once — a step's `whenLeaving` is not played on React Native.
+     * next at once — a connector's `transition` and a `jumpTransition` are not played on React Native.
      * @data the flows not played
      */
     rnPlaysOneFlow = 1605,

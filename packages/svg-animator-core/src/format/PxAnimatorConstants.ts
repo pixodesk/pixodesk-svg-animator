@@ -21,7 +21,7 @@
 // are fine — they are erased at build time and cannot create a runtime edge.
 // ============================================================================
 
-import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollMomentWire, PxTimeline, PxActions, PxActionRule, PxConditionRule, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxStepTransition, PxTimelineSegment, PxTransitionSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
+import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollMomentWire, PxTimeline, PxActions, PxActionRule, PxConditionRule, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxStepTransition, PxJumpTransition, PxTimelineSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
 // (TYPES only from PxAnimatorTypes: it reads this module's constants while it loads.)
 import { animatorOf, prepOf, stageAtLeast, stampPrep, trustedView, PxDocStage, type PxDocPrep } from './PxDocStage';
 
@@ -231,31 +231,54 @@ export function flowStepIndexAfter(from: number, count: number, move: PxFlowStep
     return move.wrap && count > 0 ? (to + count) % count : undefined;
 }
 
-/** WHEN a step lets go when another is asked for (2026-11-15): `jump` (default) — at once; `animateToEnd` — once this pass
- *  has played to its end. (1.37: `animateToStart` gone — going back to a start is the playback's, `whenStopped`.) @public */
-export const PxWhenLeaving = {
-    jump:         'jump',
-    animateToEnd: 'animateToEnd',
-} as const;
-export type PxWhenLeaving = typeof PxWhenLeaving[keyof typeof PxWhenLeaving];
+// THE WORDS OF A CONNECTOR'S `transition` (1.37, kf app/docs/app-design/flow-step-transitions.schema.2026-12-02.md) — how
+// the previous step (the one left) hands over to the next step (the one entered). The first word of each is the default.
 
-/** How an attribute both steps animate is mixed while they overlap (`transition.mix`, 1.34): `crossfade` (default) —
- *  from the leaving step's value to the entered one's over the overlap; `nextOnTop` — the entered step's value from the
- *  first frame (the upper clip of a video editor); `previousOnTop` — the leaving step's value until the overlap ends. @public */
-export const PxTransitionMix = {
-    crossfade:     'crossfade',
-    nextOnTop:     'nextOnTop',
-    previousOnTop: 'previousOnTop',
+/** When the transition starts (`transition.starts`): `immediately` — when it is asked for, by an event or a condition;
+ *  `whenPreviousStepEnds` — the previous step plays on to the end of its pass, the transition starts there;
+ *  `durationBeforePreviousStepEnds` — one `duration` earlier, so both finish together (the default of an entry set off by
+ *  `flowStep.finished`). @public */
+export const PxTransitionStart = {
+    immediately:                    'immediately',
+    whenPreviousStepEnds:           'whenPreviousStepEnds',
+    durationBeforePreviousStepEnds: 'durationBeforePreviousStepEnds',
 } as const;
-export type PxTransitionMix = typeof PxTransitionMix[keyof typeof PxTransitionMix];
+export type PxTransitionStart = typeof PxTransitionStart[keyof typeof PxTransitionStart];
 
-/** What the leaving step does while the two overlap (`transition.leavingStep`, 1.34): `playsOn` (default) — it goes on
- *  playing, its out-transition or its main part; `holds` — it stops at the pose it has when the overlap starts. @public */
-export const PxLeavingStep = {
-    playsOn: 'playsOn',
-    holds:   'holds',
+/** An attribute both steps animate during the transition (`transition.sameAttribute`): `mixed` — from one value to the
+ *  other; `nextStepWins` — the next step's value from the first frame; `previousStepWins` — the previous step's until the
+ *  end. A value that cannot be mixed (a word, two paths of different shape) switches at the middle. @public */
+export const PxSameAttribute = {
+    mixed:            'mixed',
+    nextStepWins:     'nextStepWins',
+    previousStepWins: 'previousStepWins',
 } as const;
-export type PxLeavingStep = typeof PxLeavingStep[keyof typeof PxLeavingStep];
+export type PxSameAttribute = typeof PxSameAttribute[keyof typeof PxSameAttribute];
+
+/** What a step does during the transition (`transition.previousStep` / `nextStep`): `playing`; `frozen` — the previous
+ *  step where the transition found it, the next one on its starting frame (it plays when the transition is over). @public */
+export const PxTransitionStepState = {
+    playing: 'playing',
+    frozen:  'frozen',
+} as const;
+export type PxTransitionStepState = typeof PxTransitionStepState[keyof typeof PxTransitionStepState];
+
+/** Where the next step starts (`transition.nextStepStartsAt`): `beginning`; `previousStepProgress` — the same share of
+ *  its pass as the previous step is through its own (60 % → 60 %); only with `starts: immediately`. @public */
+export const PxNextStepStart = {
+    beginning:            'beginning',
+    previousStepProgress: 'previousStepProgress',
+} as const;
+export type PxNextStepStart = typeof PxNextStepStart[keyof typeof PxNextStepStart];
+
+/** Another transition is asked for while this one runs (`transition.ifInterrupted`, read from the one that runs):
+ *  `switchImmediately` — the new one starts at once, from the picture where it is; `finishFirst` — this one finishes,
+ *  then everything asked for meanwhile runs, in the order asked. @public */
+export const PxIfInterrupted = {
+    switchImmediately: 'switchImmediately',
+    finishFirst:       'finishFirst',
+} as const;
+export type PxIfInterrupted = typeof PxIfInterrupted[keyof typeof PxIfInterrupted];
 
 /** THE BUILT-IN ACTION NAMES — the one place they are spelled. Each is the `action` of an entry of `animator.actions` (its
  *  list) and, for the one with settings, of `timeline.actions` (playback-layers.md, layers 0–1): `"timeline.start"` /
@@ -600,7 +623,7 @@ export const PX_TIMELINE_SHARED_KEYS = ['inTime', 'outTime', 'iterations', 'engi
 
 /** Timeline keys that exist ONLY on the time-driven member — a scroll timeline is moved by the scrolling, so nothing
  *  starts it, nothing delays it, nothing remaps its pace, and no frame rate applies (a frame is drawn when it moves). */
-export const PX_TIME_ONLY_TIMELINE_KEYS = ['whenStopped', 'stopTransition', 'whenOutOfView', 'whenLeaving', 'delay', 'playbackSpeed', 'iterationDirection', 'whenIdle',
+export const PX_TIME_ONLY_TIMELINE_KEYS = ['whenStopped', 'jumpTransition', 'whenOutOfView', 'delay', 'playbackSpeed', 'iterationDirection', 'whenIdle',
     'inViewThreshold', 'inViewDebounce', 'frameRate'] as const;
 
 /**
@@ -745,15 +768,16 @@ export interface PxTriggerEventSpec {
     readonly filter?: PxTriggerEventFilter;
     /** Only while a flow is at one of these steps (the entry's `from`, 1.29) — none: at any step. */
     readonly from?: ReadonlyArray<string>;
-    /** The entry's own manner (`behavior`, 1.29): a stop's, or a go-to's way of leaving. */
-    readonly behavior?: PxStopPlaybackBehavior | PxWhenLeaving;
-    /** A stop entry's blend to its rest frame (its `with.transition`, 1.37). */
-    readonly transition?: PxStepTransition;
+    /** A stop entry's own manner (its `with.whenStopped`). */
+    readonly behavior?: PxStopPlaybackBehavior;
+    /** A stop entry's own jump transition (its `with.jumpTransition`, 1.37). */
+    readonly jumpTransition?: PxJumpTransition;
     /** A formula on variables that must be true when the event comes (the entry's `when.condition`, 1.33). */
     readonly condition?: string;
 }
 
-/** One `timeline.playSegment` trigger (1.35): the timeline (none: the first), the segment, and the entries' keys. @public @advanced */
+/** One `timeline.playSegment` trigger (1.35): the timeline (none: the one with no name), the segment, and the entries'
+ *  keys. @public @advanced */
 export interface PxSegmentTrigger {
     readonly timeline?: string;
     readonly segment: string;
@@ -1017,15 +1041,15 @@ function counterpartSpecOf(spec: PxTriggerEventSpec): PxTriggerEventSpec | undef
 }
 
 /** A spec limited to some steps, with a manner and a condition of its own — all part of its key, so it is its own entry. */
-function scopedSpecOf(spec: PxTriggerEventSpec, from: ReadonlyArray<string> | undefined, behavior: PxStopPlaybackBehavior | PxWhenLeaving | undefined,
-    condition: string | undefined, transition?: PxStepTransition): PxTriggerEventSpec {
-    if (!from?.length && behavior === undefined && condition === undefined && transition === undefined) return spec;
+function scopedSpecOf(spec: PxTriggerEventSpec, from: ReadonlyArray<string> | undefined, behavior: PxStopPlaybackBehavior | undefined,
+    condition: string | undefined, jumpTransition?: PxJumpTransition): PxTriggerEventSpec {
+    if (!from?.length && behavior === undefined && condition === undefined && jumpTransition === undefined) return spec;
     const key = [spec.key, from?.length ? 'from:' + from.join(',') : '', behavior !== undefined ? 'how:' + behavior : '',
-        transition !== undefined ? 'blend:' + JSON.stringify(transition) : '', condition !== undefined ? 'if:' + condition : ''].filter(Boolean).join('|');
+        jumpTransition !== undefined ? 'jump:' + JSON.stringify(jumpTransition) : '', condition !== undefined ? 'if:' + condition : ''].filter(Boolean).join('|');
     const out: { -readonly [K in keyof PxTriggerEventSpec]: PxTriggerEventSpec[K] } = { ...spec, key };
     if (from?.length) out.from = [...from];
     if (behavior !== undefined) out.behavior = behavior;
-    if (transition !== undefined) out.transition = transition;
+    if (jumpTransition !== undefined) out.jumpTransition = jumpTransition;
     if (condition !== undefined) out.condition = condition;
     return out;
 }
@@ -1046,9 +1070,9 @@ export function isPageEventRule(rule: PxActionRule): rule is PxPageEventRule {
 
 /** An entry's spec — its event, where it is heard, its fields, its steps and its manner. @public @advanced */
 export function ruleSpecOf(rule: PxPageEventRule): PxTriggerEventSpec {
-    // a stop entry's blend travels with its event (1.37) — a flow action's hand-over travels with its own trigger list
-    const blend = rule.action === PxTriggerList.stopPlayback ? rule.transition : undefined;
-    return scopedSpecOf(triggerSpecOf(ruleEventEntry(rule)), fromStepsOf(rule), rule.behavior, rule.condition, blend);
+    // a stop entry's manner and jump transition travel with its event — a flow action's hand-over with its own trigger list
+    const stop = rule.action === PxTriggerList.stopPlayback;
+    return scopedSpecOf(triggerSpecOf(ruleEventEntry(rule)), fromStepsOf(rule), stop ? rule.behavior : undefined, rule.condition, stop ? rule.jumpTransition : undefined);
 }
 
 /** The keys of `rules` an action's list may name ({@link allowedTriggerEvents}), each entry's spec recorded in `specs`. */
@@ -1158,9 +1182,12 @@ export interface PxRuleTarget {
     /** `flow.goTo`'s step — its KEY. */
     flowStep?: string;
     flow?: string;
-    behavior?: PxStopPlaybackBehavior | PxWhenLeaving;
-    /** A flow action's hand-over (1.34); a stop's blend to its rest frame (1.37). */
+    /** A stop's own manner — its `with.whenStopped`. */
+    behavior?: PxStopPlaybackBehavior;
+    /** A flow action's hand-over — its `with.transition` (the flow's machine). */
     transition?: PxStepTransition;
+    /** A stop's own jump transition — its `with.jumpTransition` (the playback's machine, 1.37). */
+    jumpTransition?: PxJumpTransition;
 }
 
 /** An entry's arguments read by its `name` — what {@link actionRulesOf} puts on each of its rules; an entry with no
@@ -1170,14 +1197,14 @@ export function actionTargetOf(entry: PxActionEntry): PxRuleTarget {
         case PxFlowAction.goTo: {
             const flow = entry.with?.flow, step = entry.with?.step;
             const ok = typeof flow === 'string' && typeof step === 'string';
-            return { flowStep: ok ? flowStepKey(flow, step) : undefined, flow: ok ? flow : undefined, behavior: entry.with?.whenLeaving, transition: entry.with?.transition };
+            return { flowStep: ok ? flowStepKey(flow, step) : undefined, flow: ok ? flow : undefined, transition: entry.with?.transition };
         }
         case PxTimelineAction.playSegment: return { timeline: entry.with?.timeline, segment: entry.with?.segment };
         case PxFlowAction.next:
         case PxFlowAction.previous:
         case PxFlowAction.nextOrWrap:
         case PxFlowAction.previousOrWrap: return { flow: entry.with?.flow, transition: entry.with?.transition };
-        case PxTriggerList.stopPlayback: return { timeline: entry.with?.timeline, behavior: entry.with?.whenStopped, transition: entry.with?.transition };
+        case PxTriggerList.stopPlayback: return { timeline: entry.with?.timeline, behavior: entry.with?.whenStopped, jumpTransition: entry.with?.jumpTransition };
         default: return { timeline: entry.with?.timeline };
     }
 }
@@ -1204,6 +1231,7 @@ export function actionRulesOf(entries: PxActionsInput | undefined): Array<PxActi
             if (from.length) rule.from = from;
             if (target.behavior !== undefined) rule.behavior = target.behavior;
             if (target.transition !== undefined) rule.transition = target.transition;
+            if (target.jumpTransition !== undefined) rule.jumpTransition = target.jumpTransition;
             if (condition !== undefined) rule.condition = condition;
             out.push(rule);
         }
@@ -1230,6 +1258,7 @@ export function conditionRulesOf(entries: PxActionsInput | undefined): Array<PxC
         if (from.length) rule.from = from;
         if (target.behavior !== undefined) rule.behavior = target.behavior;
         if (target.transition !== undefined) rule.transition = target.transition;
+        if (target.jumpTransition !== undefined) rule.jumpTransition = target.jumpTransition;
         out.push(rule);
     }
     return out;
@@ -1252,12 +1281,11 @@ export function actionEntryOf(rule: PxActionRule): PxActionEntry {
     if (from) when.flowSteps = flowStepRefsOf(from);
     if (rule.condition !== undefined) when.condition = rule.condition;
     const rest = { triggers: [trigger], ...(Object.keys(when).length ? { when } : {}) };
-    const leaving = isWhenLeaving(rule.behavior) ? rule.behavior : undefined;
     const stopping = isStopBehavior(rule.behavior) ? rule.behavior : undefined;
     switch (rule.action) {
         case PxFlowAction.goTo: {
             const ref = rule.flowStep !== undefined ? flowStepOfKey(rule.flowStep) : undefined;
-            return { name: rule.action, with: { flow: ref?.flow ?? rule.flow ?? '', step: ref?.step ?? '', ...(leaving !== undefined ? { whenLeaving: leaving } : {}),
+            return { name: rule.action, with: { flow: ref?.flow ?? rule.flow ?? '', step: ref?.step ?? '',
                 ...(rule.transition !== undefined ? { transition: rule.transition } : {}) }, ...rest };
         }
         case PxFlowAction.next:
@@ -1269,16 +1297,12 @@ export function actionEntryOf(rule: PxActionRule): PxActionEntry {
             return { name: rule.action, with: { segment: rule.segment ?? '', ...(rule.timeline !== undefined ? { timeline: rule.timeline } : {}) }, ...rest };
         case PxTriggerList.stopPlayback: {
             const args = { ...(rule.timeline !== undefined ? { timeline: rule.timeline } : {}), ...(stopping !== undefined ? { whenStopped: stopping } : {}),
-                ...(rule.transition !== undefined ? { transition: rule.transition } : {}) };
+                ...(rule.jumpTransition !== undefined ? { jumpTransition: rule.jumpTransition } : {}) };
             return { name: rule.action, ...(Object.keys(args).length ? { with: args } : {}), ...rest };
         }
         default:
             return { name: rule.action, ...(rule.timeline !== undefined ? { with: { timeline: rule.timeline } } : {}), ...rest };
     }
-}
-
-function isWhenLeaving(v: unknown): v is PxWhenLeaving {
-    return v === PxWhenLeaving.jump || v === PxWhenLeaving.animateToEnd;
 }
 
 function isStopBehavior(v: unknown): v is PxStopPlaybackBehavior {
@@ -1312,25 +1336,15 @@ export function segmentByName(timeline: Record<string, unknown> | undefined, nam
             || seg.iterationDirection === PxPlaybackDirection.alternate || seg.iterationDirection === PxPlaybackDirection.alternateReverse) out.iterationDirection = seg.iterationDirection;
         if (seg.whenFinished === PxWhenFinished.hold || seg.whenFinished === PxWhenFinished.jumpToStart || seg.whenFinished === PxWhenFinished.animateToStart) out.whenFinished = seg.whenFinished;
         if (isStopBehavior(seg.whenStopped)) out.whenStopped = seg.whenStopped;
-        if (isRecordValue(seg.stopTransition)) out.stopTransition = seg.stopTransition;
-        if (isWhenLeaving(seg.whenLeaving)) out.whenLeaving = seg.whenLeaving;
+        if (isRecordValue(seg.jumpTransition)) out.jumpTransition = seg.jumpTransition;
         return out;
     }
     return undefined;
 }
 
-/** A transition's part as the engines read it — its timeline's name and the segment's range, speed and direction. */
-function transitionPartOf(timeline: string, seg: PxTimelineSegment | undefined): PxTransitionSegment | undefined {
-    if (!seg) return undefined;
-    const part: PxTransitionSegment = { name: seg.name, timeline, inTime: seg.inTime, outTime: seg.outTime };
-    if (typeof seg.playbackSpeed === 'number') part.playbackSpeed = seg.playbackSpeed;
-    if (seg.iterationDirection === PxPlaybackDirection.reverse) part.iterationDirection = PxPlaybackDirection.reverse;
-    return part;
-}
-
 /** The steps of every flow as the engines read them (1.35) — each with its material resolved: its segment's range and
- *  settings laid flat on it (a step of the whole timeline: none — its timeline's own), its transition parts read off their
- *  segments, `initial` on the step its flow's `initialStep` names; `id` its KEY ({@link flowStepKey}), `name` its own.
+ *  settings laid flat on it (a step of the whole timeline: none — its timeline's own), `initial` on the step its flow's
+ *  `initialStep` names; `id` its KEY ({@link flowStepKey}), `name` its own.
  *  Not read (the checks say why): a step of a flow with no name, a name used before in its flow, a step naming a timeline or a
  *  segment the file lacks. A step that leaves its timeline out plays the timeline with no name (1.36). @public @advanced */
 export function flowStepViewsOf(flows: ReadonlyArray<PxFlow> | undefined, timelines: ReadonlyArray<unknown> | undefined): Array<PxFlowStepView> {
@@ -1359,13 +1373,8 @@ export function flowStepViewsOf(flows: ReadonlyArray<PxFlow> | undefined, timeli
                 if (seg.iterationDirection !== undefined) view.iterationDirection = seg.iterationDirection;
                 if (seg.whenFinished !== undefined) view.whenFinished = seg.whenFinished;
                 if (seg.whenStopped !== undefined) view.whenStopped = seg.whenStopped;
-                if (seg.stopTransition !== undefined) view.stopTransition = seg.stopTransition;
-                if (seg.whenLeaving !== undefined) view.whenLeaving = seg.whenLeaving;
+                if (seg.jumpTransition !== undefined) view.jumpTransition = seg.jumpTransition;
             }
-            const inPart = typeof step.inTransitionSegment === 'string' ? transitionPartOf(timelineName, segmentByName(timeline, step.inTransitionSegment)) : undefined;
-            const outPart = typeof step.outTransitionSegment === 'string' ? transitionPartOf(timelineName, segmentByName(timeline, step.outTransitionSegment)) : undefined;
-            if (inPart) view.inTransitionSegment = inPart;
-            if (outPart) view.outTransitionSegment = outPart;
             if (flow.initialStep === step.name) view.initial = true;
             out.push(view);
         }
@@ -2025,9 +2034,8 @@ export function resolveAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimato
         // what it does by itself travels as it is; the engines' rest-pose view is derived from two of them: `fill` (CSS
         // animation-fill-mode) and `resetOnFinish`
         if (timeline.whenStopped !== undefined) flat.whenStopped = timeline.whenStopped;
-        if (timeline.stopTransition !== undefined) flat.stopTransition = timeline.stopTransition;
+        if (timeline.jumpTransition !== undefined) flat.jumpTransition = timeline.jumpTransition;
         if (timeline.whenOutOfView !== undefined) flat.whenOutOfView = timeline.whenOutOfView;
-        if (timeline.whenLeaving !== undefined) flat.whenLeaving = timeline.whenLeaving;
         if (timeline.whenFinished !== undefined) { flat.whenFinished = timeline.whenFinished; flat.resetOnFinish = timeline.whenFinished === PxWhenFinished.jumpToStart; }
         if (timeline.whenIdle !== undefined) flat.whenIdle = timeline.whenIdle;
         if (timeline.whenIdle !== undefined || timeline.whenFinished !== undefined) flat.fill = fillModeOf(timeline.whenIdle, timeline.whenFinished);
@@ -2124,7 +2132,7 @@ export function fillModeOf(whenIdle: PxWhenIdle | undefined, whenFinished: PxWhe
 export function nestAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorConfig {
     if (!cfg || cfg.timelines !== undefined) return cfg;
 
-    const { timelineSource, scroll, actions, actionRules: _rules, conditionRules: _conditions, flowStepViews: _views, whenStopped, stopTransition, whenOutOfView, whenLeaving, delay, iterations, direction, fill, resetOnFinish,
+    const { timelineSource, scroll, actions, actionRules: _rules, conditionRules: _conditions, flowStepViews: _views, whenStopped, jumpTransition, whenOutOfView, delay, iterations, direction, fill, resetOnFinish,
             whenFinished, whenIdle, inViewThreshold, inViewDebounce, flows,
             duration, inTime, playbackSpeed, engine, frameRate, ...shared } = cfg;
     // the flow steps and the flows sit at the animator's root, beside the timelines
@@ -2179,9 +2187,8 @@ export function nestAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorCo
     if (direction !== undefined) timeline.iterationDirection = direction;
     // what it does by itself; the rest-pose view back to its two settings: `fill` / `resetOnFinish` → `whenFinished` and the rest pose
     if (whenStopped !== undefined) timeline.whenStopped = whenStopped;
-    if (stopTransition !== undefined) timeline.stopTransition = stopTransition;
+    if (jumpTransition !== undefined) timeline.jumpTransition = jumpTransition;
     if (whenOutOfView !== undefined) timeline.whenOutOfView = whenOutOfView;
-    if (whenLeaving !== undefined) timeline.whenLeaving = whenLeaving;
     if (whenFinished !== undefined) timeline.whenFinished = whenFinished;
     else if (resetOnFinish || fill === PxFillMode.none || fill === PxFillMode.backwards) timeline.whenFinished = PxWhenFinished.jumpToStart;
     if (whenIdle !== undefined) timeline.whenIdle = whenIdle;

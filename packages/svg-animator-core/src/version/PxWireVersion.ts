@@ -498,34 +498,21 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         code: PxSchemaChangeCode.leavingAndStopping,
         kind: PxWireStepKind.converted,
         up: (doc) => { upLeavingAndStopping(doc); },
-        // No `down`: 1.37 says what 1.36 could not — a stop's blend.
+        // No `down`: 1.37 says what 1.36 could not — when a transition starts, a jump's blend.
     },
 ];
 
-/** 1.36's way of leaving that 1.37 drops — frozen here. */
-const LEAVE_BACK_1_36 = 'animateToStart';
-
-/** 1.36 → 1.37 (see the step's `code`) — frozen at the words of the two versions: a transition's `overlap` becomes
- *  `duration` (on flows and in entries' `with`); `whenLeaving: "animateToStart"` becomes `jump` on timelines, segments and
- *  entries. @internal */
+/** 1.36 → 1.37 (see the step's `code`) — frozen at the words of the two versions: an entry's `with.transition.overlap`
+ *  becomes `duration`. The keys 1.37 removed are left in place (read as unknown keys — nothing was published). @internal */
 export function upLeavingAndStopping(doc: Record<string, unknown>): void {
     const animator = getAnimatorBlock(doc);
-    const renameOverlap = (tr: unknown): void => {
-        if (!isWireObject(tr) || !('overlap' in tr)) return;
-        if (tr['duration'] === undefined) tr['duration'] = tr['overlap'];
-        delete tr['overlap'];
-    };
-    const noLeaveBack = (holder: Record<string, unknown>): void => { if (holder['whenLeaving'] === LEAVE_BACK_1_36) holder['whenLeaving'] = 'jump'; };
-    for (const flow of Array.isArray(animator?.['flows']) ? animator['flows'].filter(isWireObject) : []) renameOverlap(flow['transition']);
     for (const entry of Array.isArray(animator?.['actions']) ? animator['actions'].filter(isWireObject) : []) {
         const args = entry['with'];
         if (!isWireObject(args)) continue;
-        renameOverlap(args['transition']);
-        noLeaveBack(args);
-    }
-    for (const timeline of Array.isArray(animator?.['timelines']) ? animator['timelines'].filter(isWireObject) : []) {
-        noLeaveBack(timeline);
-        for (const seg of Array.isArray(timeline['segments']) ? timeline['segments'].filter(isWireObject) : []) noLeaveBack(seg);
+        const tr = args['transition'];
+        if (!isWireObject(tr) || !('overlap' in tr)) continue;
+        if (tr['duration'] === undefined) tr['duration'] = tr['overlap'];
+        delete tr['overlap'];
     }
 }
 

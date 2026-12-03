@@ -120,7 +120,7 @@ It returns a `PxAnimationPlayerApi` — the player's lifecycle, `timeline` and `
 | Member                  | Description                                                       |
 | ----------------------- | ----------------------------------------------------------------- |
 | `timeline`              | Everything a page does to the animation — a `PxTimelineControls`, below. One object per player, made of closures (`const { start } = player.timeline` works) |
-| `flow`                 | The first playing [flow](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation)'s handle — a `PxFlowControls`: `goTo(step, { whenLeaving?, transition? })` · `next({ transition? })` · `previous({ transition? })` · `get()` (the current step's name) · `getAll()` |
+| `flow`                 | The first playing [flow](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation)'s handle — a `PxFlowControls`: `goTo(step, { transition? })` · `next({ transition? })` · `previous({ transition? })` · `get()` (the current step's name) · `getAll()` |
 | `getFlow(name)`        | One flow by its `name` — the same handle; it steers the flow while it plays |
 | `getTimeline(name)`    | One timeline of the file by its `name` — the same controls as `timeline`, on that timeline alone, and `playSegment(segment)`; `undefined` for a name the file does not have |
 | `playFlows(names)`     | A play request: these flows play, each from its start — whatever played before stops |

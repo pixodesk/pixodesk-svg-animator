@@ -341,11 +341,10 @@ interface PxTimelineControls {
 // { "flow": "f", "step": "intro" } ↔ getFlow('f').goTo('intro'), `flow.next` ↔ next(). They steer a flow that plays —
 // on one that does not, nothing (PX1508): playFlows() plays it.
 interface PxFlowControls {
-    goTo(step: string, options?: PxFlowGoToOptions): void; // go to that step and play it (a name the flow lacks
-                                           //   is ignored; the current one does nothing); the step being left
-                                           //   leaves per `whenLeaving`, else its own, and while it leaves the
-                                           //   newest request wins
-    next(options?: PxFlowMoveOptions): void; // the next step; on the last, nothing. While a step leaves, counted
+    goTo(step: string, options?: PxFlowMoveOptions): void; // go to that step and play it (a name the flow lacks
+                                           //   is ignored; the current one does nothing), handed over by
+                                           //   `options.transition` — none: a cut
+    next(options?: PxFlowMoveOptions): void; // the next step; on the last, nothing. While a change runs, counted
                                            //   from where it is heading
     previous(options?: PxFlowMoveOptions): void;       // the previous one; on the first, nothing
     nextOrWrap(options?: PxFlowMoveOptions): void;     // as next(); after the last, the first
@@ -355,13 +354,10 @@ interface PxFlowControls {
 }
 
 // How a move goes this time
-interface PxFlowGoToOptions {
-    whenLeaving?: PxWhenLeaving;           // when the current step lets go this time; none: its own
-    transition?: PxStepTransition;         // how the two steps hand over this time — { duration, mix, leavingStep,
-                                           //   easing }; none: the flow's (Transitions between steps)
-}
 interface PxFlowMoveOptions {
-    transition?: PxStepTransition;         // as above
+    transition?: PxStepTransition;         // how the step left hands over to the step entered — { starts, duration,
+                                           //   easing, sameAttribute, previousStep, nextStep, nextStepStartsAt,
+                                           //   ifInterrupted }; none: a cut (Transitions between steps)
 }
 
 // One timeline's handle — `player.getTimeline(name)`: the timeline controls (below), and its segments
@@ -375,7 +371,6 @@ interface PxTimelineHandle extends PxTimelineControls {
 interface PxGoToActionArgs {
     flow: string;                          // the flow — a name of `animator.flows`
     step: string;                          // the step — a name of its steps
-    whenLeaving?: PxWhenLeaving;
     transition?: PxStepTransition;
 }
 interface PxFlowStepActionArgs {
@@ -705,8 +700,9 @@ interface PxActionEntry {
     name: PxActionName;                    // timeline.start · timeline.play · timeline.stop · timeline.pause ·
                                            //   timeline.resume (DERIVED when no entry names it) · flow.goTo ·
                                            //   flow.next · flow.previous · flow.nextOrWrap · flow.previousOrWrap
-    with?: PxActionArgs[PxActionName];     // its arguments, by name: { timeline } · a stop's { timeline, whenStopped }
-                                           //   · a go-to's { flow, step, whenLeaving } · a step's { flow }
+    with?: PxActionArgs[PxActionName];     // its arguments, by name: { timeline } · a stop's { timeline, whenStopped,
+                                           //   jumpTransition } · a go-to's { flow, step, transition } · a step's
+                                           //   { flow, transition }
     triggers?: Array<PxTriggerEventObject>; // any one of them sets it off: { event, element?, selector?, with? } —
                                            //   a page event, or flowStep.finished (flow actions only)
     when?: PxActionWhen;                   // all of it must hold: { flowSteps?, condition? }

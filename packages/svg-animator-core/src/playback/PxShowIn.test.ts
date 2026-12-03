@@ -10,7 +10,7 @@ import type { PxDocument, PxNode } from '../format/PxAnimatorTypes';
 import { materializeNodeEffects } from '../effects/PlayerEffectsUtil';
 import { flowStepKey as k, materialKey, PX_DEFAULT_TIMELINE } from '../format/PxAnimatorConstants';
 import { isShownIn, showInTargetsOf, showNowOf, showOneOfTargetsOf, shownOptionOf } from './PxShowIn';
-import { planUnits, PxStepPart } from './PxUnits';
+import { planUnits } from './PxUnits';
 
 const step = (flow: string, name: string) => ({ flow, step: name });
 
@@ -44,10 +44,10 @@ describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule',
         expect(isShownIn({ flowSteps: [], materials: [] }, { steps: new Set(), materials: new Set() })).toBe(true);
     });
 
-    it('what holds now: the steps whose parts play, and the material they play — the timeline, and the segment of the part', () => {
+    it('what holds now: the steps on screen, and the material they play — the timeline, and the segment', () => {
         const plan = planUnits(DOC);
         if (!plan) throw new Error('no plan');
-        const now = showNowOf(plan, [[{ step: k('story', 'b'), part: PxStepPart.main }], [{ step: k('lamp', 'on'), part: PxStepPart.main }]]);
+        const now = showNowOf(plan, [[k('story', 'b')], [k('lamp', 'on')]]);
         expect([...now.steps].sort()).toEqual([k('lamp', 'on'), k('story', 'b')]);
         expect([...now.materials].sort()).toEqual([materialKey('l'), materialKey('l', 'on'), materialKey('main'), materialKey('main', 'b')].sort());
         // a flow that does not play is at no step
@@ -64,7 +64,7 @@ describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule',
             children: [],
         });
         if (!plan) throw new Error('no plan');
-        const now = showNowOf(plan, [[{ step: k('card', 'a'), part: PxStepPart.main }]]);
+        const now = showNowOf(plan, [[k('card', 'a')]]);
         expect([...now.materials].sort()).toEqual([materialKey(PX_DEFAULT_TIMELINE), materialKey(PX_DEFAULT_TIMELINE, 'in')].sort());
         expect(isShownIn({ flowSteps: [], materials: [materialKey(PX_DEFAULT_TIMELINE, 'in')] }, now)).toBe(true);
         expect(isShownIn({ flowSteps: [], materials: [materialKey(PX_DEFAULT_TIMELINE, 'rest')] }, now)).toBe(false);

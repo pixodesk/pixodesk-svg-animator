@@ -170,7 +170,7 @@ What some of the names mean:
   **`showAtTime`** shows the frame at that many ms inside the iteration, `0` to `timeline.getDuration()`.
 - **`flowStep`** holds a [flow step](./playback-and-triggers.md#flows--named-steps-of-the-animation) of the file — a
   lever beside the others: `flowStep={status}`, or a list of ids, one per flow. While set, the file's entries for that
-  flow rest; a change goes there the way the step being left says (`whenLeaving`). It combines with any control prop.
+  flow rest; a change goes there at once — a cut. It combines with any control prop.
 - **`flows`** · **`timelines`** say what runs ([What runs](./playback-and-triggers.md#what-runs--the-pages-lists)):
   those flows, or those timelines whole and by themselves; with neither, every flow. A change plans again over the
   same picture — no remount.

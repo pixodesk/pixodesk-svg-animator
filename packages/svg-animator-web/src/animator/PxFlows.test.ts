@@ -170,14 +170,11 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(api.flow.get()).toEqual('success');
     });
 
-    it('`whenLeaving: animateToEnd` finishes the pass before the next state plays', () => {
-        const api = createSvgAnimationPlayer({
-            document: doc({ ...THREE, loop: { ...THREE.loop, whenLeaving: 'animateToEnd' } }),
-            container: '#box',
-        });
+    it('`starts: whenPreviousStepEnds` finishes the pass before the next state plays', () => {
+        const api = createSvgAnimationPlayer({ document: doc(THREE), container: '#box' });
         vi.advanceTimersByTime(1300);                    // intro done, 300 ms into the loop
         expect(api.flow.get()).toEqual('loop');
-        api.flow.goTo('success');
+        api.flow.goTo('success', { transition: { starts: 'whenPreviousStepEnds' } });
         // 1.34 (D7): the flow is in the step it goes to from the request — the loop still finishes its pass on screen
         expect(api.flow.get()).toEqual('success');
         vi.advanceTimersByTime(100);
@@ -188,13 +185,10 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(contentMs()).toBeGreaterThanOrEqual(2000);
     });
 
-    it('the newest request wins while a state is leaving', () => {
-        const api = createSvgAnimationPlayer({
-            document: doc({ ...THREE, loop: { ...THREE.loop, whenLeaving: 'animateToEnd' } }),
-            container: '#box',
-        });
+    it('the newest request wins while a change waits for its start (`switchImmediately`)', () => {
+        const api = createSvgAnimationPlayer({ document: doc(THREE), container: '#box' });
         vi.advanceTimersByTime(1300);
-        api.flow.goTo('success');
+        api.flow.goTo('success', { transition: { starts: 'whenPreviousStepEnds' } });
         api.flow.goTo('intro');
         vi.advanceTimersByTime(900);
         expect(api.flow.get()).toEqual('intro');
@@ -291,15 +285,15 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
     it('1.30: next pressed twice while a step finishes its pass — counted from where it is heading, two steps on', () => {
         const api = createSvgAnimationPlayer({
             document: doc({
-                a: { inTime: 0, outTime: 1000, iterations: 'infinite', whenLeaving: 'animateToEnd' },
+                a: { inTime: 0, outTime: 1000, iterations: 'infinite' },
                 b: { inTime: 1000, outTime: 2000 },
                 c: { inTime: 2000, outTime: 3000 },
             }),
             container: '#box',
         });
         vi.advanceTimersByTime(300);
-        api.flow.next();
-        api.flow.next();
+        api.flow.next({ transition: { starts: 'whenPreviousStepEnds' } });
+        api.flow.next({ transition: { starts: 'whenPreviousStepEnds' } });
         // 1.34 (D7): the flow is in the step it goes to from the request — `a` still finishes its pass on screen
         expect(api.flow.get()).toEqual('c');
         vi.advanceTimersByTime(100);
@@ -311,9 +305,9 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(api.flow.get()).toEqual('c');
     });
 
-    it('a go-to\'s own `with.whenLeaving` (1.29 `behavior`) overrides the step\'s way of leaving', () => {
+    it('a go-to\'s own `with.transition.starts` — the step finishes its pass first', () => {
         const api = createSvgAnimationPlayer({
-            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success', whenLeaving: 'animateToEnd' }, triggers: [{ event: 'click' }] }]),
+            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success', transition: { starts: 'whenPreviousStepEnds' } }, triggers: [{ event: 'click' }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(1300);                        // 300 ms into the loop (it leaves at once by itself)

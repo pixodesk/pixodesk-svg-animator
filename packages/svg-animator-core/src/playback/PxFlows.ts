@@ -16,22 +16,17 @@
 // | the checks | a step id used twice (PX1115), a `flow.goTo` naming no step (PX1114) |
 //
 // Guards (segments design §5.5): an id that does not exist is not read (PX1114); an id used twice — the first wins
-// (PX1115); an automatic hop always shows a frame first (no ring of empty steps can spin); the newest request wins
-// while one is leaving, and a next / previous counts from where it is heading (1.30).
+// (PX1115); an automatic hop always shows a frame first (no ring of empty steps can spin); a request while a change runs
+// goes by that change's `ifInterrupted`, and a next / previous counts from the step last asked for (1.30).
 // ============================================================================
 
 import type { PxActionObject, PxActionRule, PxAnimatorRuntimeConfig, PxFlow, PxFlowStepRef, PxStepTransition } from '../format/PxAnimatorTypes';
 import type { PxRunLists } from './PxUnits';
-import { PxFlowAction, PxStepEvent, flowStepKey, fromStepsOf, isFlowAction, type PxWhenLeaving } from '../format/PxAnimatorConstants';
+import { PxFlowAction, PxStepEvent, flowStepKey, fromStepsOf, isFlowAction } from '../format/PxAnimatorConstants';
 
-/** How a move hands over this time (1.34) — none: the flow's own `transition`. @public */
+/** How a move hands over — the connector's `transition` of the file's actions; none: a cut. @public */
 export interface PxFlowMoveOptions {
     transition?: PxStepTransition;
-}
-
-/** How a go-to leaves and hands over this time — none: the current step's `whenLeaving`, the flow's `transition`. @public */
-export interface PxFlowGoToOptions extends PxFlowMoveOptions {
-    whenLeaving?: PxWhenLeaving;
 }
 
 /** One flow's handle — `player.getFlow(name)`; `player.flow` is the first playing flow's (1.35; `player.flow` steered
@@ -39,8 +34,8 @@ export interface PxFlowGoToOptions extends PxFlowMoveOptions {
  *  `next()`. They steer a flow that plays — on one that does not, nothing (with a warning): `player.playFlows` plays it.
  *  @public */
 export interface PxFlowControls {
-    /** Goes to the next step — on the last, nothing (1.30). Changes and plays. While a step is still leaving
-     *  (`animateToEnd` / `animateToStart`), it counts from the step the flow is heading to. */
+    /** Goes to the next step — on the last, nothing (1.30). Changes and plays. While a change runs, it counts from the
+     *  step the flow is heading to. */
     next(options?: PxFlowMoveOptions): void;
     /** Goes to the previous step — on the first, nothing. */
     previous(options?: PxFlowMoveOptions): void;
@@ -50,7 +45,7 @@ export interface PxFlowControls {
     previousOrWrap(options?: PxFlowMoveOptions): void;
     /** Goes to the step `step` (its name); a name the flow does not have is ignored. Going to the current one does
      *  nothing. */
-    goTo(step: string, options?: PxFlowGoToOptions): void;
+    goTo(step: string, options?: PxFlowMoveOptions): void;
     /** The current step's name — none while the flow does not play. */
     get(): string | undefined;
     /** Its steps' names, in order. */
@@ -68,7 +63,7 @@ export interface PxFlowSwitchControls {
     previous(transition?: PxStepTransition): void;
     nextOrWrap(transition?: PxStepTransition): void;
     previousOrWrap(transition?: PxStepTransition): void;
-    goTo(key: string, whenLeaving?: PxWhenLeaving, transition?: PxStepTransition): void;
+    goTo(key: string, transition?: PxStepTransition): void;
     /** The current step's key, as a list of one. */
     get(): Array<string>;
     /** Every step's key, in order. */
@@ -166,7 +161,7 @@ export interface PxFlowHolder {
 /** A component's `flowSteps` prop between the component and its player (React, Vue; 1.35): the steps it holds, one per
  *  flow — as KEYS — applied to the player built now and to every rebuild. @internal */
 export interface PxFlowLever {
-    /** The prop's value — a change goes to the attached player as a request (its `whenLeaving` honoured). */
+    /** The prop's value — a change goes to the attached player as a request (a cut). */
     set(refs: ReadonlyArray<PxFlowStepRef> | undefined): void;
     /** The flow runtime of the player just built (none: destroyed, or no flow) — the held steps land as at mount. */
     attach(runtime: PxFlowHolder | undefined): void;

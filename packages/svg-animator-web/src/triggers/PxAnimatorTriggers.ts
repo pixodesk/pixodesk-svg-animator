@@ -15,17 +15,10 @@ import {
     type PxPlaybackListeners,
     type PxPlayExecutor,
     PxFlowAction,
-    PxStopPlaybackBehavior,
     PxTimelineAction,
     PxTriggerList,
-    PxWhenLeaving,
     type PxConditionRule,
 } from '@pixodesk/svg-animator-core';
-
-const isWhenLeaving = (v: string): v is PxWhenLeaving => v === PxWhenLeaving.jump || v === PxWhenLeaving.animateToEnd;
-/** A stop's manner — `animateToEnd` is a go-to's way of leaving too; an entry's action says which it is. */
-const isStopBehavior = (v: string): v is PxStopPlaybackBehavior => v === PxStopPlaybackBehavior.jumpToStart || v === PxStopPlaybackBehavior.animateToStart
-    || v === PxStopPlaybackBehavior.jumpToEnd || v === PxStopPlaybackBehavior.animateToEnd || v === PxStopPlaybackBehavior.animateToEndAndBack;
 import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
 import { describeFlowStepKey } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
@@ -33,7 +26,7 @@ import type { PxEngineAnimationPlayerApi } from '../shared/PxAnimatorWebTypes';
 import { webRaf } from '../shared/PxWebRaf';
 import { createVisibilityGate } from './PxVisibilityGate';
 
-/** What a `timeline.playSegment` rule asks the player (1.35) — a play request: `timeline` none, the first. @internal */
+/** What a `timeline.playSegment` rule asks the player (1.35) — a play request: `timeline` none, the one with no name. @internal */
 export type PxPlaySegmentRequest = (timeline: string | undefined, segment: string) => void;
 
 /** The diagnostic each kind of trigger problem is reported as. */
@@ -146,11 +139,9 @@ export function wireTriggers(
         && isConditionTrue(rule.condition, read);
     /** A watched entry's action — what an event would do; a component holding the step keeps the flow where it is. */
     const act = (rule: PxConditionRule): void => {
-        const leaving = rule.behavior !== undefined && isWhenLeaving(rule.behavior) ? rule.behavior : undefined;
-        const stopping = rule.behavior !== undefined && isStopBehavior(rule.behavior) ? rule.behavior : undefined;
         const moves = flows && !flows.isHeld() ? flows : undefined;
         switch (rule.action) {
-            case PxFlowAction.goTo: if (rule.flowStep !== undefined) moves?.controls.goTo(rule.flowStep, leaving, rule.transition); break;
+            case PxFlowAction.goTo: if (rule.flowStep !== undefined) moves?.controls.goTo(rule.flowStep, rule.transition); break;
             case PxFlowAction.next: moves?.controls.next(rule.transition); break;
             case PxFlowAction.previous: moves?.controls.previous(rule.transition); break;
             case PxFlowAction.nextOrWrap: moves?.controls.nextOrWrap(rule.transition); break;
@@ -160,7 +151,7 @@ export function wireTriggers(
             case PxTriggerList.playPlayback: gate.requestStart(false, () => executor.playPlayback()); break;
             case PxTriggerList.resumePlayback: executor.resumePlayback(); break;
             case PxTriggerList.pausePlayback: executor.pausePlayback(); break;
-            case PxTriggerList.stopPlayback: executor.stopPlayback(stopping, rule.transition); break;
+            case PxTriggerList.stopPlayback: executor.stopPlayback(rule.behavior, rule.jumpTransition); break;
         }
     };
 
@@ -173,20 +164,17 @@ export function wireTriggers(
         if (spec?.from && !(flows && flows.controls.get().some(id => spec.from?.includes(id)))) return;
         // and only while its `when.condition` is true (1.33)
         if (spec?.condition !== undefined && !isConditionTrue(spec.condition, read)) return;
-        // an entry's own manner (`behavior`): a stop's, or a go-to's way of leaving
-        const leaving = spec?.behavior !== undefined && isWhenLeaving(spec.behavior) ? spec.behavior : undefined;
-        const stopping = spec?.behavior !== undefined && isStopBehavior(spec.behavior) ? spec.behavior : undefined;
         // the flow actions first — unless a component holds the step (its `flowStep` prop)
         if (flows && !flows.isHeld()) {
             for (const s of trigger.flows) {
                 if (!s.keys.includes(event)) continue;
-                // the entry's hand-over (1.34) travels with it
+                // the connector's hand-over travels with it
                 const transition = s.transition;
                 if (s.action === PxFlowAction.next) flows.controls.next(transition);
                 else if (s.action === PxFlowAction.previous) flows.controls.previous(transition);
                 else if (s.action === PxFlowAction.nextOrWrap) flows.controls.nextOrWrap(transition);
                 else if (s.action === PxFlowAction.previousOrWrap) flows.controls.previousOrWrap(transition);
-                else if (s.flowStep !== undefined) flows.controls.goTo(s.flowStep, leaving, transition);
+                else if (s.flowStep !== undefined) flows.controls.goTo(s.flowStep, transition);
             }
         }
         // `timeline.playSegment` (1.35): a play request — the player's
@@ -196,7 +184,8 @@ export function wireTriggers(
             case PxTriggerAction.playPlayback: gate.requestStart(direct, () => executor.playPlayback()); break;
             case PxTriggerAction.resumePlayback: executor.resumePlayback(); break;
             case PxTriggerAction.pausePlayback: executor.pausePlayback(); break;
-            case PxTriggerAction.stopPlayback: executor.stopPlayback(stopping, spec?.transition); break;
+            // an entry's own manner and jump (`behavior`, `jumpTransition`)
+            case PxTriggerAction.stopPlayback: executor.stopPlayback(spec?.behavior, spec?.jumpTransition); break;
         }
     };
 

@@ -50,7 +50,7 @@ export type { PxDocument, PxDocumentJson, PxAnimationDefinition, PxAnimationPlay
 // VALUE exports, not `export type`: each wire enum is a const namespace AND the string type
 // derived from it under the same name (review §2.7), so a consumer gets both `PxTriggerEvent.click`
 // and `start?: PxTriggerEvent` from one import.
-export { PxFillMode, PxStopPlaybackBehavior, PxWhenFinished, PxOutOfViewBehavior, PxWhenIdle, PxPlaybackDirection, PxTriggerEvent, PxStepEvent, PxPlayback, PxFlowAction, PxTimelineAction, PxWhenLeaving, PxTransitionMix, PxLeavingStep, PxPointerType } from './format/PxAnimatorConstants';
+export { PxFillMode, PxStopPlaybackBehavior, PxWhenFinished, PxOutOfViewBehavior, PxWhenIdle, PxPlaybackDirection, PxTriggerEvent, PxStepEvent, PxPlayback, PxFlowAction, PxTimelineAction, PxTransitionStart, PxSameAttribute, PxTransitionStepState, PxNextStepStart, PxIfInterrupted, PxPointerType } from './format/PxAnimatorConstants';
 
 // Variables (schema 1.27) — declared in `definitions.variables`, read by `"var(name)"` / `"calc(…)"` bindings
 export { PxVariableType } from './format/PxAnimatorConstants';
@@ -131,6 +131,7 @@ export {
     PxTimelineSegmentRefSchema,
     PxPlaySegmentActionArgsSchema,
     PxStepTransitionSchema,
+    PxJumpTransitionSchema,
     PxBindingSchema,
     PxTransformByEffectSchema,
     PxStrokeTrimEffectSchema,
@@ -138,7 +139,7 @@ export {
 } from './format/PxAnimatorTypes';
 export { applyAnimatorConfig, mergeAnimatorConfig } from './playback/PxAnimatorConfigPatch';
 export type { PxTriggerEvents, PxTriggerEventEntry, PxActionEvent } from './format/PxAnimatorConstants';
-export type { PxFlowControls, PxFlowGoToOptions, PxFlowMoveOptions } from './playback/PxFlows';
+export type { PxFlowControls, PxFlowMoveOptions } from './playback/PxFlows';
 export type { PxActionName } from './format/PxAnimatorConstants';
 export type { PxPlayExecutor } from './format/PxAnimatorTypes';
 export { PxPlaybackState, PxTriggerAction, PxTriggerList, PxTriggerIssueKind } from './format/PxAnimatorConstants';
@@ -167,8 +168,8 @@ export type {
     PxTimelineSegmentRef,
     PxPlaySegmentActionArgs,
     PxTimelineHandle,
-    PxTransitionSegment,
     PxStepTransition,
+    PxJumpTransition,
     PxFlowStepView,
     PxVec2,
 } from './format/PxAnimatorTypes';

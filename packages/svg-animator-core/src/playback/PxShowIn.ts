@@ -12,7 +12,7 @@
 // | piece | what it does |
 // |---|---|
 // | `showInTargetsOf` | the elements that say it: the tree's nodes (the lowering keeps the effect), a pre-rendered file's bindings |
-// | `showNowOf` | what holds now: the steps whose parts play (two in a change's window), the material those parts play |
+// | `showNowOf` | what holds now: the steps on screen (two in a change's window), the material they play |
 // | `isShownIn` | shown while ANY pointer holds — a step current, a segment or a timeline playing; none listed: shown always |
 // | `flowNameOfUnit` | what a unit is called — its flow's name, or the name of the timeline that plays by itself |
 //
@@ -24,7 +24,7 @@
 
 import type { PxDocument, PxNode, PxShowEffect } from '../format/PxAnimatorTypes';
 import { flowStepKeysOf, getBindings, materialKey, PX_DEFAULT_TIMELINE } from '../format/PxAnimatorConstants';
-import { PxStepPart, type PxUnit, type PxUnitPlan } from './PxUnits';
+import type { PxUnit, PxUnitPlan } from './PxUnits';
 
 /** One element shown only while some pointers hold — its id (bare, as rendered), the steps (KEYS) and the material
  *  (`materialKey`s). @internal */
@@ -117,25 +117,22 @@ export function flowNameOfUnit(plan: PxUnitPlan, unit: PxUnit): string {
     return unit.flow ?? plan.timelines[unit.steps[0].timeline].name;
 }
 
-/** What holds now (1.35) — every playing unit's parts: their steps, and the material they play (the timeline, and the
- *  segment of the part when it is one). `parts`: per unit of `plan`, by index. @internal */
-export function showNowOf(plan: PxUnitPlan, parts: ReadonlyArray<ReadonlyArray<{ readonly step: string; readonly part: PxStepPart }>>): PxShowNow {
+/** What holds now (1.35) — every playing unit's steps on screen, and the material they play (the timeline, and the
+ *  segment when it is one). `playing`: per unit of `plan`, by index, the steps' keys. @internal */
+export function showNowOf(plan: PxUnitPlan, playing: ReadonlyArray<ReadonlyArray<string>>): PxShowNow {
     const steps = new Set<string>();
     const materials = new Set<string>();
     plan.units.forEach((unit, i) => {
-        for (const { step: key, part } of parts[i] ?? []) {
+        for (const key of playing[i] ?? []) {
             const step = unit.steps.find(s => s.id === key);
             if (!step) continue;
             if (!step.implied) steps.add(key);
-            const at = part === PxStepPart.inTransition ? step.inTransition?.timeline : part === PxStepPart.outTransition ? step.outTransition?.timeline : step.timeline;
-            const timeline = at !== undefined ? plan.timelines[at] : undefined;
+            const timeline = plan.timelines[step.timeline];
             if (!timeline) continue;
             // the timeline with no name: a pointer leaves its timeline out (1.36 — `default` until then)
             const name = timeline.isDefault ? PX_DEFAULT_TIMELINE : timeline.name;
             materials.add(materialKey(name));
-            const segment = part === PxStepPart.inTransition ? step.inTransition?.segment.name
-                : part === PxStepPart.outTransition ? step.outTransition?.segment.name : step.step.segment;
-            if (segment !== undefined) materials.add(materialKey(name, segment));
+            if (step.step.segment !== undefined) materials.add(materialKey(name, step.step.segment));
         }
     });
     return { steps, materials };

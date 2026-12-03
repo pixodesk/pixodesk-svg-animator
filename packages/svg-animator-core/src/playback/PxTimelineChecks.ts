@@ -112,8 +112,8 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
     const parked = new Set(flows.filter(f => f.parked === true).map(nameOf).filter((n): n is string => n !== undefined));
     const notFound = (key: string, id: string, at?: string): void => { issues.push({ kind: PxTimelineIssueKind.referenceNotFound, key, id, at }); };
 
-    // the steps: their material and the scroll rule — the segment, each transition segment (on the step's timeline;
-    // a part of a scroll timeline is not played)
+    // the steps: their material and the scroll rule — the segment (on the step's timeline; a part of a scroll timeline is
+    // not played)
     for (const f of flows) {
         const flow = nameOf(f);
         if (flow === undefined) continue;
@@ -122,11 +122,10 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
             const own = typeof step.timeline === 'string' ? step.timeline : undefined;
             const t = timelineOf(own);
             if (!t) { notFound('timeline', own ?? PX_DEFAULT_TIMELINE, at); continue; }
-            for (const key of ['segment', 'inTransitionSegment', 'outTransitionSegment'] as const) {
-                const ref = step[key];
-                if (typeof ref !== 'string') continue;
-                if (!hasSegment(t, ref)) { notFound(key, ref, at); continue; }
-                if (t.scroll) issues.push({ kind: PxTimelineIssueKind.partOfScrollTimeline, id: t.name, at });
+            const ref = step.segment;
+            if (typeof ref === 'string') {
+                if (!hasSegment(t, ref)) notFound('segment', ref, at);
+                else if (t.scroll) issues.push({ kind: PxTimelineIssueKind.partOfScrollTimeline, id: t.name, at });
             }
         }
         // where it starts: one of its steps

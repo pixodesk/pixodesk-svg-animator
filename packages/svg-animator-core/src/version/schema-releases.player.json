@@ -1330,14 +1330,35 @@
   "version": "1.37",
   "date": "2026-12-02",
   "added": [
-   "animator.actions[]|timeline.stop.with.transition",
-   "animator.flows[].transition.duration",
-   "animator.timelines[]|time.segments[].stopTransition",
-   "animator.timelines[]|time.stopTransition"
+   "animator.actions[]|flow.goTo.with.transition.duration",
+   "animator.actions[]|flow.goTo.with.transition.easing",
+   "animator.actions[]|flow.goTo.with.transition.ifInterrupted",
+   "animator.actions[]|flow.goTo.with.transition.nextStep",
+   "animator.actions[]|flow.goTo.with.transition.nextStepStartsAt",
+   "animator.actions[]|flow.goTo.with.transition.previousStep",
+   "animator.actions[]|flow.goTo.with.transition.sameAttribute",
+   "animator.actions[]|flow.goTo.with.transition.starts",
+   "animator.actions[]|timeline.stop.with.jumpTransition",
+   "animator.timelines[]|time.jumpTransition",
+   "animator.timelines[]|time.jumpTransition.duration",
+   "animator.timelines[]|time.jumpTransition.easing",
+   "animator.timelines[]|time.segments[].jumpTransition"
   ],
   "removed": [
-   "animator.flows[].transition.overlap"
+   "animator.actions[]|flow.goTo.with.whenLeaving",
+   "animator.flows[].steps[].inTransitionSegment",
+   "animator.flows[].steps[].outTransitionSegment",
+   "animator.flows[].transition",
+   "animator.flows[].transition.easing",
+   "animator.flows[].transition.leavingStep",
+   "animator.flows[].transition.mix",
+   "animator.flows[].transition.overlap",
+   "animator.timelines[]|time.segments[].whenLeaving",
+   "animator.timelines[]|time.whenLeaving"
   ],
-  "note": "PXS36 — 1.36 → 1.37 (2026-12-02): a step's leaving says only WHEN it lets go — `whenLeaving` is `jump` (at once) or `animateToEnd` (once its pass has played to its end); `animateToStart` is gone (going back to a start is the playback's — `whenStopped`). A transition's time is `duration` (`overlap` until now), and where it sits follows from the change: A's last ms when A's end is known (an at-end arrow, `animateToEnd`, an out-transition), from the change on at a cut. A stop can blend to its rest frame: `transition` in a `timeline.stop` entry's `with`, `stopTransition` on a timeline or a segment (for `jumpToStart` / `jumpToEnd`). A 1.36 file converts on read: `overlap` becomes `duration`, `whenLeaving: \"animateToStart\"` becomes `jump`."
+  "note": "PXS36 — 1.36 → 1.37 (2026-12-02): how one flow step hands over to the next is said in ONE place — the `transition` of the action that asks for the change (`flow.goTo`, `flow.next` / `previous` / `nextOrWrap` / `previousOrWrap`, a page call's `transition` option): `starts` (`immediately`, `whenPreviousStepEnds`, `durationBeforePreviousStepEnds`), `duration` (`overlap` until now), `easing`, `sameAttribute`, `previousStep` / `nextStep` (`playing`, `frozen`), `nextStepStartsAt` (`beginning`, `previousStepProgress`), `ifInterrupted` (`switchImmediately`, `finishFirst`); no transition = a cut. Gone: `whenLeaving` (timelines, segments, a go-to's `with`), a flow's `transition`, a step's `inTransitionSegment` / `outTransitionSegment` (an entrance or an exit is a flow step of its own). A jump to a rest frame (`whenStopped: jumpToStart | jumpToEnd`, `whenFinished: jumpToStart`) can blend: `jumpTransition` (`duration`, `easing`) on a timeline, a segment, or in a `timeline.stop` entry's `with`. A 1.36 file converts on read: an entry's `transition.overlap` becomes `duration`; the removed keys are read as unknown.",
+  "amended": [
+   "2026-12-02"
+  ]
  }
 ]

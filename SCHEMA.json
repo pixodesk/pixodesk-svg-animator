@@ -3140,24 +3140,11 @@
                       "animateToEndAndBack"
                     ]
                   },
-                  "stopTransition": {
+                  "jumpTransition": {
                     "type": "object",
                     "properties": {
                       "duration": {
                         "type": "number"
-                      },
-                      "mix": {
-                        "enum": [
-                          "crossfade",
-                          "nextOnTop",
-                          "previousOnTop"
-                        ]
-                      },
-                      "leavingStep": {
-                        "enum": [
-                          "playsOn",
-                          "holds"
-                        ]
                       },
                       "easing": {
                         "anyOf": [
@@ -3187,12 +3174,6 @@
                       }
                     },
                     "additionalProperties": false
-                  },
-                  "whenLeaving": {
-                    "enum": [
-                      "jump",
-                      "animateToEnd"
-                    ]
                   }
                 },
                 "required": [
@@ -3255,24 +3236,11 @@
                 "animateToEndAndBack"
               ]
             },
-            "stopTransition": {
+            "jumpTransition": {
               "type": "object",
               "properties": {
                 "duration": {
                   "type": "number"
-                },
-                "mix": {
-                  "enum": [
-                    "crossfade",
-                    "nextOnTop",
-                    "previousOnTop"
-                  ]
-                },
-                "leavingStep": {
-                  "enum": [
-                    "playsOn",
-                    "holds"
-                  ]
                 },
                 "easing": {
                   "anyOf": [
@@ -3308,12 +3276,6 @@
                 "pause",
                 "continue",
                 "stop"
-              ]
-            },
-            "whenLeaving": {
-              "enum": [
-                "jump",
-                "animateToEnd"
               ]
             },
             "whenFinished": {
@@ -3704,54 +3666,6 @@
               "initialStep": {
                 "type": "string"
               },
-              "transition": {
-                "type": "object",
-                "properties": {
-                  "duration": {
-                    "type": "number"
-                  },
-                  "mix": {
-                    "enum": [
-                      "crossfade",
-                      "nextOnTop",
-                      "previousOnTop"
-                    ]
-                  },
-                  "leavingStep": {
-                    "enum": [
-                      "playsOn",
-                      "holds"
-                    ]
-                  },
-                  "easing": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "array",
-                        "prefixItems": [
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "number"
-                          },
-                          {
-                            "type": "number"
-                          }
-                        ],
-                        "minItems": 4,
-                        "maxItems": 4
-                      }
-                    ]
-                  }
-                },
-                "additionalProperties": false
-              },
               "steps": {
                 "type": "array",
                 "items": {
@@ -3764,12 +3678,6 @@
                       "type": "string"
                     },
                     "segment": {
-                      "type": "string"
-                    },
-                    "inTransitionSegment": {
-                      "type": "string"
-                    },
-                    "outTransitionSegment": {
                       "type": "string"
                     }
                   },
@@ -4041,24 +3949,11 @@
                           "animateToEndAndBack"
                         ]
                       },
-                      "transition": {
+                      "jumpTransition": {
                         "type": "object",
                         "properties": {
                           "duration": {
                             "type": "number"
-                          },
-                          "mix": {
-                            "enum": [
-                              "crossfade",
-                              "nextOnTop",
-                              "previousOnTop"
-                            ]
-                          },
-                          "leavingStep": {
-                            "enum": [
-                              "playsOn",
-                              "holds"
-                            ]
                           },
                           "easing": {
                             "anyOf": [
@@ -4558,30 +4453,18 @@
                       "step": {
                         "type": "string"
                       },
-                      "whenLeaving": {
-                        "enum": [
-                          "jump",
-                          "animateToEnd"
-                        ]
-                      },
                       "transition": {
                         "type": "object",
                         "properties": {
+                          "starts": {
+                            "enum": [
+                              "immediately",
+                              "whenPreviousStepEnds",
+                              "durationBeforePreviousStepEnds"
+                            ]
+                          },
                           "duration": {
                             "type": "number"
-                          },
-                          "mix": {
-                            "enum": [
-                              "crossfade",
-                              "nextOnTop",
-                              "previousOnTop"
-                            ]
-                          },
-                          "leavingStep": {
-                            "enum": [
-                              "playsOn",
-                              "holds"
-                            ]
                           },
                           "easing": {
                             "anyOf": [
@@ -4607,6 +4490,37 @@
                                 "minItems": 4,
                                 "maxItems": 4
                               }
+                            ]
+                          },
+                          "sameAttribute": {
+                            "enum": [
+                              "mixed",
+                              "nextStepWins",
+                              "previousStepWins"
+                            ]
+                          },
+                          "previousStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStepStartsAt": {
+                            "enum": [
+                              "beginning",
+                              "previousStepProgress"
+                            ]
+                          },
+                          "ifInterrupted": {
+                            "enum": [
+                              "switchImmediately",
+                              "finishFirst"
                             ]
                           }
                         },
@@ -4736,21 +4650,15 @@
                       "transition": {
                         "type": "object",
                         "properties": {
+                          "starts": {
+                            "enum": [
+                              "immediately",
+                              "whenPreviousStepEnds",
+                              "durationBeforePreviousStepEnds"
+                            ]
+                          },
                           "duration": {
                             "type": "number"
-                          },
-                          "mix": {
-                            "enum": [
-                              "crossfade",
-                              "nextOnTop",
-                              "previousOnTop"
-                            ]
-                          },
-                          "leavingStep": {
-                            "enum": [
-                              "playsOn",
-                              "holds"
-                            ]
                           },
                           "easing": {
                             "anyOf": [
@@ -4776,6 +4684,37 @@
                                 "minItems": 4,
                                 "maxItems": 4
                               }
+                            ]
+                          },
+                          "sameAttribute": {
+                            "enum": [
+                              "mixed",
+                              "nextStepWins",
+                              "previousStepWins"
+                            ]
+                          },
+                          "previousStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStepStartsAt": {
+                            "enum": [
+                              "beginning",
+                              "previousStepProgress"
+                            ]
+                          },
+                          "ifInterrupted": {
+                            "enum": [
+                              "switchImmediately",
+                              "finishFirst"
                             ]
                           }
                         },
@@ -4904,21 +4843,15 @@
                       "transition": {
                         "type": "object",
                         "properties": {
+                          "starts": {
+                            "enum": [
+                              "immediately",
+                              "whenPreviousStepEnds",
+                              "durationBeforePreviousStepEnds"
+                            ]
+                          },
                           "duration": {
                             "type": "number"
-                          },
-                          "mix": {
-                            "enum": [
-                              "crossfade",
-                              "nextOnTop",
-                              "previousOnTop"
-                            ]
-                          },
-                          "leavingStep": {
-                            "enum": [
-                              "playsOn",
-                              "holds"
-                            ]
                           },
                           "easing": {
                             "anyOf": [
@@ -4944,6 +4877,37 @@
                                 "minItems": 4,
                                 "maxItems": 4
                               }
+                            ]
+                          },
+                          "sameAttribute": {
+                            "enum": [
+                              "mixed",
+                              "nextStepWins",
+                              "previousStepWins"
+                            ]
+                          },
+                          "previousStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStepStartsAt": {
+                            "enum": [
+                              "beginning",
+                              "previousStepProgress"
+                            ]
+                          },
+                          "ifInterrupted": {
+                            "enum": [
+                              "switchImmediately",
+                              "finishFirst"
                             ]
                           }
                         },
@@ -5072,21 +5036,15 @@
                       "transition": {
                         "type": "object",
                         "properties": {
+                          "starts": {
+                            "enum": [
+                              "immediately",
+                              "whenPreviousStepEnds",
+                              "durationBeforePreviousStepEnds"
+                            ]
+                          },
                           "duration": {
                             "type": "number"
-                          },
-                          "mix": {
-                            "enum": [
-                              "crossfade",
-                              "nextOnTop",
-                              "previousOnTop"
-                            ]
-                          },
-                          "leavingStep": {
-                            "enum": [
-                              "playsOn",
-                              "holds"
-                            ]
                           },
                           "easing": {
                             "anyOf": [
@@ -5112,6 +5070,37 @@
                                 "minItems": 4,
                                 "maxItems": 4
                               }
+                            ]
+                          },
+                          "sameAttribute": {
+                            "enum": [
+                              "mixed",
+                              "nextStepWins",
+                              "previousStepWins"
+                            ]
+                          },
+                          "previousStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStepStartsAt": {
+                            "enum": [
+                              "beginning",
+                              "previousStepProgress"
+                            ]
+                          },
+                          "ifInterrupted": {
+                            "enum": [
+                              "switchImmediately",
+                              "finishFirst"
                             ]
                           }
                         },
@@ -5240,21 +5229,15 @@
                       "transition": {
                         "type": "object",
                         "properties": {
+                          "starts": {
+                            "enum": [
+                              "immediately",
+                              "whenPreviousStepEnds",
+                              "durationBeforePreviousStepEnds"
+                            ]
+                          },
                           "duration": {
                             "type": "number"
-                          },
-                          "mix": {
-                            "enum": [
-                              "crossfade",
-                              "nextOnTop",
-                              "previousOnTop"
-                            ]
-                          },
-                          "leavingStep": {
-                            "enum": [
-                              "playsOn",
-                              "holds"
-                            ]
                           },
                           "easing": {
                             "anyOf": [
@@ -5280,6 +5263,37 @@
                                 "minItems": 4,
                                 "maxItems": 4
                               }
+                            ]
+                          },
+                          "sameAttribute": {
+                            "enum": [
+                              "mixed",
+                              "nextStepWins",
+                              "previousStepWins"
+                            ]
+                          },
+                          "previousStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStep": {
+                            "enum": [
+                              "playing",
+                              "frozen"
+                            ]
+                          },
+                          "nextStepStartsAt": {
+                            "enum": [
+                              "beginning",
+                              "previousStepProgress"
+                            ]
+                          },
+                          "ifInterrupted": {
+                            "enum": [
+                              "switchImmediately",
+                              "finishFirst"
                             ]
                           }
                         },

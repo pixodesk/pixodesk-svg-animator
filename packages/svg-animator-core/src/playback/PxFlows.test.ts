@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { PxActionsSchema, PxTimelineSegmentSchema, type PxActionObject, type PxActionRule, type PxDocument, type PxFlowStep, type PxTimelineSegment } from '../format/PxAnimatorTypes';
-import { PxFlowAction, PxStepEvent, PxTriggerList, PxWhenFinished, PxWhenLeaving, actionEntryOf, actionRulesOf, flowStepKey as k, flowStepViewsOf } from '../format/PxAnimatorConstants';
+import { PxFlowAction, PxStepEvent, PxTriggerList, PxWhenFinished, actionEntryOf, actionRulesOf, flowStepKey as k, flowStepViewsOf } from '../format/PxAnimatorConstants';
 import { atEndActionOf, duplicateFlowStepIds, flowStepReferenceIssues } from './PxFlows';
 import { planUnits, switchStepsOf } from './PxUnits';
 
@@ -43,7 +43,7 @@ describe('flows — the steps as a flow plays them', () => {
         ]);
         expect(steps.map(s => s.id)).toEqual([k('f', 'late'), k('f', 'early')]);   // `next` from `late` goes to `early`
         expect(unit?.steps.map(s => s.step.inTime)).toEqual([2000, 0]);
-        expect(steps[0]).toMatchObject({ whenLeaving: PxWhenLeaving.jump, initial: false, endless: false });
+        expect(steps[0]).toMatchObject({ initial: false, endless: false });
         expect(steps[1]).toMatchObject({ then: { step: 1 }, endless: true });
     });
 
@@ -88,12 +88,11 @@ describe('flows — the steps as a flow plays them', () => {
     });
 
     it('a step plays its segment by the segment\'s settings; a step of the whole timeline by the timeline\'s (1.35)', () => {
-        const views = flowStepViewsOf([{ name: 'f', initialStep: 'b', steps: [{ name: 'a', timeline: 't', segment: 'loop', inTransitionSegment: 'in' }, { name: 'b', timeline: 't' }, { name: 'c', timeline: 't', segment: 'gone' }] }],
+        const views = flowStepViewsOf([{ name: 'f', initialStep: 'b', steps: [{ name: 'a', timeline: 't', segment: 'loop' }, { name: 'b', timeline: 't' }, { name: 'c', timeline: 't', segment: 'gone' }] }],
             [{ name: 't', outTime: 3000, segments: [{ name: 'in', inTime: 0, outTime: 500, iterationDirection: 'reverse' }, { name: 'loop', inTime: 500, outTime: 3000, iterations: 'infinite', playbackSpeed: 2 }] }]);
         // `c` names a segment its timeline lacks: not read
         expect(views).toEqual([
-            { id: k('f', 'a'), name: 'a', flow: 'f', timeline: 't', segment: 'loop', inTime: 500, outTime: 3000, iterations: 'infinite', playbackSpeed: 2,
-                inTransitionSegment: { name: 'in', timeline: 't', inTime: 0, outTime: 500, iterationDirection: 'reverse' } },
+            { id: k('f', 'a'), name: 'a', flow: 'f', timeline: 't', segment: 'loop', inTime: 500, outTime: 3000, iterations: 'infinite', playbackSpeed: 2 },
             { id: k('f', 'b'), name: 'b', flow: 'f', timeline: 't', initial: true },
         ]);
     });

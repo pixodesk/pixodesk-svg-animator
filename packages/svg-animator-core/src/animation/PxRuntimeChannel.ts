@@ -13,7 +13,7 @@
  * pose, the loop expansion — switches on that kind and reads typed values.
  */
 
-import { PxTransitionMix, PxValueKind } from '../format/PxAnimatorConstants';
+import { PxSameAttribute, PxValueKind } from '../format/PxAnimatorConstants';
 import type { PxCompiledAnimation, PxCompiledKeyframe, PxPathValue, PxRgba, PxTransformParts, PxVec2 } from '../format/PxAnimatorTypes';
 import { camelCaseToKebabWordIfNeeded, clamp, cubicBezier, interpolateBeziers, interpolateColor, interpolateNum, interpolateVec, isCamelCaseWord, parseColor, PX_COLOR_ATTR_NAMES, PX_PCT_BASED_ATTR_NAMES } from '../util/PxAnimatorUtil';
 
@@ -256,15 +256,15 @@ export function concatChannels(template: PxCompiledAnimation, regions: ReadonlyA
 }
 
 // ============================================================================
-// THE FLOW WINDOW'S MIX (2026-11-26, kf app/docs/app-design/flow-step-transitions.build.md) — the overlap of a change
-// A → B as one channel per attribute: each side sampled where it plays (its pieces: A's tail; B's in-transition, then
-// its segment), mixed by `transition.mix` with the crossfade's weight. One case per kind, so every value keeps its type.
+// THE FLOW WINDOW'S MIX (2026-11-26; `sameAttribute` 2026-12-02) — the window of a change A → B as one channel per
+// attribute: each side sampled where it plays, mixed by `transition.sameAttribute` with the blend's weight. One case per
+// kind, so every value keeps its type.
 //
-// | mix | an attribute both sides animate |
+// | sameAttribute | an attribute both sides animate |
 // |---|---|
-// | crossfade | A's value → B's by the weight; a value that cannot be mixed (two paths of different shape, a word) switches at the middle |
-// | nextOnTop | B's |
-// | previousOnTop | A's |
+// | mixed | A's value → B's by the weight; a value that cannot be mixed (two paths of different shape, a word) switches at the middle |
+// | nextStepWins | B's |
+// | previousStepWins | A's |
 // An attribute one side alone animates keeps that side's values.
 // ============================================================================
 
@@ -283,9 +283,9 @@ export interface PxWindowMixSpec {
     readonly entering: ReadonlyArray<PxWindowPiece>;
     /** The window ms it is sampled at, in order. */
     readonly times: ReadonlyArray<number>;
-    /** The crossfade's weight of B at a window ms, 0..1. */
+    /** The blend's weight of B at a window ms, 0..1. */
     readonly weight: (windowMs: number) => number;
-    readonly mix: PxTransitionMix;
+    readonly sameAttribute: PxSameAttribute;
 }
 
 /** A channel's value at `ms` — its keyframes' blend, the source keyframe's easing applied. */
@@ -335,8 +335,8 @@ function windowKeyframes<V>(spec: PxWindowMixSpec, get: (ch: PxCompiledAnimation
         let v: V | undefined;
         if (a === undefined) v = b;
         else if (b === undefined) v = a;
-        else if (spec.mix === PxTransitionMix.nextOnTop) v = b;
-        else if (spec.mix === PxTransitionMix.previousOnTop) v = a;
+        else if (spec.sameAttribute === PxSameAttribute.nextStepWins) v = b;
+        else if (spec.sameAttribute === PxSameAttribute.previousStepWins) v = a;
         else {
             const k = clamp(spec.weight(w), 0, 1);
             v = mixable(a, b) ? lerp(a, b, k) : (k < 0.5 ? a : b);

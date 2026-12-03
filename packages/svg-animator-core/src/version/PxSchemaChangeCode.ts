@@ -353,13 +353,16 @@ export enum PxSchemaChangeCode {
      */
     timelineLeftOut = 35,
     /**
-     * 1.36 → 1.37 (2026-12-02): a step's leaving says only WHEN it lets go — `whenLeaving` is `jump` (at once) or
-     * `animateToEnd` (once its pass has played to its end); `animateToStart` is gone (going back to a start is the
-     * playback's — `whenStopped`). A transition's time is `duration` (`overlap` until now), and where it sits follows from the
-     * change: A's last ms when A's end is known (an at-end arrow, `animateToEnd`, an out-transition), from the change on at a
-     * cut. A stop can blend to its rest frame: `transition` in a `timeline.stop` entry's `with`, `stopTransition` on a
-     * timeline or a segment (for `jumpToStart` / `jumpToEnd`). A 1.36 file converts on read: `overlap` becomes `duration`,
-     * `whenLeaving: "animateToStart"` becomes `jump`.
+     * 1.36 → 1.37 (2026-12-02): how one flow step hands over to the next is said in ONE place — the `transition` of
+     * the action that asks for the change (`flow.goTo`, `flow.next` / `previous` / `nextOrWrap` / `previousOrWrap`, a
+     * page call's `transition` option): `starts` (`immediately`, `whenPreviousStepEnds`, `durationBeforePreviousStepEnds`),
+     * `duration` (`overlap` until now), `easing`, `sameAttribute`, `previousStep` / `nextStep` (`playing`, `frozen`),
+     * `nextStepStartsAt` (`beginning`, `previousStepProgress`), `ifInterrupted` (`switchImmediately`, `finishFirst`); no
+     * transition = a cut. Gone: `whenLeaving` (timelines, segments, a go-to's `with`), a flow's `transition`, a step's
+     * `inTransitionSegment` / `outTransitionSegment` (an entrance or an exit is a flow step of its own). A jump to a rest
+     * frame (`whenStopped: jumpToStart | jumpToEnd`, `whenFinished: jumpToStart`) can blend: `jumpTransition` (`duration`,
+     * `easing`) on a timeline, a segment, or in a `timeline.stop` entry's `with`. A 1.36 file converts on read: an
+     * entry's `transition.overlap` becomes `duration`; the removed keys are read as unknown.
      */
     leavingAndStopping = 36,
 }
