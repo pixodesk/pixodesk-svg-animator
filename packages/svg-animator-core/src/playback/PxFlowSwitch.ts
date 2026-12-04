@@ -53,14 +53,21 @@ export interface PxFlowStepPlayer {
     destroy(): void;
 }
 
+/** One way a step goes on at its end — a `flowStep.finished` entry heard at it (1.29). @internal */
+export interface PxFlowStepEnd {
+    /** Where: the next step, the previous one (`wrap`: round past an end — the `…OrWrap` actions, 1.30), or the one named. */
+    readonly then: { readonly step: 1 | -1; readonly wrap?: true } | { readonly flowStep: string };
+    /** The hand-over — its entry's `with.transition`. */
+    readonly transition?: PxStepTransition;
+    /** Its entry's `when.condition` — it goes on only while true (2026-12-04: branches at a step's end); none — always. */
+    readonly condition?: string;
+}
+
 /** One step as the switch reads it. @internal */
 export interface PxFlowSwitchStep {
     readonly id: string;
-    /** Where it goes on at its end: the next step, the previous one (`wrap`: round past an end — the `…OrWrap` actions,
-     *  1.30), or the one named. */
-    readonly then?: { readonly step: 1 | -1; readonly wrap?: true } | { readonly flowStep: string };
-    /** The hand-over at its end — its end entry's `with.transition`. */
-    readonly thenTransition?: PxStepTransition;
+    /** Its ways on at its end, in the file's order — the first whose condition holds is taken (2026-12-04); none taken — it stays. */
+    readonly ends: ReadonlyArray<PxFlowStepEnd>;
     /** How it is stopped, what its finish shows, how its jumps are made — its own, else its timeline's. */
     readonly whenStopped?: PxStopPlaybackBehavior;
     readonly whenFinished?: PxWhenFinished;
@@ -131,6 +138,9 @@ export interface PxFlowSwitchOptions<P extends PxFlowStepPlayer = PxFlowStepPlay
     readonly onPlaybackFinish?: () => void;
     /** The page's `onPlaybackStop` — a step's stop, and a stop whose jump blends (its window is quiet). */
     readonly onPlaybackStop?: () => void;
+    /** Whether a condition (`when.condition`, a formula on variables) holds now — read as a step ends (2026-12-04); none — a
+     *  condition never holds (nothing reads variables). */
+    readonly conditionHolds?: (condition: string) => boolean;
 }
 
 /** A flow at work: the runtime the triggers and the lever hold, the playback the page sees. @internal */
@@ -283,20 +293,23 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         if (ownLeg()) jumpAtFinish(my);
     };
 
-    /** Where step `i` goes on at its end — none: it stays (no connector; a next / previous past an end of the flow with
-     *  no `…OrWrap`, 1.30). */
-    const thenOf = (i: number): number | undefined => {
-        const then = o.steps[i].then;
-        return !then ? undefined : 'flowStep' in then ? indexOf(then.flowStep) : flowStepIndexAfter(i, n, { delta: then.step, wrap: then.wrap === true });
+    /** The way step `i` goes on at its end now — the first of its ends whose condition holds (2026-12-04); none: it stays (no
+     *  connector, none holds; the one taken a next / previous past an end of the flow with no `…OrWrap`, 1.30). */
+    const endOf = (i: number): { to: number; tr: PxStepTransition | undefined } | undefined => {
+        const end = o.steps[i].ends.find(e => e.condition === undefined || (o.conditionHolds?.(e.condition) ?? false));
+        if (!end) return undefined;
+        const then = end.then;
+        const to = 'flowStep' in then ? indexOf(then.flowStep) : flowStepIndexAfter(i, n, { delta: then.step, wrap: then.wrap === true });
+        return to === undefined ? undefined : { to, tr: end.transition };
     };
 
     /** Step `i`'s playback reached its natural end. */
     const finished = (i: number): void => {
         if (disposed || i !== index) return;
-        const to = thenOf(i);
-        if (to === undefined) { o.onPlaybackFinish?.(); jumpAtFinish(leg.token); return; }
+        const end = endOf(i);
+        if (end === undefined) { o.onPlaybackFinish?.(); jumpAtFinish(leg.token); return; }
         // the guard: the end frame is drawn before the hop — no ring of empty steps can spin within one frame
-        const tr = o.steps[i].thenTransition;
+        const { to, tr } = end;
         o.raf(() => { if (!disposed && index === i && !change && to >= 0) request(to, tr, true); });
     };
 
@@ -305,9 +318,11 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     const armEnd = (): void => {
         if (disposed || change || jumping || !ownLeg()) return;
         const i = index;
-        const to = thenOf(i);
-        const tr = o.steps[i].thenTransition;
-        if (to === undefined || to < 0 || endStartsOf(tr) !== PxTransitionStart.durationBeforePreviousStepEnds) return;
+        // accepted limit (2026-12-04): a hand-over that counts back reads its condition as it arms — `duration` before the end
+        const end = endOf(i);
+        if (end === undefined) return;
+        const { to, tr } = end;
+        if (to < 0 || endStartsOf(tr) !== PxTransitionStart.durationBeforePreviousStepEnds) return;
         const info = infoOf(i);
         const back = blendMsOf(tr) * speedOf(info);
         if (back <= 0 || !info || !Number.isFinite(info.totalMs)) return;
@@ -485,7 +500,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     const jumpAtFinish = (my: number): void => {
         const i = index;
         const jump = o.steps[i].jumpTransition;
-        if (!jump || !shouldBlendFinish(o.steps[i]) || blendMsOf(jump) <= 0 || thenOf(i) !== undefined) return;
+        if (!jump || !shouldBlendFinish(o.steps[i]) || blendMsOf(jump) <= 0 || endOf(i) !== undefined) return;
         o.raf(() => {
             if (disposed || leg.token !== my || jumping || change || !ownLeg() || index !== i) return;
             if (leg.player.playExecutor.state() !== PxPlaybackState.finished) return;

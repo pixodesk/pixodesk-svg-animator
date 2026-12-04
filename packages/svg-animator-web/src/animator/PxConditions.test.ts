@@ -57,6 +57,39 @@ describe('when.condition (1.33)', () => {
         vi.useRealTimers();
     });
 
+    // 2026-12-04: a step may go on at its end in several ways — branches; the first whose condition holds is taken
+    it('branches at a step\'s end: the first `flowStep.finished` entry whose condition holds is taken; none holds — it stays', () => {
+        const atIdleEnd = (to: string, condition?: string): PxActions[number] => ({
+            name: 'flow.goTo', with: { flow: 'f', step: to }, triggers: [{ event: 'flowStep.finished' }],
+            when: { flowSteps: [{ flow: 'f', step: 'idle' }], ...(condition !== undefined ? { condition } : {}) },
+        });
+        // unlocked → done; progress at 1 → loading; neither — idle stays, finished
+        const branches = [atIdleEnd('done', 'var(unlocked)'), atIdleEnd('loading', 'calc(var(progress) >= 1)')];
+        const neither = createSvgAnimationPlayer({ document: doc(branches), container: '#box' });
+        vi.advanceTimersByTime(1300);
+        expect(neither.flow.get()).toBe('idle');
+        neither.destroy();
+
+        const second = createSvgAnimationPlayer({ document: doc(branches), container: '#box' });
+        second.variables.set('progress', 1);
+        vi.advanceTimersByTime(1300);
+        expect(second.flow.get()).toBe('loading');
+        second.destroy();
+
+        // both hold: the first in the list wins
+        const both = createSvgAnimationPlayer({ document: doc(branches), container: '#box' });
+        both.variables.set('progress', 1);
+        both.variables.set('unlocked', true);
+        vi.advanceTimersByTime(1300);
+        expect(both.flow.get()).toBe('done');
+        both.destroy();
+
+        // a last entry with no condition is the way when no branch holds
+        const fallback = createSvgAnimationPlayer({ document: doc([...branches, atIdleEnd('loading')]), container: '#box' });
+        vi.advanceTimersByTime(1300);
+        expect(fallback.flow.get()).toBe('loading');
+    });
+
     it('a trigger is heard only while its condition is true', () => {
         const api = createSvgAnimationPlayer({ container: '#box', document: doc([
             { name: 'timeline.start', triggers: [{ event: 'load' }] },

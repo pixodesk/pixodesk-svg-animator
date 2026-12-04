@@ -77,20 +77,29 @@ function isFlowRule(rule: PxActionRule): rule is PxActionRule & { action: PxFlow
     return isFlowAction(rule.action);
 }
 
-/** Where the step `stepId` goes on at its end (1.29): the first rule with the event `flowStep.finished`, a flow action
- *  and its entry's `when.flowSteps` naming it — or none (left out: any step). Undefined — it holds. @public @advanced */
-export function atEndActionOf(stepId: string, rules: ReadonlyArray<PxActionRule> | undefined): PxActionObject | undefined {
+/** Every way the step `stepId` may go on at its end (1.29; 2026-12-04 — branches): the rules with the event `flowStep.finished`, a
+ *  flow action and its entry's `when.flowSteps` naming it — or none (left out: any step), in the list's order, each with its
+ *  `when.condition`. At the step's end the first whose condition holds is taken; none — it holds. @internal */
+export function atEndActionsOf(stepId: string, rules: ReadonlyArray<PxActionRule> | undefined): Array<PxActionObject> {
+    const out: Array<PxActionObject> = [];
     for (const rule of rules ?? []) {
         if (rule.event !== PxStepEvent.finished || !isFlowRule(rule)) continue;
         const from = fromStepsOf(rule);
         if (from && !from.includes(stepId)) continue;
-        const out: PxActionObject = { action: rule.action };
-        if (rule.flowStep !== undefined) out.flowStep = rule.flowStep;
-        if (rule.flow !== undefined) out.flow = rule.flow;
-        if (rule.transition !== undefined) out.transition = rule.transition;
-        return out;
+        const end: PxActionObject = { action: rule.action };
+        if (rule.flowStep !== undefined) end.flowStep = rule.flowStep;
+        if (rule.flow !== undefined) end.flow = rule.flow;
+        if (rule.transition !== undefined) end.transition = rule.transition;
+        if (rule.condition !== undefined) end.condition = rule.condition;
+        out.push(end);
     }
-    return undefined;
+    return out;
+}
+
+/** The first way the step `stepId` goes on at its end, whatever its condition ({@link atEndActionsOf}) — undefined: no
+ *  `flowStep.finished` entry is heard there. @public @advanced */
+export function atEndActionOf(stepId: string, rules: ReadonlyArray<PxActionRule> | undefined): PxActionObject | undefined {
+    return atEndActionsOf(stepId, rules)[0];
 }
 
 /** The steps a flow uses a name for twice — each once, as `flow › step` keys; the player plays the first (PX1115). @public @advanced */

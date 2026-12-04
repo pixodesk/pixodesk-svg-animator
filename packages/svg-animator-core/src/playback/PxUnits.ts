@@ -41,8 +41,8 @@
 
 import { isCompiledAnimation, PxJumpTransitionSchema, type PxJumpTransition, type PxActionObject, type PxActionRule, type PxAnimationDefinition, type PxCompiledAnimation, type PxDefinitions, type PxDocument, type PxFlowStepView, type PxNode } from '../format/PxAnimatorTypes';
 import { PX_DEFAULT_TIMELINE, PxFlowAction, PxPlaybackDirection, actionEntryOf, conditionEntryOf, flowStepViewsOf, materialKey, unparkedFlowNamesOf, PxStopPlaybackBehavior, PxTriggerList, PxWhenFinished, PxWhenIdle, flowStepIndexAfter, flowStepMoveOf, fromStepsOf, getAnimatorConfig, isPlaybackAction, resolveTimelineEngine } from '../format/PxAnimatorConstants';
-import { atEndActionOf } from './PxFlows';
-import type { PxFlowSwitchStep } from './PxFlowSwitch';
+import { atEndActionsOf } from './PxFlows';
+import type { PxFlowStepEnd, PxFlowSwitchStep } from './PxFlowSwitch';
 import { timelinesOf, timelineWindowsOf, type PxTimelineInfo } from './PxTimelineWindows';
 import { animatorOf } from '../format/PxDocStage';
 import { timelineTrackOf } from '../animation/PxRuntimeChannel';
@@ -513,7 +513,9 @@ export function stepDocumentOf(doc: PxDocument, plan: PxUnitPlan, unitIndex: num
     const animator = animatorOf(doc);
     const base: Record<string, unknown> = isRecord(animator) ? { ...animator } : {};
     delete base.timelines; delete base.flows; delete base.actions;
-    const goesOn = goesOnAtEnd(atEndActionOf(planned.id, getAnimatorConfig(doc)?.actionRules), stepIndex, unit.steps.length);
+    // it always goes on — an end with no condition that can move; a branch on a condition alone leaves its own `whenFinished`
+    const goesOn = atEndActionsOf(planned.id, getAnimatorConfig(doc)?.actionRules)
+        .some(end => end.condition === undefined && goesOnAtEnd(end, stepIndex, unit.steps.length));
     // a timeline's whole step plays as the timeline alone does; a segment of it, or a flow's step, by its own settings
     const whole = planned.implied && planned.step.segment === undefined;
     const timeline = whole ? asOnlyTimeline(t.timeline) : stepTimeline(t.timeline, planned.step, goesOn);
@@ -540,19 +542,21 @@ function goesOnAtEnd(then: PxActionObject | undefined, stepIndex: number, count:
 const isStopping = (v: unknown): v is PxStopPlaybackBehavior => v === PxStopPlaybackBehavior.jumpToStart || v === PxStopPlaybackBehavior.animateToStart
     || v === PxStopPlaybackBehavior.jumpToEnd || v === PxStopPlaybackBehavior.animateToEnd || v === PxStopPlaybackBehavior.animateToEndAndBack;
 
-/** A unit's steps as its flow switch reads them: where each goes at its end (the `flowStep.finished` rules, 1.29) and how
- *  (that entry's `transition`), how it is stopped, what its finish shows and how its jumps are made (its own `whenStopped` /
+/** A unit's steps as its flow switch reads them: its ways on at its end (the `flowStep.finished` rules, 1.29; each with its
+ *  condition, 2026-12-04) and how (each entry's `transition`), how it is stopped, what its finish shows and how its jumps are made (its own `whenStopped` /
  *  `whenFinished` / `jumpTransition`, else its timeline's), where the flow starts (its flow's `initialStep`), whether it
  *  repeats for ever (its own `iterations`, else its timeline's). A timeline's own steps go nowhere at their end. @internal */
 export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArray<PxActionRule> = []): Array<PxFlowSwitchStep> {
     const ids = unit.steps.map(s => s.id);
     return unit.steps.map((planned): PxFlowSwitchStep => {
         const step = planned.implied && planned.step.segment === undefined ? undefined : planned.step;
-        const wf = planned.implied ? undefined : atEndActionOf(planned.id, rules);
-        const move = wf && flowStepMoveOf(wf.action);
-        const then: PxFlowSwitchStep['then'] = wf === undefined ? undefined
-            : move ? (move.wrap ? { step: move.delta, wrap: true } : { step: move.delta })
-            : wf.flowStep !== undefined && ids.includes(wf.flowStep) ? { flowStep: wf.flowStep } : undefined;
+        const ends = (planned.implied ? [] : atEndActionsOf(planned.id, rules)).flatMap((wf): Array<PxFlowStepEnd> => {
+            const move = flowStepMoveOf(wf.action);
+            const then: PxFlowStepEnd['then'] | undefined = move ? (move.wrap ? { step: move.delta, wrap: true } : { step: move.delta })
+                : wf.flowStep !== undefined && ids.includes(wf.flowStep) ? { flowStep: wf.flowStep } : undefined;
+            if (then === undefined) return [];
+            return [{ then, ...(wf.transition !== undefined ? { transition: wf.transition } : {}), ...(wf.condition !== undefined ? { condition: wf.condition } : {}) }];
+        });
         const timeline = plan.timelines[planned.timeline].timeline;
         const iterations = step?.iterations ?? timeline.iterations;
         const ownStop = step?.whenStopped, ownFinish = step?.whenFinished;
@@ -561,8 +565,7 @@ export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArr
         const jumpTransition: PxJumpTransition | undefined = step?.jumpTransition ?? PxJumpTransitionSchema.castOrNull(timeline.jumpTransition) ?? undefined;
         return {
             id: planned.id,
-            then,
-            ...(then !== undefined && wf?.transition !== undefined ? { thenTransition: wf.transition } : {}),
+            ends,
             ...(stopping !== undefined ? { whenStopped: stopping } : {}),
             ...(finishing !== undefined ? { whenFinished: finishing } : {}),
             ...(jumpTransition !== undefined ? { jumpTransition } : {}),

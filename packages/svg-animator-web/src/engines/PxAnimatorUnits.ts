@@ -21,7 +21,7 @@
 
 import { PX_DEFAULT_TIMELINE, PxDiagnosticCode, PxDiagnosticKind, getAnimatorConfig, type PxDocument, type PxFlowControls, type PxTimelineControls, type PxTimelineHandle } from '@pixodesk/svg-animator-core';
 import {
-    attributeOwnersOf, createFlowSwitch, duplicateFlowStepIds, flowNameOfUnit, flowStepReferenceIssues, flowWindowDocumentOf, forwardPlaybackControls, planUnits, PxFlowLegKind, PxPlaybackWrite, shouldBlendFinish, showInTargetsOf, showNowOf, stepDocumentOf, switchStepsOf, unitConfigOf, unknownRunNames, type PxAttributeClaim, type PxFlowStepInfo, type PxFlowSwitch, type PxFlowSwitchControls, type PxFlowWindowRequest, type PxFlowWindowSource, type PxRunLists, type PxUnitPlan, type PxWindowSource,
+    attributeOwnersOf, createFlowSwitch, duplicateFlowStepIds, isConditionTrue, flowNameOfUnit, flowStepReferenceIssues, flowWindowDocumentOf, forwardPlaybackControls, planUnits, PxFlowLegKind, PxPlaybackWrite, shouldBlendFinish, showInTargetsOf, showNowOf, stepDocumentOf, switchStepsOf, unitConfigOf, unknownRunNames, type PxAttributeClaim, type PxFlowStepInfo, type PxFlowSwitch, type PxFlowSwitchControls, type PxFlowWindowRequest, type PxFlowWindowSource, type PxRunLists, type PxUnitPlan, type PxWindowSource,
 } from '@pixodesk/svg-animator-core/engine';
 import { describeFlowStepKey, flowStepKey, flowStepOfKey, materialKey, timelinesOf, type PxTimelineInfo } from '@pixodesk/svg-animator-core/internal';
 import type { PxFlowHolder } from '@pixodesk/svg-animator-core/internal';
@@ -293,6 +293,8 @@ function bindUnit(
         onPlaybackFinish: () => onPlaybackFinish?.(),
         // the page hears a stop from the switch — a jump's blend plays a quiet window
         onPlaybackStop: () => stepCallbacks.onPlaybackStop?.(),
+        // a branch at a step's end (2026-12-04): its `when.condition`, read off the variables as the step ends
+        conditionHolds: condition => isConditionTrue(condition, name => conditionSources?.read(name)),
         bind: (stepIndex, events) => {
             const scroll = plan.timelines[unit.steps[stepIndex].timeline].scroll;
             return binder(stepDoc(stepIndex), { ...stepCallbacks, onPlaybackFinish: events.onPlaybackFinish, onPlaybackStop: events.onPlaybackStop },

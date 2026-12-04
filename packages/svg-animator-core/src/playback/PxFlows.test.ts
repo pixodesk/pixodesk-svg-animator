@@ -44,7 +44,7 @@ describe('flows — the steps as a flow plays them', () => {
         expect(steps.map(s => s.id)).toEqual([k('f', 'late'), k('f', 'early')]);   // `next` from `late` goes to `early`
         expect(unit?.steps.map(s => s.step.inTime)).toEqual([2000, 0]);
         expect(steps[0]).toMatchObject({ initial: false, endless: false });
-        expect(steps[1]).toMatchObject({ then: { step: 1 }, endless: true });
+        expect(steps[1]).toMatchObject({ ends: [{ then: { step: 1 } }], endless: true });
     });
 
     it('a name used twice in a flow: the first wins, the later is reported (PX1115) — the same name in two flows is two steps', () => {
@@ -60,9 +60,10 @@ describe('flows — the steps as a flow plays them', () => {
             { name: 'b', segment: { inTime: 1000, outTime: 2000 }, atEnd: { action: PxFlowAction.goTo, flow: 'f', flowStep: k('f', 'nope') } },
             { name: 'c', segment: { inTime: 2000, outTime: 3000 }, atEnd: { action: PxFlowAction.previous, flow: 'f' } },
         ]).steps;
-        expect(a.then).toEqual({ flowStep: k('f', 'b') });
-        expect(b.then).toBeUndefined();
-        expect(c.then).toEqual({ step: -1 });
+        // 2026-12-04: a step's ways on at its end are a list (branches on a condition) — here one each, or none
+        expect(a.ends.map(e => e.then)).toEqual([{ flowStep: k('f', 'b') }]);
+        expect(b.ends).toEqual([]);
+        expect(c.ends.map(e => e.then)).toEqual([{ step: -1 }]);
     });
 
     it('a scroll timeline: a part of it is no step; the whole of it is one (2026-11-22)', () => {

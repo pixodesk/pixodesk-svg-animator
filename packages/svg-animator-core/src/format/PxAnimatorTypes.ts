@@ -1076,6 +1076,8 @@ export interface PxActionObject {
     flow?: string;
     /** The hand-over at that end — the entry's `with.transition`. */
     transition?: PxStepTransition;
+    /** The entry's `when.condition` — it goes on only while true (2026-12-04); none — always. */
+    condition?: string;
 }
 
 const PxStopPlaybackPresetSchema = px.enum([PxStopPlaybackBehavior.jumpToStart, PxStopPlaybackBehavior.animateToStart, PxStopPlaybackBehavior.jumpToEnd,
