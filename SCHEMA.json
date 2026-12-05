@@ -3782,24 +3782,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -3897,24 +3894,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -4055,24 +4049,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -4170,24 +4161,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -4285,24 +4273,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -4407,24 +4392,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -4604,24 +4586,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -4797,24 +4776,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -4990,24 +4966,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -5183,24 +5156,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"
@@ -5376,24 +5346,21 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "flowSteps": {
-                        "type": "array",
-                        "items": {
-                          "type": "object",
-                          "properties": {
-                            "flow": {
-                              "type": "string"
-                            },
-                            "step": {
-                              "type": "string"
-                            }
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
                           },
-                          "required": [
-                            "flow",
-                            "step"
-                          ],
-                          "additionalProperties": false
-                        }
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
                       },
                       "condition": {
                         "type": "string"

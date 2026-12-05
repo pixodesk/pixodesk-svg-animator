@@ -387,7 +387,8 @@ describe('1.28 amended a third time (2026-11-22) — the flow words', () => {
         expect(animator.actions).toEqual([
             { name: 'flow.goTo', with: { flow: 'default', step: 'loop' }, triggers: [{ event: 'click' }] },
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
-            { name: 'flow.nextOrWrap', with: { flow: 'default' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'default', step: 'intro' }] } },
+            // 1.38: one step, `when.flowStep`
+            { name: 'flow.nextOrWrap', with: { flow: 'default' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'default', step: 'intro' } } },
         ]);
     });
 
@@ -518,13 +519,13 @@ describe('1.30 (2026-11-23) — next and previous stop at the ends; the `…OrWr
 
     it('a 1.29 file keeps its meaning: its next and previous wrapped, so they arrive as `…OrWrap`', () => {
         const r = convertWireDocument(at129());
-        expect(r.applied.map(s => s.to)).toEqual(['1.30', '1.33', '1.34', '1.35', '1.36', '1.37']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.30', '1.33', '1.34', '1.35', '1.36', '1.37', '1.38']);
         // 1.33: an entry `{ name, with, triggers, when }`; 1.35: every flow action names its flow, a step is `{ flow, step }`
         expect(rawAnimator(r.doc).actions).toEqual([
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
             { name: 'flow.nextOrWrap', with: { flow: 'default' }, triggers: [{ event: 'click', selector: '.next' }] },
             { name: 'flow.previousOrWrap', with: { flow: 'default' }, triggers: [{ event: 'click', selector: '.back' }] },
-            { name: 'flow.nextOrWrap', with: { flow: 'default' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'default', step: 'a' }] } },
+            { name: 'flow.nextOrWrap', with: { flow: 'default' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'default', step: 'a' } } },
             { name: 'flow.goTo', with: { flow: 'default', step: 'a' }, triggers: [{ event: 'keyDown' }] },
         ]);
     });
@@ -630,12 +631,12 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
 
     it('a 1.32 file arrives in the 1.33 shape (then 1.34\'s segments, 1.35\'s nesting), exactly, and validates (the keys 1.37 removed read as unknown)', () => {
         const r = convertWireDocument(at132());
-        expect(r.applied.map(s => s.to)).toEqual(['1.33', '1.34', '1.35', '1.36', '1.37']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.33', '1.34', '1.35', '1.36', '1.37', '1.38']);
         const pages = (step: string) => ({ flow: 'pages', step }), dflt = (step: string) => ({ flow: 'default', step });
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.37.0',
+                version: '1.38.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -656,9 +657,11 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
                     { name: 'flow.next', with: { flow: 'default' }, triggers: [{ event: 'click' }] },
                     // `behavior` → the stop's `whenStopped`, the go-to's `whenLeaving`; `finished` → `flowStep.finished`
                     { name: 'timeline.stop', with: { whenStopped: 'animateToStart' }, triggers: [{ event: 'hoverOut' }] },
-                    { name: 'flow.goTo', with: { flow: 'default', step: 'loop' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [dflt('intro')] } },
-                    { name: 'flow.goTo', with: { whenLeaving: 'animateToStart', flow: 'default', step: 'intro' }, triggers: [{ event: 'click', selector: '.restart' }], when: { flowSteps: [dflt('loop')] } },
-                    { name: 'flow.previous', with: { flow: 'pages' }, triggers: [{ event: 'click' }], when: { flowSteps: [pages('on'), pages('off')] } },
+                    // 1.38: one step per entry — an entry from two steps is two entries, in place
+                    { name: 'flow.goTo', with: { flow: 'default', step: 'loop' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: dflt('intro') } },
+                    { name: 'flow.goTo', with: { whenLeaving: 'animateToStart', flow: 'default', step: 'intro' }, triggers: [{ event: 'click', selector: '.restart' }], when: { flowStep: dflt('loop') } },
+                    { name: 'flow.previous', with: { flow: 'pages' }, triggers: [{ event: 'click' }], when: { flowStep: pages('on') } },
+                    { name: 'flow.previous', with: { flow: 'pages' }, triggers: [{ event: 'click' }], when: { flowStep: pages('off') } },
                 ],
                 bindings: [
                     { element: '#pre', animateWith: [], show: { when: { flowSteps: [pages('on')] } } },
@@ -696,7 +699,7 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
         expect(r.ok).toBe(false);
         if (r.ok) return;
         // 1.34 and 1.35 have no way back either — the steps back are refused, the newest first
-        expect(r.blocking.map(s => s.code)).toEqual([PxSchemaChangeCode.leavingAndStopping, PxSchemaChangeCode.timelineFirstFlows, PxSchemaChangeCode.flowStepTransitions, PxSchemaChangeCode.actionsAndFlowsShape]);
+        expect(r.blocking.map(s => s.code)).toEqual([PxSchemaChangeCode.oneFromStep, PxSchemaChangeCode.leavingAndStopping, PxSchemaChangeCode.timelineFirstFlows, PxSchemaChangeCode.flowStepTransitions, PxSchemaChangeCode.actionsAndFlowsShape]);
     });
 });
 
@@ -721,7 +724,7 @@ describe('1.34 (2026-11-26) — a step\'s `segment`, its transition segments, an
 
     it('a 1.33 file converts by the 1.34 step (then 1.35\'s)', () => {
         const r = convertWireDocument({ type: 'svg', animator: { version: '1.33.0', timelines: [{ outTime: 1000 }], flowSteps: [{ id: 'a', timelineOptions: { outTime: 500 } }] } });
-        expect(r.applied.map(s => s.to)).toEqual(['1.34', '1.35', '1.36', '1.37']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.34', '1.35', '1.36', '1.37', '1.38']);
         expect(rawAnimator(r.doc).timelines).toEqual([{ outTime: 1000, segments: [{ name: 'a', inTime: 0, outTime: 500 }] }]);
         expect(rawAnimator(r.doc).flows).toEqual([{ name: 'default', steps: [{ name: 'a', segment: 'a' }] }]);
     });
@@ -751,11 +754,11 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
 
     it('a 1.34 file arrives exactly in the 1.35 shape and validates (the keys 1.37 removed read as unknown)', () => {
         const r = convertWireDocument(at134());
-        expect(r.applied.map(s => s.to)).toEqual(['1.35', '1.36', '1.37']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.35', '1.36', '1.37', '1.38']);
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.37.0',
+                version: '1.38.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },
@@ -771,7 +774,7 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
                         { name: 'enter', timeline: 'card', segment: 'enter', inTransitionSegment: 'enter-in', outTransitionSegment: 'enter-out' }] },
                 ],
                 actions: [
-                    { name: 'flow.goTo', with: { whenLeaving: 'animateToEnd', flow: 'notice', step: 'quiet' }, triggers: [{ event: 'click' }], when: { flowSteps: [{ flow: 'notice', step: 'ring' }] } },
+                    { name: 'flow.goTo', with: { whenLeaving: 'animateToEnd', flow: 'notice', step: 'quiet' }, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'notice', step: 'ring' } } },
                     { name: 'flow.next', with: { flow: 'default' }, triggers: [{ event: 'keyDown' }] },
                 ],
             },
@@ -918,12 +921,12 @@ describe('1.37 (2026-12-02) — a change between flow steps is said by its conne
         const d = { type: 'svg', animator: { version: '1.36.0', timelines: [{ outTime: 1000 }], flows: [{ name: 'f', steps: [{ name: 'a' }, { name: 'b' }] }],
             actions: [{ name: 'flow.next', with: { flow: 'f', transition: { overlap: 300 } }, triggers: [{ event: 'click' }] }] } };
         const r = convertWireDocument(d);
-        expect(r.applied.map(s => s.to)).toEqual(['1.37']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.37', '1.38']);
         expect(rawAnimator(r.doc).actions).toEqual([{ name: 'flow.next', with: { flow: 'f', transition: { duration: 300 } }, triggers: [{ event: 'click' }] }]);
         expect(validateDocument(r.doc).findings).toEqual([]);
         const back = downgradeWireDocument(r.doc, { a: 1, b: 36, c: 0 });
         expect(back.ok).toBe(false);
         if (back.ok) return;
-        expect(back.blocking.map(s => s.code)).toEqual([PxSchemaChangeCode.leavingAndStopping]);
+        expect(back.blocking.map(s => s.code)).toEqual([PxSchemaChangeCode.oneFromStep, PxSchemaChangeCode.leavingAndStopping]);
     });
 });

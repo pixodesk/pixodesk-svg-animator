@@ -253,7 +253,7 @@
  "animator.actions[]|timeline.start.triggers[].with.shiftKey",
  "animator.actions[]|timeline.start.when",
  "animator.actions[]|timeline.start.when.condition",
- "animator.actions[]|timeline.start.when.flowSteps",
+ "animator.actions[]|timeline.start.when.flowStep",
  "animator.actions[]|timeline.start.with",
  "animator.actions[]|timeline.start.with.timeline",
  "animator.actions[]|timeline.stop.name",

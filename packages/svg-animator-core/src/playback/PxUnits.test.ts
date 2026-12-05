@@ -45,7 +45,7 @@ function bell(): PxDocument {
                 { name: 'flow.next', with: { flow: 'notice' }, triggers: [{ event: 'keyDown' }] },
                 { name: 'timeline.pause', with: { timeline: 'ring' }, triggers: [{ event: 'hoverOut' }] },
                 // 1.29: "at its end, go to hover" is an entry of the list
-                { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'pointer', step: 'press' }] } },
+                { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'pointer', step: 'press' } } },
             ],
         },
         children: [
@@ -245,7 +245,7 @@ describe('a step\'s document', () => {
         // 1.29: the press's "at its end, go to hover" is the flow's entry too
         expect(unitConfigOf(doc, plan.units[1], plan).animator?.actions).toEqual([
             { name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'hoverIn' }] },
-            { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'pointer', step: 'press' }] } },
+            { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'pointer', step: 'press' } } },
         ]);
     });
 
@@ -313,10 +313,11 @@ describe('a step\'s document', () => {
             { name: 'timeline.pause', with: { timeline: 'dip' }, triggers: [{ event: 'click' }] },
         ] } });
         const plan = planOf(doc);
-        // `pointer` plays `grow` (idle, hover) and `dip` (press): each copy at its own steps
+        // `pointer` plays `grow` (idle, hover) and `dip` (press): each copy at its own steps — one entry per step (1.38)
         expect(unitConfigOf(doc, plan.units[1], plan).animator?.actions).toEqual([
-            { name: 'timeline.pause', triggers: [{ event: 'click' }], when: { flowSteps: [{ flow: 'pointer', step: 'idle' }, { flow: 'pointer', step: 'hover' }] } },
-            { name: 'timeline.pause', triggers: [{ event: 'click' }], when: { flowSteps: [{ flow: 'pointer', step: 'press' }] } },
+            { name: 'timeline.pause', triggers: [{ event: 'click' }], when: { flowStep: { flow: 'pointer', step: 'idle' } } },
+            { name: 'timeline.pause', triggers: [{ event: 'click' }], when: { flowStep: { flow: 'pointer', step: 'hover' } } },
+            { name: 'timeline.pause', triggers: [{ event: 'click' }], when: { flowStep: { flow: 'pointer', step: 'press' } } },
         ]);
         // `ambient` and `notice` play neither
         expect(unitConfigOf(doc, plan.units[0], plan).animator?.actions).toBeUndefined();

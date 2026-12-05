@@ -22,7 +22,7 @@
 
 import type { PxActionObject, PxActionRule, PxAnimatorRuntimeConfig, PxFlow, PxFlowStepRef, PxStepTransition } from '../format/PxAnimatorTypes';
 import type { PxRunLists } from './PxUnits';
-import { PxFlowAction, PxStepEvent, flowStepKey, fromStepsOf, isFlowAction } from '../format/PxAnimatorConstants';
+import { PxFlowAction, PxStepEvent, flowStepKey, fromStepOf, isFlowAction } from '../format/PxAnimatorConstants';
 
 /** How a move hands over — the connector's `transition` of the file's actions; none: a cut. @public */
 export interface PxFlowMoveOptions {
@@ -78,14 +78,14 @@ function isFlowRule(rule: PxActionRule): rule is PxActionRule & { action: PxFlow
 }
 
 /** Every way the step `stepId` may go on at its end (1.29; 2026-12-04 — branches): the rules with the event `flowStep.finished`, a
- *  flow action and its entry's `when.flowSteps` naming it — or none (left out: any step), in the list's order, each with its
+ *  flow action and its entry's `when.flowStep` naming it — or none (left out: any step), in the list's order, each with its
  *  `when.condition`. At the step's end the first whose condition holds is taken; none — it holds. @internal */
 export function atEndActionsOf(stepId: string, rules: ReadonlyArray<PxActionRule> | undefined): Array<PxActionObject> {
     const out: Array<PxActionObject> = [];
     for (const rule of rules ?? []) {
         if (rule.event !== PxStepEvent.finished || !isFlowRule(rule)) continue;
-        const from = fromStepsOf(rule);
-        if (from && !from.includes(stepId)) continue;
+        const from = fromStepOf(rule);
+        if (from !== undefined && from !== stepId) continue;
         const end: PxActionObject = { action: rule.action };
         if (rule.flowStep !== undefined) end.flowStep = rule.flowStep;
         if (rule.flow !== undefined) end.flow = rule.flow;
@@ -118,29 +118,30 @@ export function duplicateFlowStepIds(flows: ReadonlyArray<PxFlow> | undefined): 
     return twice;
 }
 
-/** A `flow.goTo` — or an entry's `when.flowSteps` (1.33), an element's `show` — naming a step the file does not have; it is
+/** A `flow.goTo` — or an entry's `when.flowStep` (1.33), an element's `show` — naming a step the file does not have; it is
  *  ignored (PX1114). Steps by KEY. @public @advanced */
 export interface PxFlowStepReferenceIssue {
     /** The step it names. */
     readonly target: string;
-    /** The step it goes on from at its end (`when.flowSteps` of a `flowStep.finished` entry); absent — an event's entry. */
+    /** The step it goes on from at its end (`when.flowStep` of a `flowStep.finished` entry); absent — an event's entry. */
     readonly flowStep?: string;
     /** The steps the file has. */
     readonly ids: ReadonlyArray<string>;
 }
 
-/** Every `flow.goTo` of the rules (the runtime view's `actionRules`) — and every `when.flowSteps`, `showInSteps` — that names
+/** Every `flow.goTo` of the rules (the runtime view's `actionRules`) — and every `when.flowStep`, `showInSteps` — that names
  *  no step of the file (the runtime view's `flowStepViews`). @public @advanced */
 export function flowStepReferenceIssues(cfg: Pick<PxAnimatorRuntimeConfig, 'flowStepViews' | 'actionRules'>, showInSteps: ReadonlyArray<string> = []): Array<PxFlowStepReferenceIssue> {
     const ids = (cfg.flowStepViews ?? []).map(st => st.id);
     const unknown = (target: string | undefined): target is string => target !== undefined && !ids.includes(target);
     const issues: Array<PxFlowStepReferenceIssue> = [];
     for (const rule of cfg.actionRules ?? []) {
-        // a `when.flowSteps` naming no step: the rule waits there for nothing (1.29)
-        for (const id of fromStepsOf(rule) ?? []) if (unknown(id)) issues.push({ target: id, ids });
+        // a `when.flowStep` naming no step: the rule waits there for nothing (1.29)
+        const at = fromStepOf(rule);
+        if (unknown(at)) issues.push({ target: at, ids });
         if (rule.action !== PxFlowAction.goTo || !unknown(rule.flowStep)) continue;
         // a step's end names the step it goes on from — `from`
-        const from = rule.event === PxStepEvent.finished ? fromStepsOf(rule)?.[0] : undefined;
+        const from = rule.event === PxStepEvent.finished ? fromStepOf(rule) : undefined;
         issues.push(from !== undefined ? { target: rule.flowStep, flowStep: from, ids } : { target: rule.flowStep, ids });
     }
     // an element's `show.when.flowSteps` naming no step: never current, so never shown for it (1.31)

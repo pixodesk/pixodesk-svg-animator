@@ -773,16 +773,16 @@ const _ck_PxTimelineSegmentRef: KeysMatch<PxTimelineSegmentRef, _PxTimelineSegme
  * @public
  */
 export interface _PxActionWhen {
-    /** The flow is at one of these steps (1.35: pointers — a flow and a step). None: at any step. WHY a list, always: the
-     *  same `when` as `effects.show`; an entry from two steps is one entry, drawn as two arrows. */
-    flowSteps?: Array<PxFlowStepRef>;
+    /** The flow is at this step (1.35: pointers — a flow and a step). None: at any step. WHY one (1.38 — a list until then): an
+     *  entry is one connector, one arrow from one step; from several steps — an entry each. */
+    flowStep?: PxFlowStepRef;
     /** A formula on variables that must be true — `"var(unlocked)"`, `"calc(var(progress) >= 1)"`. */
     condition?: string;
 }
 
 /** @public @advanced */
 export const PxActionWhenSchema = implementsInterface<_PxActionWhen>()(px.object({
-    flowSteps: px.array(PxFlowStepRefSchema).optional(),
+    flowStep: PxFlowStepRefSchema.optional(),
     condition: px.string().optional(),
 }));
 /** @public */
@@ -791,7 +791,7 @@ const _ck_PxActionWhen: KeysMatch<PxActionWhen, _PxActionWhen> = true;
 
 /**
  * One rule as the engines read it — an entry of `actions` laid flat, one rule per trigger ({@link actionRulesOf}): the
- * action, its event and where it is heard, what it acts on, `from` (the entry's `when.flowSteps`), `behavior` (a stop's
+ * action, its event and where it is heard, what it acts on, `from` (the entry's `when.flowStep`), `behavior` (a stop's
  * `whenStopped`) and the `condition`. NOT a wire shape: the file says {@link _PxActionEntry}.
  * @public @advanced
  */
@@ -813,8 +813,8 @@ export interface _PxActionRule {
     selector?: string;
     /** The event's own fields it must have — see {@link _PxTriggerEventFilter}. */
     with?: _PxTriggerEventFilter;
-    /** Only while a flow is at one of these steps — their KEYS (`flowStepKey`). None: at any step. */
-    from?: ReadonlyArray<string>;
+    /** Only while a flow is at this step — its KEY (`flowStepKey`). None: at any step. */
+    from?: string;
     /** A stop's manner, for this rule alone — its `with.whenStopped`. */
     behavior?: PxStopPlaybackBehavior;
     /** A flow action's hand-over between the two steps — its `with.transition`. */
@@ -842,8 +842,8 @@ export interface _PxConditionRule {
     flowStep?: string;
     /** The flow a stepping action steps through. */
     flow?: string;
-    /** Only while a flow is at one of these steps — none: at any step. */
-    from?: ReadonlyArray<string>;
+    /** Only while a flow is at this step — its key; none: at any step. */
+    from?: string;
     /** A stop's manner, for this rule alone — its `with.whenStopped`. */
     behavior?: PxStopPlaybackBehavior;
     /** A flow action's hand-over between the two steps — its `with.transition`. */

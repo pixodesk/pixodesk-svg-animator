@@ -36,8 +36,8 @@ function buttonDoc(): PxDocument {
             actions: [
                 { name: 'timeline.start', triggers: [{ event: 'load' }] },
                 { name: 'flow.goTo', with: { flow: 'pointer', step: 'press' }, triggers: [{ event: 'click', element: '#btn' }] },
-                // 1.29: "at its end, go to hover" is an entry of the list (1.33: `flowStep.finished`, `when.flowSteps`)
-                { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'pointer', step: 'press' }] } },
+                // 1.29: "at its end, go to hover" is an entry of the list (1.33: `flowStep.finished`, `when.flowStep`)
+                { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'pointer', step: 'press' } } },
             ],
         },
         children: [

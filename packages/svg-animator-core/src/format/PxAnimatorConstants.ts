@@ -101,8 +101,8 @@ export type PxTriggerEvent = typeof PxTriggerEvent[keyof typeof PxTriggerEvent];
 
 /** What a STEP does that an entry of `actions` may wait for (schema 1.29, 2026-11-22) — not a page event, so not in
  *  {@link PxTriggerEvent}: nothing listens to the page for it. `finished` — the step (`from`) reached its end; a flow
- *  action only (`{ "name": "flow.goTo", "with": { "flowStep": "loop" }, "triggers": [ { "event": "flowStep.finished" } ],
- *  "when": { "flowSteps": ["intro"] } }`). WHY an event: "at its end, go there" is a reaction like any other — one list
+ *  action only (`{ "name": "flow.goTo", "with": { "flow": "f", "step": "loop" }, "triggers": [ { "event": "flowStep.finished" } ],
+ *  "when": { "flowStep": { "flow": "f", "step": "intro" } } }`). WHY an event: "at its end, go there" is a reaction like any other — one list
  *  says them all. WHY `flowStep.finished` (`finished` until 1.33): a bare word comes from outside, a dotted name is the
  *  animation's own — and it says WHAT finished. @public */
 export const PxStepEvent = {
@@ -210,11 +210,17 @@ export function materialKey(timeline: string, segment?: string): string {
 export function flowStepKeysOf(refs: unknown): Array<string> {
     const out: Array<string> = [];
     for (const ref of Array.isArray(refs) ? refs : []) {
-        if (!ref || typeof ref !== 'object') continue;
-        const { flow, step } = ref as { flow?: unknown; step?: unknown };
-        if (typeof flow === 'string' && typeof step === 'string' && flow !== '' && step !== '') out.push(flowStepKey(flow, step));
+        const key = flowStepKeyOfRef(ref);
+        if (key !== undefined) out.push(key);
     }
     return out;
+}
+
+/** One step pointer's key — undefined: not one (an entry's `when.flowStep`, 1.38). @internal */
+export function flowStepKeyOfRef(ref: unknown): string | undefined {
+    if (!ref || typeof ref !== 'object') return undefined;
+    const { flow, step } = ref as { flow?: unknown; step?: unknown };
+    return typeof flow === 'string' && typeof step === 'string' && flow !== '' && step !== '' ? flowStepKey(flow, step) : undefined;
 }
 
 /** Step pointers again from their keys — a key of no step is left out. @internal */
@@ -766,8 +772,8 @@ export interface PxTriggerEventSpec {
     readonly selector?: string;
     /** The event's own fields it must have. */
     readonly filter?: PxTriggerEventFilter;
-    /** Only while a flow is at one of these steps (the entry's `from`, 1.29) — none: at any step. */
-    readonly from?: ReadonlyArray<string>;
+    /** Only while a flow is at this step (the entry's `from`, 1.29; one since 1.38) — none: at any step. */
+    readonly from?: string;
     /** A stop entry's own manner (its `with.whenStopped`). */
     readonly behavior?: PxStopPlaybackBehavior;
     /** A stop entry's own jump transition (its `with.jumpTransition`, 1.37). */
@@ -1041,23 +1047,23 @@ function counterpartSpecOf(spec: PxTriggerEventSpec): PxTriggerEventSpec | undef
 }
 
 /** A spec limited to some steps, with a manner and a condition of its own — all part of its key, so it is its own entry. */
-function scopedSpecOf(spec: PxTriggerEventSpec, from: ReadonlyArray<string> | undefined, behavior: PxStopPlaybackBehavior | undefined,
+function scopedSpecOf(spec: PxTriggerEventSpec, from: string | undefined, behavior: PxStopPlaybackBehavior | undefined,
     condition: string | undefined, jumpTransition?: PxJumpTransition): PxTriggerEventSpec {
-    if (!from?.length && behavior === undefined && condition === undefined && jumpTransition === undefined) return spec;
-    const key = [spec.key, from?.length ? 'from:' + from.join(',') : '', behavior !== undefined ? 'how:' + behavior : '',
+    if (from === undefined && behavior === undefined && condition === undefined && jumpTransition === undefined) return spec;
+    const key = [spec.key, from !== undefined ? 'from:' + from : '', behavior !== undefined ? 'how:' + behavior : '',
         jumpTransition !== undefined ? 'jump:' + JSON.stringify(jumpTransition) : '', condition !== undefined ? 'if:' + condition : ''].filter(Boolean).join('|');
     const out: { -readonly [K in keyof PxTriggerEventSpec]: PxTriggerEventSpec[K] } = { ...spec, key };
-    if (from?.length) out.from = [...from];
+    if (from !== undefined) out.from = from;
     if (behavior !== undefined) out.behavior = behavior;
     if (jumpTransition !== undefined) out.jumpTransition = jumpTransition;
     if (condition !== undefined) out.condition = condition;
     return out;
 }
 
-/** The steps a rule is limited to (its entry's `when.flowSteps`) — undefined: none named, it holds at any step. @public @advanced */
-export function fromStepsOf(rule: Pick<PxActionRule, 'from'>): ReadonlyArray<string> | undefined {
-    const list = (Array.isArray(rule.from) ? rule.from : []).filter(id => typeof id === 'string' && id !== '');
-    return list.length ? list : undefined;
+/** The step a rule is limited to (its entry's `when.flowStep`, 1.38) — its key; undefined: none named, it holds at any step.
+ *  @public @advanced */
+export function fromStepOf(rule: Pick<PxActionRule, 'from'>): string | undefined {
+    return typeof rule.from === 'string' && rule.from !== '' ? rule.from : undefined;
 }
 
 /** An entry whose event is a page event — the only kind a page listens for. @public @advanced */
@@ -1072,7 +1078,7 @@ export function isPageEventRule(rule: PxActionRule): rule is PxPageEventRule {
 export function ruleSpecOf(rule: PxPageEventRule): PxTriggerEventSpec {
     // a stop entry's manner and jump transition travel with its event — a flow action's hand-over with its own trigger list
     const stop = rule.action === PxTriggerList.stopPlayback;
-    return scopedSpecOf(triggerSpecOf(ruleEventEntry(rule)), fromStepsOf(rule), stop ? rule.behavior : undefined, rule.condition, stop ? rule.jumpTransition : undefined);
+    return scopedSpecOf(triggerSpecOf(ruleEventEntry(rule)), fromStepOf(rule), stop ? rule.behavior : undefined, rule.condition, stop ? rule.jumpTransition : undefined);
 }
 
 /** The keys of `rules` an action's list may name ({@link allowedTriggerEvents}), each entry's spec recorded in `specs`. */
@@ -1216,7 +1222,7 @@ export function actionRulesOf(entries: PxActionsInput | undefined): Array<PxActi
     for (const entry of Array.isArray(entries) ? entries : []) {
         if (!entry || typeof entry !== 'object' || typeof entry.name !== 'string') continue;
         const target = actionTargetOf(entry);
-        const from = flowStepKeysOf(entry.when?.flowSteps);
+        const from = flowStepKeyOfRef(entry.when?.flowStep);
         const condition = entry.when?.condition;
         for (const trigger of Array.isArray(entry.triggers) ? entry.triggers : []) {
             if (!trigger || typeof trigger !== 'object' || typeof trigger.event !== 'string') continue;
@@ -1228,7 +1234,7 @@ export function actionRulesOf(entries: PxActionsInput | undefined): Array<PxActi
             if (trigger.element !== undefined) rule.element = trigger.element;
             if (trigger.selector !== undefined) rule.selector = trigger.selector;
             if (trigger.with !== undefined) rule.with = trigger.with;
-            if (from.length) rule.from = from;
+            if (from !== undefined) rule.from = from;
             if (target.behavior !== undefined) rule.behavior = target.behavior;
             if (target.transition !== undefined) rule.transition = target.transition;
             if (target.jumpTransition !== undefined) rule.jumpTransition = target.jumpTransition;
@@ -1254,8 +1260,8 @@ export function conditionRulesOf(entries: PxActionsInput | undefined): Array<PxC
         if (target.segment !== undefined) rule.segment = target.segment;
         if (target.flowStep !== undefined) rule.flowStep = target.flowStep;
         if (target.flow !== undefined) rule.flow = target.flow;
-        const from = flowStepKeysOf(entry.when?.flowSteps);
-        if (from.length) rule.from = from;
+        const from = flowStepKeyOfRef(entry.when?.flowStep);
+        if (from !== undefined) rule.from = from;
         if (target.behavior !== undefined) rule.behavior = target.behavior;
         if (target.transition !== undefined) rule.transition = target.transition;
         if (target.jumpTransition !== undefined) rule.jumpTransition = target.jumpTransition;
@@ -1276,9 +1282,10 @@ export function actionEntryOf(rule: PxActionRule): PxActionEntry {
     if (rule.element !== undefined) trigger.element = rule.element;
     if (rule.selector !== undefined) trigger.selector = rule.selector;
     if (rule.with !== undefined) trigger.with = rule.with;
-    const when: { flowSteps?: Array<{ flow: string; step: string }>; condition?: string } = {};
-    const from = fromStepsOf(rule);
-    if (from) when.flowSteps = flowStepRefsOf(from);
+    const when: { flowStep?: { flow: string; step: string }; condition?: string } = {};
+    const from = fromStepOf(rule);
+    const fromRef = from !== undefined ? flowStepOfKey(from) : undefined;
+    if (fromRef) when.flowStep = { flow: fromRef.flow, step: fromRef.step };
     if (rule.condition !== undefined) when.condition = rule.condition;
     const rest = { triggers: [trigger], ...(Object.keys(when).length ? { when } : {}) };
     const stopping = isStopBehavior(rule.behavior) ? rule.behavior : undefined;

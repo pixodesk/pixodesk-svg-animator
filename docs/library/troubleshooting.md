@@ -113,7 +113,7 @@ object.
 | `{ "action": "timeline.start", "event": "load" }` | `{ "name": "timeline.start", "triggers": [{ "event": "load" }] }` — `triggers` is a list, each trigger an object; an entry with two triggers is set off by either |
 | a rule's `"timeline"` · `"flowStep"` · `"flow"` | in `with`: `"with": { "timeline": "spin" }` · `{ "flowStep": "open" }` · `{ "flow": "menu" }` |
 | a rule's `"element"` · `"selector"` · `"with"` (the event's fields) | on its trigger: `{ "event": "click", "element": "#lens" }` · `{ "event": "keyDown", "with": { "key": "Enter" } }` |
-| `"from": "closed"` (one id or a list) | `"when": { "flowSteps": ["closed"] }` — always a list; `when.condition` is new |
+| `"from": "closed"` (one id or a list) | `"when": { "flowStep": { "flow": "f", "step": "closed" } }` — one step (a list until 1.38: an entry from several steps is an entry each); `when.condition` is new |
 | a stop's `"behavior": "animateToStart"` · a go-to's `"behavior": "animateToEnd"` | `"with": { "whenStopped": "animateToStart" }` · `"with": { "flowStep": "…", "whenLeaving": "animateToEnd" }` |
 | the event `"finished"` | `"flowStep.finished"` |
 | a step's `inTime` · `outTime` · `iterations` · `iterationDirection` · `playbackSpeed` · `whenFinished` · `whenLeaving` | the same keys in its `"timelineOptions": { … }` — which also takes `delay` and `whenStopped`; a timeline may say `whenLeaving` too |
@@ -143,7 +143,7 @@ says what happens on an event, and a timeline's own keys say what it does by its
 | `"animator": { "actionTriggers": [ … ] }` | `"animator": { "actions": [ … ] }` — the same rules |
 | a timeline's `"actions": { "timeline.stop": "animateToStart" }` | `"whenStopped": "animateToStart"` on the timeline |
 | a timeline's `"actions": { "outOfView": "continue" }` | `"whenOutOfView": "continue"` on the timeline |
-| a step's `"whenFinished": { "action": "flow.next" }` | an entry `{ "name": "flow.nextOrWrap", "triggers": [{ "event": "flowStep.finished" }], "when": { "flowSteps": ["‹the step›"] } }` (`flow.next` since 1.30 stops on the last step) — the step's `whenFinished` takes only the picture words |
+| a step's `"whenFinished": { "action": "flow.next" }` | an entry `{ "name": "flow.nextOrWrap", "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "‹the flow›", "step": "‹the step›" } } }` (`flow.next` since 1.30 stops on the last step) — the step's `whenFinished` takes only the picture words |
 | the `actionTriggers` prop / option · `disableActionTriggers` | `actions` · `disableActions` |
 | the `actions` prop `{ 'timeline.stop': 'animateToEnd' }` | `timelineOptions={{ whenStopped: 'animateToEnd' }}` — merged, like the rest of the timing |
 | the `actions` prop `{ outOfView: 'continue' }` | `timelineOptions={{ whenOutOfView: 'continue' }}` |
@@ -151,8 +151,8 @@ says what happens on an event, and a timeline's own keys say what it does by its
 | `PxControlMode.actionTriggers` | `PxControlMode.actions` |
 
 New in the same step: a rule could say `from` (only while a flow is at those steps) and `behavior` (its own manner of
-stopping or leaving) — since 1.33 an entry's `when.flowSteps` and `with.whenStopped` / `with.whenLeaving`:
-[Only at some steps](./playback-and-triggers.md#only-at-some-steps--whenflowsteps),
+stopping or leaving) — since 1.33 an entry's `when.flowStep` (`flowSteps` until 1.38) and `with.whenStopped` / `with.whenLeaving`:
+[Only at one step](./playback-and-triggers.md#only-at-one-step--whenflowstep),
 [An entry's own manner](./playback-and-triggers.md#an-entrys-own-manner--whenstopped-and-jumptransition). Stamped 1.28
 files are converted on read.
 

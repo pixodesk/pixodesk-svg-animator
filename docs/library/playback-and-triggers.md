@@ -243,7 +243,7 @@ are converted on read.)
 | `name` | what to do — the table below |
 | `with` | what the action is given — by id, what it acts on, and how — [below](#what-an-action-is-given--with). None: its defaults |
 | `triggers` | the events that set it off — any one of them. Each is an object: its `event` — `load` · `hoverIn` · `hoverOut` · `click` · `pointerDown` · `pointerUp` · `keyDown` · `keyUp`, or `flowStep.finished`: a flow step reached its end ([Moving between steps](#moving-between-steps)) — and where it is heard and with which fields ([below](#an-event-on-one-element-a-page-element-or-a-key)). None: nothing sets it off yet |
-| `when` | what must hold for it to act — all of it: `flowSteps`, a flow is at one of these steps ([Only at some steps](#only-at-some-steps--whenflowsteps)); `condition`, a formula on variables that must be true ([formulas](../format/README.md#bindings--varname-and-calc)). None: it always acts |
+| `when` | what must hold for it to act — all of it: `flowStep`, a flow is at this step ([Only at one step](#only-at-one-step--whenflowstep)); `condition`, a formula on variables that must be true ([formulas](../format/README.md#bindings--varname-and-calc)). None: it always acts |
 
 <!-- px-check schema PxActionEntrySchema values=name -->
 | `name` | Does | Acts while the playback is… | Editor label |
@@ -293,7 +293,7 @@ Two clicks make two toggles — spelt with the entries themselves, no extra key:
 | `keyUp` | it comes up |
 
 One more event is not the page's: `flowStep.finished` (`PxStepEvent`; `finished` until 1.33) — a flow step reached
-its end. Only the flow actions take it, and `when.flowSteps` says which steps
+its end. Only the flow actions take it, and `when.flowStep` says which step
 ([Moving between steps](#moving-between-steps)); a `PxActionEvent` is either kind.
 
 The vocabulary is open: a later interaction (focus, an app event) is a new word for `event`, never a new key.
@@ -718,7 +718,7 @@ the file's own `actions`, moves from step to step.
   "actions": [
     { "name": "timeline.start", "triggers": [ { "event": "load" } ] },
     { "name": "flow.next", "with": { "flow": "button" }, "triggers": [ { "event": "flowStep.finished" } ],
-      "when": { "flowSteps": [ { "flow": "button", "step": "intro" } ] } },
+      "when": { "flowStep": { "flow": "button", "step": "intro" } } },
     { "name": "flow.goTo", "with": { "flow": "button", "step": "success", "transition": { "starts": "whenPreviousStepEnds" } },
       "triggers": [ { "event": "click", "selector": "#save" } ] }
   ]
@@ -767,17 +767,17 @@ starts is not a step's key either: it is the flow's `initialStep` ([Several flow
 
 ### A step's end — `flowStep.finished`
 
-Where a step goes on at its end is an entry like any other, triggered by `flowStep.finished`; `when.flowSteps` names
+Where a step goes on at its end is an entry like any other, triggered by `flowStep.finished`; `when.flowStep` names
 the step:
 
 <!-- px-check values PxFlowAction pkg=core -->
 | Action | The entry | Goes to |
 |---|---|---|
-| `flow.goTo` | `{ "name": "flow.goTo", "with": { "flow": "f", "step": "hover" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowSteps": [{ "flow": "f", "step": "intro" }] } }` | that step |
-| `flow.next` | `{ "name": "flow.next", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowSteps": [{ "flow": "f", "step": "intro" }] } }` | the next step of the flow — on the last, none: it holds |
-| `flow.previous` | `{ "name": "flow.previous", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowSteps": [{ "flow": "f", "step": "intro" }] } }` | the previous one — on the first, none |
+| `flow.goTo` | `{ "name": "flow.goTo", "with": { "flow": "f", "step": "hover" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | that step |
+| `flow.next` | `{ "name": "flow.next", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | the next step of the flow — on the last, none: it holds |
+| `flow.previous` | `{ "name": "flow.previous", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | the previous one — on the first, none |
 | `flow.nextOrWrap` | `{ "name": "flow.nextOrWrap", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }] }` | the next one — after the last, the first: a chain that plays round and round |
-| `flow.previousOrWrap` | `{ "name": "flow.previousOrWrap", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowSteps": [{ "flow": "f", "step": "intro" }] } }` | the previous one — before the first, the last |
+| `flow.previousOrWrap` | `{ "name": "flow.previousOrWrap", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | the previous one — before the first, the last |
 
 - A `flowStep.finished` entry with no `when.flowSteps` is **every** step's end of its flow: a slideshow that steps on by
   itself is one entry — with `flow.next` it stops on its last step, with `flow.nextOrWrap` it starts again.
@@ -836,7 +836,7 @@ and its notification badge each have their own, and both play at once.
 ],
 "actions": [
   { "name": "flow.next", "with": { "flow": "notice" }, "triggers": [ { "event": "flowStep.finished" } ],
-    "when": { "flowSteps": [ { "flow": "notice", "step": "ringing" } ] } }
+    "when": { "flowStep": { "flow": "notice", "step": "ringing" } } }
 ]
 ```
 
@@ -943,11 +943,11 @@ one timeline cut in three segments, a step for each:
   "actions": [
     { "name": "timeline.start", "triggers": [ { "event": "load" } ] },
     { "name": "flow.next", "with": { "flow": "message" }, "triggers": [ { "event": "flowStep.finished" } ],
-      "when": { "flowSteps": [ { "flow": "message", "step": "enter" } ] } },
+      "when": { "flowStep": { "flow": "message", "step": "enter" } } },
     { "name": "flow.goTo", "with": { "flow": "message", "step": "leave", "transition": { "starts": "whenPreviousStepEnds" } },
-      "triggers": [ { "event": "click" } ], "when": { "flowSteps": [ { "flow": "message", "step": "card" } ] } },
+      "triggers": [ { "event": "click" } ], "when": { "flowStep": { "flow": "message", "step": "card" } } },
     { "name": "flow.next", "with": { "flow": "message", "transition": { "duration": 200 } },
-      "triggers": [ { "event": "flowStep.finished" } ], "when": { "flowSteps": [ { "flow": "message", "step": "leave" } ] } }
+      "triggers": [ { "event": "flowStep.finished" } ], "when": { "flowStep": { "flow": "message", "step": "leave" } } }
   ]
 }
 ```
@@ -995,7 +995,7 @@ fish (1.31; `showIn` until 1.33) — or while some material plays (1.35):
 
 ```json
 "children": [
-  { "type": "g", "id": "page1", "effects": { "show": { "when": { "flowSteps": [ { "flow": "deck", "step": "intro" } ] } } } },
+  { "type": "g", "id": "page1", "effects": { "show": { "when": { "flowStep": { "flow": "deck", "step": "intro" } } } } },
   { "type": "g", "id": "page2", "effects": { "show": { "when": { "flowSteps": [ { "flow": "deck", "step": "details" }, { "flow": "deck", "step": "summary" } ] } } } },
   { "type": "g", "id": "splash", "effects": { "show": { "when": { "timelineSegments": [ { "timeline": "fish", "segment": "dive" } ] } } } },
   { "type": "g", "id": "footer" }
@@ -1009,33 +1009,33 @@ screen: while a step finishes its pass before a transition, its content stays; d
 either step shows is shown ([Transitions between steps](#transitions-between-steps)). [The format](../format/README.md#show) has the details. Its `when` is
 the same word as an entry's `when`.
 
-### Only at some steps — `when.flowSteps`
+### Only at one step — `when.flowStep`
 
-`when.flowSteps` limits an entry to some steps: it acts only while a flow is at one of them (1.29; a rule's `from`
-until 1.33).
+`when.flowStep` limits an entry to one step: it acts only while a flow is at it (1.29; a rule's `from` until 1.33; a
+list, `flowSteps`, until 1.38).
 
 ```json
 "actions": [
-  { "name": "flow.goTo", "with": { "flow": "lid", "step": "open" },   "triggers": [ { "event": "click" } ], "when": { "flowSteps": [ { "flow": "lid", "step": "closed" } ] } },
-  { "name": "flow.goTo", "with": { "flow": "lid", "step": "closed" }, "triggers": [ { "event": "click" } ], "when": { "flowSteps": [ { "flow": "lid", "step": "open" } ] } }
+  { "name": "flow.goTo", "with": { "flow": "lid", "step": "open" },   "triggers": [ { "event": "click" } ], "when": { "flowStep": { "flow": "lid", "step": "closed" } } },
+  { "name": "flow.goTo", "with": { "flow": "lid", "step": "closed" }, "triggers": [ { "event": "click" } ], "when": { "flowStep": { "flow": "lid", "step": "open" } } }
 ]
 ```
 
-Read cold: one click opens, the next closes — each entry waits at its own step. `flowSteps` is always a list of
-pointers, `{ flow, step }`; an entry with none acts at every step. Any action takes it — a `timeline.pause` that only
-the loading loop hears is `{ "name": "timeline.pause", "triggers": [{ "event": "click" }], "when": { "flowSteps": [{ "flow": "button", "step": "loading" }] } }`.
-On a `flowStep.finished` entry, it names the steps whose end it is. Beside it, `when.condition` is a formula on
+Read cold: one click opens, the next closes — each entry waits at its own step. `flowStep` is one pointer,
+`{ flow, step }`; an entry with none acts at every step; from several steps — an entry each, one connector each. Any
+action takes it — a `timeline.pause` that only the loading loop hears is `{ "name": "timeline.pause", "triggers": [{ "event": "click" }], "when": { "flowStep": { "flow": "button", "step": "loading" } } }`.
+On a `flowStep.finished` entry, it names the step whose end it is. Beside it, `when.condition` is a formula on
 variables that must be true as well — `"when": { "condition": "calc(var(progress) >= 1)" }`
 ([formulas](../format/README.md#bindings--varname-and-calc)). Only `true` counts: a number, a text, a name with no value
 or a formula that does not parse is not true. The type of `when` is `PxActionWhen`.
 
 **An entry with no triggers** acts at the moment its `when` becomes true — the condition turns true, or the flow arrives
-at one of its `flowSteps` with the condition already true; true when the player starts, it acts once then. It is checked
+at its `flowStep` with the condition already true; true when the player starts, it acts once then. It is checked
 on the next frame after a variable or the step changes, so two entries that are always true cannot spin: one acts per
 frame. A loading step that ends when the page says so:
 
 ```json
-{ "name": "flow.goTo", "with": { "flow": "button", "step": "done" }, "when": { "flowSteps": [{ "flow": "button", "step": "loading" }], "condition": "calc(var(progress) >= 1)" } }
+{ "name": "flow.goTo", "with": { "flow": "button", "step": "done" }, "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "calc(var(progress) >= 1)" } }
 ```
 
 The web player, React and Vue read it, and so does a pre-rendered SVG + JS file; React Native reads no `condition` yet.
@@ -1043,7 +1043,7 @@ The web player, React and Vue read it, and so does a pre-rendered SVG + JS file;
 <!-- px-check schema PxActionWhenSchema -->
 | `when` field | The entry acts only… |
 |---|---|
-| `flowSteps` | while a flow is at one of these steps — pointers `{ flow, step }` |
+| `flowStep` | while a flow is at this step — a pointer `{ flow, step }` |
 | `condition` | while this formula on variables is true — `"var(unlocked)"`, `"calc(var(progress) >= 1)"` |
 
 ### What runs — the page's lists
@@ -1105,7 +1105,7 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | A step's name is unique in its flow, a segment's in its timeline | a pointer from outside names both: `{ flow, step }`, `{ timeline, segment }` |
 | `playFlows` and `playTimelines` do not mix in one request | a timeline beside the flows is a flow of one step |
 | The transform parts of one node are one attribute — `scale` in one flow and `rotate` in another: the first flow keeps both | a group around the node takes the second move, as in SVG itself |
-| An entry applies in every step of its flow | `when.flowSteps` — [Only at some steps](#only-at-some-steps--whenflowsteps) |
+| An entry applies in every step of its flow | `when.flowStep` — [Only at one step](#only-at-one-step--whenflowstep) |
 | `getState()` naming the step | `flow.get()` beside it |
 | `timelineOptions` changing one segment | `timelineOptions` patches the default timeline only; segments are the file's |
 | Exports other than the players — SVG + CSS with no script, Lottie, video | one timeline, whole |
@@ -1288,7 +1288,7 @@ write yourself cannot drift from the four shipped ones:
   returns a `PxResolvedGate`: the `whenOutOfView` behavior and the two sensor numbers, defaulted.
 - **Entries and rules.** The engines do not read the file's entries as written: `actionRulesOf(entries)` lays the
   `actions` list flat, **one rule per trigger** (a `PxActionRule` — the action, its event, where it is heard, what it
-  acts on, `from` = the entry's `when.flowSteps`, `behavior` = a stop's `with.whenStopped`, `jumpTransition` its `with.jumpTransition`, `transition` a flow action's, and the
+  acts on, `from` = the entry's `when.flowStep` (its key), `behavior` = a stop's `with.whenStopped`, `jumpTransition` its `with.jumpTransition`, `transition` a flow action's, and the
   `condition`) — the runtime view's `actionRules`; `actionEntryOf(rule)` turns one rule back into an entry (a
   `PxActionEntry` with one trigger). The entries with no triggers and a `when.condition` are the runtime view's
   `conditionRules` (`conditionRulesOf(entries)`, each a `PxConditionRule`; `conditionEntryOf(rule)` turns one back);
@@ -1307,7 +1307,7 @@ write yourself cannot drift from the four shipped ones:
   `PxFlowTrigger`; the `timeline.playSegment` ones, `PxSegmentTrigger`); `isTriggerEvents(value)` guards an open value; `PX_ALL_TRIGGER_EVENTS` is every page event and
   `PX_FLOW_ACTION_EVENTS` every event a flow action may name — `flowStep.finished` too. `isPageEvent(event)` tells a page
   event from `flowStep.finished`, `isPageEventRule(rule)` a rule the page listens for; `ruleSpecOf(rule)` is that rule's
-  spec — its event, where it is heard, its `from` and `behavior`, all part of its key — and `fromStepsOf(rule)` the steps
+  spec — its event, where it is heard, its `from` and `behavior`, all part of its key — and `fromStepOf(rule)` the step
   its `from` names (none: any step).
 - **Flows.** `isFlowStepEntry(value)` recognises a list entry that can be a step. `flowStepViewsOf(steps, flows)` lays
   each step's `segment` flat on it, keeps its transition segments and marks the step its flow's `initialFlowStep`

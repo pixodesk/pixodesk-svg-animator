@@ -39,7 +39,7 @@ function flowDoc(o: { threeSteps?: boolean; atEnd?: PxStepTransition; aOnce?: bo
             actions: [
                 { name: 'timeline.start', triggers: [{ event: 'load' }] },
                 ...(o.atEnd ? [{ name: 'flow.goTo' as const, with: { flow: 'f', step: 'b', transition: o.atEnd },
-                    triggers: [{ event: 'flowStep.finished' as const }], when: { flowSteps: [{ flow: 'f', step: 'a' }] } }] : []),
+                    triggers: [{ event: 'flowStep.finished' as const }], when: { flowStep: { flow: 'f', step: 'a' } } }] : []),
             ],
         },
         children: [

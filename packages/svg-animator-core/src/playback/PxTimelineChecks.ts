@@ -138,9 +138,10 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
         const action = typeof entry.name === 'string' ? entry.name : undefined;
         const args = isRecord(entry.with) ? entry.with : {};
         const when = isRecord(entry.when) ? entry.when : {};
-        for (const ref of listOf(when.flowSteps)) {
+        const ref = isRecord(when.flowStep) ? when.flowStep : undefined;
+        if (ref) {
             const fn = typeof ref.flow === 'string' ? ref.flow : '', sn = typeof ref.step === 'string' ? ref.step : '';
-            if (!stepKeys.has(flowStepKey(fn, sn))) notFound('flowSteps', describeFlowStepKey(flowStepKey(fn, sn)), action);
+            if (!stepKeys.has(flowStepKey(fn, sn))) notFound('flowStep', describeFlowStepKey(flowStepKey(fn, sn)), action);
         }
         if (typeof args.timeline === 'string' && !timelineNames.has(args.timeline)) notFound('timeline', args.timeline, action);
         if (action === PxTimelineAction.playSegment && typeof args.segment === 'string') {

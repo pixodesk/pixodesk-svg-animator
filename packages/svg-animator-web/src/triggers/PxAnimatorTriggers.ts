@@ -134,9 +134,10 @@ export function wireTriggers(
     const whenFinished = resolveActions(config).whenFinished;
     /** A variable's value now — none without the player's variables (only a formula of constants is true then). */
     const read = (name: string): ReturnType<PxConditionSources['read']> => sources?.read(name);
-    /** A watched entry's `when` now: the flow at one of its steps (none listed: any), and its condition true. */
-    const holdsNow = (rule: PxConditionRule): boolean => (!rule.from?.length || !!flows?.controls.get().some(id => rule.from?.includes(id)))
-        && isConditionTrue(rule.condition, read);
+    /** A flow is at the step `from` (its key) — none named: any step. */
+    const isAtStep = (from: string | undefined): boolean => from === undefined || !!flows?.controls.get().includes(from);
+    /** A watched entry's `when` now: the flow at its step (none named: any), and its condition true. */
+    const holdsNow = (rule: PxConditionRule): boolean => isAtStep(rule.from) && isConditionTrue(rule.condition, read);
     /** A watched entry's action — what an event would do; a component holding the step keeps the flow where it is. */
     const act = (rule: PxConditionRule): void => {
         const moves = flows && !flows.isHeld() ? flows : undefined;
@@ -160,8 +161,8 @@ export function wireTriggers(
      *  the gate; a resume never does either (a paused playback was seen). */
     const fire = (event: string, direct: boolean): void => {
         const spec = trigger.specs.get(event);
-        // an entry limited to some steps (`when.flowSteps`) holds only while a flow is at one of them
-        if (spec?.from && !(flows && flows.controls.get().some(id => spec.from?.includes(id)))) return;
+        // an entry limited to a step (`when.flowStep`, 1.38) holds only while a flow is at it
+        if (!isAtStep(spec?.from)) return;
         // and only while its `when.condition` is true (1.33)
         if (spec?.condition !== undefined && !isConditionTrue(spec.condition, read)) return;
         // the flow actions first — unless a component holds the step (its `flowStep` prop)

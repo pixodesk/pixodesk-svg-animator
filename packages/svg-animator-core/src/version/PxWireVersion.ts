@@ -500,7 +500,39 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         up: (doc) => { upLeavingAndStopping(doc); },
         // No `down`: 1.37 says what 1.36 could not — when a transition starts, a jump's blend.
     },
+    {
+        from: '1.37',
+        to: '1.38',
+        code: PxSchemaChangeCode.oneFromStep,
+        kind: PxWireStepKind.converted,
+        up: (doc) => { upOneFromStep(doc); },
+        // No `down`: 1.37 has no single `when.flowStep`.
+    },
 ];
+
+/** 1.37 → 1.38 (see the step's `code`) — frozen at the words of the two versions: an entry's `when.flowSteps` (a list) becomes
+ *  `when.flowStep` (one) — an entry naming several steps becomes one entry per step, in place; none — left out. @internal */
+export function upOneFromStep(doc: Record<string, unknown>): void {
+    const animator = getAnimatorBlock(doc);
+    const actions = animator?.['actions'];
+    if (!animator || !Array.isArray(actions)) return;
+    animator['actions'] = actions.flatMap((entry: unknown): Array<unknown> => {
+        if (!isWireObject(entry)) return [entry];
+        const when = entry['when'];
+        if (!isWireObject(when) || !('flowSteps' in when)) return [entry];
+        const steps: Array<unknown> = Array.isArray(when['flowSteps']) ? when['flowSteps'] : [];
+        delete when['flowSteps'];
+        if (steps.length <= 1) {
+            if (steps.length === 1) when['flowStep'] = steps[0];
+            return [entry];
+        }
+        return steps.map(step => {
+            const copy: unknown = JSON.parse(JSON.stringify(entry));
+            if (isWireObject(copy) && isWireObject(copy['when'])) copy['when']['flowStep'] = step;
+            return copy;
+        });
+    });
+}
 
 /** 1.36 → 1.37 (see the step's `code`) — frozen at the words of the two versions: an entry's `with.transition.overlap`
  *  becomes `duration`. The keys 1.37 removed are left in place (read as unknown keys — nothing was published). @internal */

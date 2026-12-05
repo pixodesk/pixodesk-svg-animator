@@ -12,7 +12,7 @@ import { PxFlowAction, PxStepEvent, PxTriggerList, PxWhenFinished, actionEntryOf
 import { atEndActionOf, duplicateFlowStepIds, flowStepReferenceIssues } from './PxFlows';
 import { planUnits, switchStepsOf } from './PxUnits';
 
-// 1.29: a step's "at its end, go there" is an entry of `actions` (`flowStep.finished`, `when.flowSteps`) — the helper takes
+// 1.29: a step's "at its end, go there" is an entry of `actions` (`flowStep.finished`, `when.flowStep`) — the helper takes
 // it on the step as `atEnd`, as the tests read it, and writes it as the file has it. 1.35: a step plays a segment of its
 // timeline — the helper takes the segment's range and settings on the step and writes them as a segment named after it.
 type TestStep = { name: string; segment?: Omit<PxTimelineSegment, 'name'>; atEnd?: PxActionObject };
@@ -23,7 +23,7 @@ function flowOf(testSteps: Array<TestStep>, timeline: Record<string, unknown> = 
     const rules: Array<PxActionRule> = [];
     const segments: Array<PxTimelineSegment> = [];
     const steps = testSteps.map(({ atEnd, segment, name }): PxFlowStep => {
-        if (atEnd !== undefined) rules.push({ ...atEnd, event: PxStepEvent.finished, from: [k('f', name)] });
+        if (atEnd !== undefined) rules.push({ ...atEnd, event: PxStepEvent.finished, from: k('f', name) });
         if (!segment) return { name, timeline: 't' };
         const seg = name + segments.length;
         segments.push({ name: seg, ...segment });
@@ -102,11 +102,13 @@ describe('flows — the steps as a flow plays them', () => {
 describe('flows — where a step goes on at its end (1.29: a `flowStep.finished` entry)', () => {
     const entries = actionRulesOf([
         { name: PxTriggerList.startPlayback, triggers: [{ event: 'click' }] },                                                    // not a step's end
-        { name: PxFlowAction.goTo, with: { flow: 'f', step: 'c' }, triggers: [{ event: PxStepEvent.finished }], when: { flowSteps: [{ flow: 'f', step: 'a' }, { flow: 'f', step: 'b' }] } },
+        // 1.38: one step per entry — from a and from b, an entry each
+        { name: PxFlowAction.goTo, with: { flow: 'f', step: 'c' }, triggers: [{ event: PxStepEvent.finished }], when: { flowStep: { flow: 'f', step: 'a' } } },
+        { name: PxFlowAction.goTo, with: { flow: 'f', step: 'c' }, triggers: [{ event: PxStepEvent.finished }], when: { flowStep: { flow: 'f', step: 'b' } } },
         { name: PxFlowAction.next, with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] },                          // no `when`: any step
     ]);
 
-    it('the first entry whose `when.flowSteps` names the step; one with none is every step\'s', () => {
+    it('the first entry whose `when.flowStep` names the step; one with none is every step\'s', () => {
         expect(atEndActionOf(k('f', 'a'), entries)).toEqual({ action: PxFlowAction.goTo, flowStep: k('f', 'c'), flow: 'f' });
         expect(atEndActionOf(k('f', 'b'), entries)).toEqual({ action: PxFlowAction.goTo, flowStep: k('f', 'c'), flow: 'f' });
         expect(atEndActionOf(k('f', 'c'), entries)).toEqual({ action: PxFlowAction.next, flow: 'f' });
@@ -119,7 +121,7 @@ describe('flows — where a step goes on at its end (1.29: a `flowStep.finished`
 });
 
 describe('flows — the ids a go-to may use (PX1114)', () => {
-    // 1.29: a step's end is an entry (`flowStep.finished`, `when.flowSteps`) — the issue names that step
+    // 1.29: a step's end is an entry (`flowStep.finished`, `when.flowStep`) — the issue names that step
     it('reports an event\'s go-to and a step\'s end that name no step; the known ones and the other entries pass', () => {
         const issues = flowStepReferenceIssues({
             flowStepViews: [{ id: k('f', 'intro'), name: 'intro', flow: 'f' }, { id: k('f', 'loop'), name: 'loop', flow: 'f' }],
@@ -127,7 +129,7 @@ describe('flows — the ids a go-to may use (PX1114)', () => {
                 { name: PxTriggerList.startPlayback, triggers: [{ event: 'load' }] },
                 { name: PxFlowAction.goTo, with: { flow: 'f', step: 'loop' }, triggers: [{ event: 'click' }] },
                 { name: PxFlowAction.goTo, with: { flow: 'f', step: 'sucess' }, triggers: [{ event: 'click' }] },
-                { name: PxFlowAction.goTo, with: { flow: 'f', step: 'lop' }, triggers: [{ event: PxStepEvent.finished }], when: { flowSteps: [{ flow: 'f', step: 'intro' }] } },
+                { name: PxFlowAction.goTo, with: { flow: 'f', step: 'lop' }, triggers: [{ event: PxStepEvent.finished }], when: { flowStep: { flow: 'f', step: 'intro' } } },
             ]),
         });
         const ids = [k('f', 'intro'), k('f', 'loop')];
@@ -138,13 +140,14 @@ describe('flows — the ids a go-to may use (PX1114)', () => {
     });
 });
 
-describe('flows — a `when.flowSteps` that names no step (PX1114, 1.29)', () => {
-    it('each unknown step of a `when.flowSteps` is reported — a step of another flow too; the known ones pass', () => {
+describe('flows — a `when.flowStep` that names no step (PX1114, 1.29)', () => {
+    it('each unknown step of a `when.flowStep` is reported — a step of another flow too; the known ones pass', () => {
         const issues = flowStepReferenceIssues({
             flowStepViews: [{ id: k('f', 'intro'), name: 'intro', flow: 'f' }],
             actionRules: actionRulesOf([
-                { name: PxTriggerList.pausePlayback, triggers: [{ event: 'click' }], when: { flowSteps: [{ flow: 'f', step: 'intro' }, { flow: 'f', step: 'gone' }] } },
-                { name: PxFlowAction.next, with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }], when: { flowSteps: [{ flow: 'g', step: 'intro' }] } },
+                { name: PxTriggerList.pausePlayback, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'intro' } } },
+                { name: PxTriggerList.pausePlayback, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'gone' } } },
+                { name: PxFlowAction.next, with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }], when: { flowStep: { flow: 'g', step: 'intro' } } },
             ]),
         });
         expect(issues).toEqual([{ target: k('f', 'gone'), ids: [k('f', 'intro')] }, { target: k('g', 'intro'), ids: [k('f', 'intro')] }]);

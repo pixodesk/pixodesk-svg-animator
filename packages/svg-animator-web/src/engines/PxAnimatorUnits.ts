@@ -240,7 +240,7 @@ function bindUnit(
 ): PxBoundUnit {
     const unit = plan.units[unitIndex];
     const { onPlaybackFinish, onFlowStepChange, conditionSources, ...stepCallbacks } = callbacks ?? {};
-    // told after the flow moves — what a condition entry's `when.flowSteps` reads (1.33)
+    // told after the flow moves — what a condition entry's `when.flowStep` reads (1.33)
     const stepListeners = new Set<() => void>();
     const onStepChange = (listener: () => void): (() => void) => { stepListeners.add(listener); return () => { stepListeners.delete(listener); }; };
     const steps = switchStepsOf(unit, plan, getAnimatorConfig(doc)?.actionRules ?? []);

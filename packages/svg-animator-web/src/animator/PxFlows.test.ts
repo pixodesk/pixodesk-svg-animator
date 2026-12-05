@@ -20,7 +20,7 @@ const createSvgAnimationPlayer: typeof createPlayer = (options) => {
 /** Opacity runs 0 → 1 over content 0…3000 ms, so the opacity says where the playhead is (content ms / 3000). */
 /** The test's states by name, written as the steps of the flow `f` in that order — each with a window or settings plays
  *  a segment of the default timeline named after it, one with none the whole timeline. */
-// 1.33: a step's "at its end, go there" is an entry of `actions` (`flowStep.finished`, `when.flowSteps`); 1.35: its
+// 1.33: a step's "at its end, go there" is an entry of `actions` (`flowStep.finished`, `when.flowStep`); 1.35: its
 // timing is a segment of its timeline — the helper takes both flat on the step, as the tests read it, and writes them as the file has them.
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 /** What a step does at its end, as the test writes it on the step: an entry of `actions` without its triggers and `when`. */
@@ -36,7 +36,7 @@ function doc(byName: Record<string, TestStep>, actions: PxActions = [{ name: 'ti
     };
     const steps: Array<PxFlowStep> = Object.entries(byName).map(([name, { whenFinished, ...options }]) => {
         if (whenFinished === undefined || typeof whenFinished === 'string') return stepOf(name, whenFinished === undefined ? options : { ...options, whenFinished });
-        atEnd.push({ ...whenFinished, triggers: [{ event: PxStepEvent.finished }], when: { flowSteps: [{ flow: 'f', step: name }] } });
+        atEnd.push({ ...whenFinished, triggers: [{ event: PxStepEvent.finished }], when: { flowStep: { flow: 'f', step: name } } });
         return stepOf(name, options);
     });
     return {
@@ -266,9 +266,9 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
 
     const click = (): void => { document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); };
 
-    it('`when.flowSteps` (1.29 `from`): an entry holds only while the flow is at one of its steps', () => {
+    it('`when.flowStep` (1.29 `from`): an entry holds only while the flow is at one of its steps', () => {
         const api = createSvgAnimationPlayer({
-            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click' }], when: { flowSteps: [{ flow: 'f', step: 'loop' }] } }]),
+            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'loop' } } }]),
             container: '#box',
         });
         vi.advanceTimersByTime(100);
@@ -279,7 +279,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(api.flow.get()).toEqual('success');
     });
 
-    it('a `flowStep.finished` entry with no `when.flowSteps` is every step\'s end', () => {
+    it('a `flowStep.finished` entry with no `when.flowStep` is every step\'s end', () => {
         const api = createSvgAnimationPlayer({
             document: doc({ a: { inTime: 0, outTime: 500 }, b: { inTime: 500, outTime: 1000 }, c: { inTime: 1000, outTime: 3000 } },
                 [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),

@@ -40,7 +40,7 @@
 // ============================================================================
 
 import { isCompiledAnimation, PxJumpTransitionSchema, type PxJumpTransition, type PxActionObject, type PxActionRule, type PxAnimationDefinition, type PxCompiledAnimation, type PxDefinitions, type PxDocument, type PxFlowStepView, type PxNode } from '../format/PxAnimatorTypes';
-import { PX_DEFAULT_TIMELINE, PxFlowAction, PxPlaybackDirection, actionEntryOf, conditionEntryOf, flowStepViewsOf, materialKey, unparkedFlowNamesOf, PxStopPlaybackBehavior, PxTriggerList, PxWhenFinished, PxWhenIdle, flowStepIndexAfter, flowStepMoveOf, fromStepsOf, getAnimatorConfig, isPlaybackAction, resolveTimelineEngine } from '../format/PxAnimatorConstants';
+import { PX_DEFAULT_TIMELINE, PxFlowAction, PxPlaybackDirection, actionEntryOf, conditionEntryOf, flowStepViewsOf, materialKey, unparkedFlowNamesOf, PxStopPlaybackBehavior, PxTriggerList, PxWhenFinished, PxWhenIdle, flowStepIndexAfter, flowStepMoveOf, fromStepOf, getAnimatorConfig, isPlaybackAction, resolveTimelineEngine } from '../format/PxAnimatorConstants';
 import { atEndActionsOf } from './PxFlows';
 import type { PxFlowStepEnd, PxFlowSwitchStep } from './PxFlowSwitch';
 import { timelinesOf, timelineWindowsOf, type PxTimelineInfo } from './PxTimelineWindows';
@@ -335,8 +335,8 @@ function rulesForUnit<R extends Pick<PxActionRule, 'action' | 'timeline' | 'flow
                 mine = unit.timelines.includes(timeline);
                 const onIt = unit.steps.filter(s => s.timeline === timeline).map(s => s.id);
                 if (mine && onIt.length < unit.steps.length) {
-                    const named = fromStepsOf(rule);
-                    from = named ? named.filter(id => onIt.includes(id)) : onIt;
+                    const named = fromStepOf(rule);
+                    from = named !== undefined ? onIt.filter(id => id === named) : onIt;
                     mine = from.length > 0;
                 }
             }
@@ -351,7 +351,9 @@ function rulesForUnit<R extends Pick<PxActionRule, 'action' | 'timeline' | 'flow
             continue;
         }
         if (!mine) continue;
-        out.push(from ? { ...rule, timeline: undefined, from: [...from] } : { ...rule, timeline: undefined });
+        // limited to several steps: a rule per step (one `from` each, 1.38) — only one step is current, so only one is heard
+        if (from) for (const id of from) out.push({ ...rule, timeline: undefined, from: id });
+        else out.push({ ...rule, timeline: undefined });
     }
     return out;
 }

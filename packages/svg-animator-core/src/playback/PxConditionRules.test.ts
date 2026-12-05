@@ -14,7 +14,7 @@ import { planUnits, unitConfigOf } from './PxUnits';
 
 const ENTRIES: PxActions = [
     { name: 'timeline.start', triggers: [{ event: 'load' }] },
-    { name: 'flow.goTo', with: { flow: 'f', step: 'done', transition: { starts: 'whenPreviousStepEnds' } }, when: { flowSteps: [{ flow: 'f', step: 'loading' }], condition: 'calc(var(progress) >= 1)' } },
+    { name: 'flow.goTo', with: { flow: 'f', step: 'done', transition: { starts: 'whenPreviousStepEnds' } }, when: { flowStep: { flow: 'f', step: 'loading' }, condition: 'calc(var(progress) >= 1)' } },
     { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, triggers: [{ event: 'click' }], when: { condition: 'var(unlocked)' } },
     { name: 'flow.next', with: { flow: 'f' } },
 ];
@@ -22,7 +22,7 @@ const ENTRIES: PxActions = [
 describe('condition rules (1.33)', () => {
     it('only an entry with no triggers and a condition is watched; it goes back to the same entry', () => {
         const rules = conditionRulesOf(ENTRIES);
-        expect(rules).toEqual([{ action: 'flow.goTo', flowStep: k('f', 'done'), flow: 'f', from: [k('f', 'loading')], transition: { starts: 'whenPreviousStepEnds' }, condition: 'calc(var(progress) >= 1)' }]);
+        expect(rules).toEqual([{ action: 'flow.goTo', flowStep: k('f', 'done'), flow: 'f', from: k('f', 'loading'), transition: { starts: 'whenPreviousStepEnds' }, condition: 'calc(var(progress) >= 1)' }]);
         expect(conditionEntryOf(rules[0])).toEqual({ ...ENTRIES[1], triggers: [] });
         // the one with a trigger is a flat rule, its condition on it
         expect(actionRulesOf(ENTRIES).map(r => r.condition)).toEqual([undefined, 'var(unlocked)']);
@@ -42,7 +42,7 @@ describe('condition rules (1.33)', () => {
         const plan = planUnits(doc);
         const unit = plan?.units[0];
         expect(plan && unit ? getAnimatorConfig(unitConfigOf(doc, unit, plan))?.conditionRules : undefined)
-            .toEqual([{ action: 'flow.goTo', flowStep: k('f', 'done'), flow: 'f', from: [k('f', 'loading')], transition: { starts: 'whenPreviousStepEnds' }, condition: 'calc(var(progress) >= 1)' }]);
+            .toEqual([{ action: 'flow.goTo', flowStep: k('f', 'done'), flow: 'f', from: k('f', 'loading'), transition: { starts: 'whenPreviousStepEnds' }, condition: 'calc(var(progress) >= 1)' }]);
     });
 
     it('a condition holds only when it gives true', () => {

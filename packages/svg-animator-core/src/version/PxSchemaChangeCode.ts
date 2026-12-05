@@ -365,6 +365,14 @@ export enum PxSchemaChangeCode {
      * entry's `transition.overlap` becomes `duration`; the removed keys are read as unknown.
      */
     leavingAndStopping = 36,
+    /**
+     * 1.37 → 1.38 (2026-12-05): an entry's `when` names at most ONE step — `when.flowStep` (`flowSteps`, a list, until
+     * now): an entry is one connector, one arrow from one step; from several steps, an entry each. Left out — at any step,
+     * as before. An element's `show.when.flowSteps` stays a list. A 1.37 file converts on read: an entry whose
+     * `when.flowSteps` lists several steps becomes one entry per step, in place; one step — `when.flowStep`; none — left
+     * out.
+     */
+    oneFromStep = 37,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */
