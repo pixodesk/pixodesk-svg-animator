@@ -12,7 +12,7 @@ import type { PxDocument, PxNode } from '../format/PxAnimatorTypes';
 import { PxDocStage } from '../format/PxDocStage';
 import { prepareDocument } from '../pipeline/PxPrepareDocument';
 import { PX_DEFAULT_TIMELINE, PxTimelineEngine, flowStepKey as k, materialKey } from '../format/PxAnimatorConstants';
-import { attributeOwnersOf, planUnits, stepDocumentOf, unitConfigOf, type PxUnitPlan } from './PxUnits';
+import { attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unitConfigOf, type PxUnitPlan } from './PxUnits';
 import { timelineWindowsOf } from './PxTimelineWindows';
 import { isRecord } from '../schema/PxSchema';
 
@@ -198,6 +198,37 @@ describe('a step\'s document', () => {
         expect(Object.keys(nodeById(shine, 'shine')?.animate ?? {})).toEqual(['x']);
         expect(nodeById(shine, 'bg')?.animate).toBeUndefined();
         expect(unitConfigOf(doc, plan.units[0], plan).animator?.actions).toEqual([{ name: 'timeline.start', triggers: [{ event: 'load' }] }]);
+    });
+
+    // RULE 4 (2026-12-05): a segment takes HOW its timeline plays (speed, ends), not HOW OFTEN — its loop, direction and delay are
+    // its own, else once, forward, none; a step of the whole timeline repeats as its timeline does, without its delay
+    it('rule 4: a segment\'s step repeats only as it says; a whole-timeline step as its timeline, not its delay', () => {
+        const doc: PxDocument = {
+            type: 'svg', viewBox: '0 0 10 10',
+            animator: {
+                timelines: [{
+                    outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate', delay: 300, playbackSpeed: 2, whenFinished: 'jumpToStart',
+                    segments: [
+                        { name: 'bare', inTime: 0, outTime: 1000 },
+                        { name: 'own', inTime: 1000, outTime: 2000, iterations: 3, iterationDirection: 'reverse', delay: 50 },
+                    ],
+                }],
+                flows: [{ name: 'f', steps: [{ name: 'bare', segment: 'bare' }, { name: 'own', segment: 'own' }, { name: 'whole' }] }],
+            },
+            children: [],
+        };
+        const plan = planOf(doc);
+        const claims = attributeOwnersOf(doc, plan);
+        const said = (i: number): Array<unknown> => {
+            const t: unknown = stepDocumentOf(doc, plan, 0, i, claims).animator?.timelines?.[0];
+            return isRecord(t) ? [t.iterations, t.iterationDirection, t.delay, t.playbackSpeed, t.whenFinished] : [];
+        };
+        expect([said(0), said(1), said(2)]).toEqual([
+            [undefined, undefined, undefined, 2, 'jumpToStart'],
+            [3, 'reverse', 50, 2, 'jumpToStart'],
+            ['infinite', 'alternate', undefined, 2, 'jumpToStart'],
+        ]);
+        expect(switchStepsOf(plan.units[0], plan).map(s => s.endless)).toEqual([false, false, true]);
     });
 
     it('a step on another timeline: its part and settings, its own track only — an attribute with no track there has no entry', () => {

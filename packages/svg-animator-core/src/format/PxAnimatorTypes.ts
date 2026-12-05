@@ -1282,7 +1282,9 @@ const PxTimelineEngineSchema = px.enum([PxTimelineEngineSetting.auto, PxTimeline
 /**
  * A TIMELINE SEGMENT (1.35) — a named part of its timeline: where it begins and ends (`inTime` – `outTime`), and any of
  * its timeline's settings it plays differently — how it repeats, its direction, speed and delay, what happens at its end,
- * how it is stopped and how its jumps are made. What it does not say, it takes from its timeline. A
+ * how it is stopped and how its jumps are made. What it does not say: HOW it plays — speed, `whenStopped`, `whenFinished`,
+ * `jumpTransition` — is its timeline's; HOW OFTEN is not — it plays once, forward, with no delay (2026-12-05). A step that
+ * plays a whole timeline plays as the timeline does, loop and direction included, but not its delay. A
  * segment plays nothing by itself: a flow step plays it, or the page (`player.getTimeline(t).playSegment(s)`, the action
  * `timeline.playSegment`). A Lottie marker is one (a name, a time and a length). Only a time timeline has segments.
  * @public
@@ -1303,7 +1305,8 @@ export const PxTimelineSegmentSchema = implementsInterface<PxTimelineSegment>()(
     name: px.string(),
     inTime: px.number(),
     outTime: px.number(),
-    // no stated defaults: what a segment leaves out is its timeline's, not a constant
+    // no stated defaults: speed and the three ends left out are its timeline's; repeats, direction and delay left out are
+    // once, forward, none — said by the rule above, the same for every segment
     playbackSpeed: px.number().optional(),
     delay: px.number().optional(),
     iterations: px.union([px.number(), px.literal('infinite')]).optional(),

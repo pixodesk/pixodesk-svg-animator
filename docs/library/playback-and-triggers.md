@@ -732,9 +732,11 @@ and `"timelineOptions"`; until 1.33 an entry said `"event": "finished"`, `"from"
 were `states` in `stateMachines`, until 2026-11-20 the timeline's `segments`; older files are converted on read.)
 
 **A segment is its timeline with some settings changed** — its part (`inTime` – `outTime`), its repeats, direction,
-speed, delay and end, how it is stopped and how its jumps are made — `PxTimelineSegment`. What it does not say, it takes from
-the timeline (but a timeline's `delay` is waited only when the whole timeline plays). A step plays its material as the
-material says: a step of a whole timeline by the timeline's settings, a step of a segment by the segment's. While a flow
+speed, delay and end, how it is stopped and how its jumps are made — `PxTimelineSegment`. What it does not say: **how it
+plays** — speed, `whenStopped`, `whenFinished`, `jumpTransition` — is the timeline's; **how often** is not — it plays once,
+forward, with no delay. A step plays its material as the material says: a step of a whole timeline by the timeline's
+settings, loop and direction included (its `delay` is waited only when the timeline plays by itself), a step of a segment
+by the segment's. While a flow
 is at a step, **the playback is that step's**: `timeline.start()` plays it, `getDuration()` is its pass, a seek lands
 inside it. A segment of no length (`inTime` = `outTime`) holds that frame.
 
@@ -744,8 +746,8 @@ inside it. A segment of no length (`inTime` = `outTime`) holds that frame.
 | `name` | what steps, `show` and the page call it — unique in its timeline (a later one with a name already used is not read) |
 | `inTime` | where its part of the timeline starts, ms |
 | `outTime` | …and ends |
-| `iterations` | passes, or `"infinite"` (default: the timeline's) |
-| `iterationDirection` | as the timeline's |
+| `iterations` | passes, or `"infinite"` (default: once — never the timeline's) |
+| `iterationDirection` | the direction of its passes (default: `normal` — never the timeline's) |
 | `playbackSpeed` | as the timeline's, on top of the player's speed |
 | `delay` | waited whenever a step of it starts to play, ms. None: no wait — a segment never waits its timeline's `delay` |
 | `whenFinished` | after its last pass, what the picture shows: `hold` · `jumpToStart` · `animateToStart` (default: the timeline's, else `hold`). Going on is an entry's — [a step's end](#a-steps-end--flowstepfinished) |

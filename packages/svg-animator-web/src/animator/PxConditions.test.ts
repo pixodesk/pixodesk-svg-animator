@@ -63,8 +63,9 @@ describe('when.condition (1.33)', () => {
             name: 'flow.goTo', with: { flow: 'f', step: to }, triggers: [{ event: 'flowStep.finished' }],
             when: { flowSteps: [{ flow: 'f', step: 'idle' }], ...(condition !== undefined ? { condition } : {}) },
         });
-        // unlocked → done; progress at 1 → loading; neither — idle stays, finished
-        const branches = [atIdleEnd('done', 'var(unlocked)'), atIdleEnd('loading', 'calc(var(progress) >= 1)')];
+        // unlocked → done; progress at 1 → loading; neither — idle stays, finished. The file starts on load: its first step plays
+        const start: PxActions[number] = { name: 'timeline.start', triggers: [{ event: 'load' }] };
+        const branches = [start, atIdleEnd('done', 'var(unlocked)'), atIdleEnd('loading', 'calc(var(progress) >= 1)')];
         const neither = createSvgAnimationPlayer({ document: doc(branches), container: '#box' });
         vi.advanceTimersByTime(1300);
         expect(neither.flow.get()).toBe('idle');

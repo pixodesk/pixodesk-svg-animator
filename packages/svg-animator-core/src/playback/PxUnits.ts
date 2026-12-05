@@ -390,17 +390,37 @@ const HELD_FRAME_MS = 1;
 const isPictureWord = (v: unknown): v is PxWhenFinished =>
     v === PxWhenFinished.hold || v === PxWhenFinished.jumpToStart || v === PxWhenFinished.animateToStart;
 
-/** A written step's timeline: its part, and what it says over the timeline (repeats, direction, speed, delay, how it is
- *  stopped, its end — an action at its end is the flow's, a finish that blends the switch's: the playback holds). No delay
- *  of the timeline's — only its own; before anything plays, its first frame. */
+/** RULE 4 (2026-12-05): a step of a SEGMENT takes how its timeline plays (speed, when stopped, when finished, jump blend)
+ *  but not how often — its repeats are its own, else once; a step of the whole timeline repeats as its timeline does.
+ *  @internal */
+export function stepIterationsOf(timeline: Readonly<Record<string, unknown>>, step: PxFlowStepView | undefined): unknown {
+    if (step?.segment !== undefined) return step.iterations;
+    return step?.iterations ?? timeline.iterations;
+}
+
+/** RULE 4: a step of a segment plays in its own direction, else forward; a step of the whole timeline — its timeline's.
+ *  @internal */
+export function stepDirectionOf(timeline: Readonly<Record<string, unknown>>, step: PxFlowStepView | undefined): unknown {
+    if (step?.segment !== undefined) return step.iterationDirection;
+    return step?.iterationDirection ?? timeline.iterationDirection;
+}
+
+/** A written step's timeline: its part, and what it says over the timeline (speed, how it is stopped, its end — an action
+ *  at its end is the flow's, a finish that blends the switch's: the playback holds); its repeats and direction by rule 4
+ *  (`stepIterationsOf`, `stepDirectionOf`). No delay of the timeline's — only its own; before anything plays, its first frame. */
 function stepTimeline(timeline: Record<string, unknown>, step: PxFlowStepView, goesOn: boolean): Record<string, unknown> {
     const out = asOnlyTimeline(timeline);
     if (typeof step.inTime === 'number') out.inTime = step.inTime;
     if (typeof step.outTime === 'number') out.outTime = step.outTime;
+    const iterations = stepIterationsOf(timeline, step);
+    const direction = stepDirectionOf(timeline, step);
+    delete out.iterations;
+    delete out.iterationDirection;
+    if (iterations !== undefined) out.iterations = iterations;
+    if (direction !== undefined) out.iterationDirection = direction;
     const start = typeof out.inTime === 'number' ? out.inTime : 0;
-    if (typeof out.outTime === 'number' && out.outTime <= start) { out.outTime = start + HELD_FRAME_MS; out.iterations = 1; }
-    if (step.iterations !== undefined) out.iterations = step.iterations;
-    if (step.iterationDirection !== undefined) out.iterationDirection = step.iterationDirection;
+    // a step of no length holds its first frame — once
+    if (typeof out.outTime === 'number' && out.outTime <= start) { out.outTime = start + HELD_FRAME_MS; out.iterations = step.iterations ?? 1; }
     if (step.playbackSpeed !== undefined) out.playbackSpeed = step.playbackSpeed;
     if (step.whenStopped !== undefined) out.whenStopped = step.whenStopped;
     // it goes on at its end (a `finished` entry, 1.29): the flow's — the playback holds
@@ -558,7 +578,7 @@ export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArr
             return [{ then, ...(wf.transition !== undefined ? { transition: wf.transition } : {}), ...(wf.condition !== undefined ? { condition: wf.condition } : {}) }];
         });
         const timeline = plan.timelines[planned.timeline].timeline;
-        const iterations = step?.iterations ?? timeline.iterations;
+        const iterations = stepIterationsOf(timeline, step);
         const ownStop = step?.whenStopped, ownFinish = step?.whenFinished;
         const stopping = isStopping(ownStop) ? ownStop : isStopping(timeline.whenStopped) ? timeline.whenStopped : undefined;
         const finishing = isPictureWord(ownFinish) ? ownFinish : isPictureWord(timeline.whenFinished) ? timeline.whenFinished : undefined;
