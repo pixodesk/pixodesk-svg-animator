@@ -26,6 +26,7 @@
 // | the flow is in B from the request | `get()`, `onChange` — an event is then read as in B (D7) |
 // | a change RUNS from its request until B's playback starts | its wait, then its window |
 // | a request while one runs — by the RUNNING change's `ifInterrupted` | `switchImmediately`: during the wait the newest wins (back to A: it stays); during the window a new window from the picture where it is, at once. `finishFirst`: queued — every request runs, in order |
+// | a go-to the step the flow is in (2026-12-05) | it plays again from its start — a change from it to itself, its transition from where it is; while a change runs, a request for the step it heads to is nothing |
 // | a next / previous | counted from the step the flow is in — the one last asked for (1.30) |
 // | start | the current step from its start; a change at work settles first |
 // | stop | the change settles in the current step's playback, stopped by its `whenStopped` (B2) |
@@ -424,7 +425,9 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         if (target < 0 || target >= n || disposed) return;
         endJump();
         const running = change;
-        if (!running) { if (target !== index) begin(index, target, transition, atEnd, true); return; }
+        // the current step too (2026-12-05): a go-to it plays it again from its start — a change like any other
+        if (!running) { begin(index, target, transition, atEnd, true); return; }
+        // the step a running change heads to: it starts it from its start already
         if (target === index) return;
         if (shouldFinishFirst(running.tr)) {
             queue.push({ to: target, ...(transition !== undefined ? { tr: transition } : {}) });

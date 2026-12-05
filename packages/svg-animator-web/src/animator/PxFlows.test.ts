@@ -105,14 +105,41 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(api.timeline.getState()).toBe('finished');
     });
 
-    it('an id the file does not have is ignored; going to the current state does nothing', () => {
+    // going to the current state did nothing until 2026-12-05 — it plays it again now (the test after this one)
+    it('an id the file does not have is ignored — the state plays on', () => {
         const api = createSvgAnimationPlayer({ document: doc(THREE), container: '#box' });
+        vi.advanceTimersByTime(300);
         api.flow.goTo('nope');
+        vi.advanceTimersByTime(100);
         expect(api.flow.get()).toEqual('intro');
+        expect(contentMs()).toBeGreaterThan(300);   // not restarted
+    });
+
+    // 2026-12-05: a go-to the current step plays it again — a change from the step to itself
+    it('going to the current step plays it again from its start; no step change is told', () => {
+        const changes: Array<string> = [];
+        const api = createSvgAnimationPlayer({ document: doc(THREE), container: '#box', onFlowStepChange: s => changes.push(s) });
         vi.advanceTimersByTime(300);
         api.flow.goTo('intro');
         vi.advanceTimersByTime(100);
-        expect(contentMs()).toBeGreaterThan(300);   // not restarted
+        expect(api.flow.get()).toEqual('intro');
+        expect(contentMs()).toBeLessThan(200);   // restarted
+        expect(changes).toEqual([]);
+    });
+
+    it('a step whose own end goes to itself plays again — it never rests finished', () => {
+        const api = createSvgAnimationPlayer({
+            document: doc({
+                again: { inTime: 0, outTime: 1000, whenFinished: { name: 'flow.goTo', with: { flow: 'f', step: 'again' } } },
+                other: { inTime: 1000, outTime: 2000 },
+            }),
+            container: '#box',
+        });
+        vi.advanceTimersByTime(1500);
+        expect(api.flow.get()).toEqual('again');
+        expect(api.timeline.getState()).toBe('playing');
+        expect(contentMs()).toBeGreaterThan(300);   // in its second pass, not held at its end
+        expect(contentMs()).toBeLessThan(800);
     });
 
     // 1.30: wrapping is the `…OrWrap` calls' (it was `next` / `previous`'s until then)

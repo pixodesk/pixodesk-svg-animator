@@ -429,8 +429,11 @@ export function SvgAnimationPlayer({
     }, [whole, stepIndex]);
     /** A step was entered by the flow: its playback starts once its tracks are in place. */
     const startOnEnter = useRef(false);
+    /** The step playing, asked for again (2026-12-05): its playback from its start — set once the player is made. */
+    const replayStep = useRef<(() => void) | null>(null);
     const goToStep = (index: number): void => {
-        if (index < 0 || index >= switchSteps.length || index === stepIndex) return;
+        if (index < 0 || index >= switchSteps.length) return;
+        if (index === stepIndex) { replayStep.current?.(); return; }
         startOnEnter.current = true;
         setStep({ of: whole, index });
     };
@@ -599,6 +602,7 @@ export function SvgAnimationPlayer({
     };
     const player = composeApiExtras(api, { ...view, playbackListeners, duration: tracks.duration, iterations: tracks.iterations === Infinity ? 'infinite' : tracks.iterations }, (cb) => { requestAnimationFrame(cb); });
     executor = player.playExecutor;
+    replayStep.current = () => player.timeline.start();
     // the flow's controls (2026-11-22): one flow; a change is a cut (no `transition` on React Native)
     if (switchSteps.length) {
         // past an end: nothing for `next` / `previous`, round for the `…OrWrap` twins (1.30)

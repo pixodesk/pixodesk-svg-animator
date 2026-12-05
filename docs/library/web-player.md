@@ -342,7 +342,7 @@ interface PxTimelineControls {
 // on one that does not, nothing (PX1508): playFlows() plays it.
 interface PxFlowControls {
     goTo(step: string, options?: PxFlowMoveOptions): void; // go to that step and play it (a name the flow lacks
-                                           //   is ignored; the current one does nothing), handed over by
+                                           //   is ignored; the current one plays again from its start), handed over by
                                            //   `options.transition` — none: a cut
     next(options?: PxFlowMoveOptions): void; // the next step; on the last, nothing. While a change runs, counted
                                            //   from where it is heading

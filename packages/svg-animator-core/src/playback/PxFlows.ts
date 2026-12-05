@@ -43,8 +43,8 @@ export interface PxFlowControls {
     nextOrWrap(options?: PxFlowMoveOptions): void;
     /** As {@link previous}, and before the first step the last (1.30). */
     previousOrWrap(options?: PxFlowMoveOptions): void;
-    /** Goes to the step `step` (its name); a name the flow does not have is ignored. Going to the current one does
-     *  nothing. */
+    /** Goes to the step `step` (its name); a name the flow does not have is ignored. Going to the current one plays it
+     *  again from its start. */
     goTo(step: string, options?: PxFlowMoveOptions): void;
     /** The current step's name — none while the flow does not play. */
     get(): string | undefined;

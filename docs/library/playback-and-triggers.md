@@ -882,7 +882,8 @@ is on the [JSON format page](../format/README.md#timelines-segments-and-flows).
 | a component | the `flowSteps` prop — one pointer per flow it holds: `<SvgAnimationPlayer document={saveIcon} flowSteps={[{ flow: 'button', step: status }]} />` (React, Vue) |
 
 `onFlowStepChange(flowStep, previous, flow)` tells the page the step's name, the one it left and the flow's name — the
-Vue event is `flowStepChange`. Going to the current step does nothing; a step the file does not have is ignored and
+Vue event is `flowStepChange`. Going to the current step plays it again from its start (no step change is told); a step
+the file does not have is ignored and
 reported ([PX1114](../diagnostics.md#what-the-document-says)); a flow's handle moves a flow that plays — on one that
 does not, nothing, with a warning ([PX1508](../diagnostics.md#the-props-a-component-was-given)). The flow is in the step asked for
 from the moment the change begins — `get()` and `onFlowStepChange` say it at once — so a next or previous during a
