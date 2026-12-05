@@ -6,7 +6,7 @@
 
 import type { PxFlowControls, PxRunListProps, PxTimelineHandle } from '@pixodesk/svg-animator-core';
 import { toPxDocument, type PxDocumentJson, PxDiagnosticCode, PxDiagnosticKind, type PxAnimationPlayerHandle, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxDiagnostics, getAnimatorConfig, getDefinitions, prepareDocument, PxDocStage, PxFlowAction, PxTimelineEngine, PxWhenFinished, PxWhenIdle, PxOutOfViewBehavior, PxTriggerAction, PxTriggerEvent, PxPlaybackDirection, type PxDocument, type PxNode, type PxPlayExecutor, applyAnimatorConfig, type PxPlaybackOverrideInput, type PxVariablesOptions } from '@pixodesk/svg-animator-core';
-import { applyDeclarativeAction, clampSeekMs, composeApiExtras, resolveActions, forwardPlaybackControls, forwardFlowControls, type PxPlayTarget, showNowOf, type PxShowNow, createRunClock, isValidPlaybackRate, type PxDeclarativeProps, PxPlaybackWorld, resolveDeclarativePlayback, resolvePlaybackWorld, progressSpanMs, seekCeilingMs, type PxControlProps, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent, PxControlMode, resolveControlMode, applyPlaybackOverride, controlModeTakesOverTrigger, PxVariablesRuntime, applyVariablesProp, attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unknownRunNames, flowStepMoveOf, flowStepIndexAfter, flowNameOfUnit, type PxRunLists, type PxUnitPlan } from '@pixodesk/svg-animator-core/engine';
+import { applyDeclarativeAction, clampSeekMs, composeApiExtras, resolveActions, forwardPlaybackControls, forwardFlowControls, type PxPlayTarget, showNowOf, type PxShowNow, createRunClock, isValidPlaybackRate, type PxDeclarativeProps, PxPlaybackWorld, resolveDeclarativePlayback, resolvePlaybackWorld, progressSpanMs, seekCeilingMs, type PxControlProps, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent, PxControlMode, resolveControlMode, applyPlaybackOverride, controlModeTakesOverTrigger, PxVariablesRuntime, applyVariablesProp, attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unknownRunNames, flowStepMoveOf, flowStepIndexAfter, flowNameOfUnit, isConditionTrue, type PxRunLists, type PxUnitPlan } from '@pixodesk/svg-animator-core/engine';
 import { flowStepOfKey } from '@pixodesk/svg-animator-core/internal';
 import { carryPrep, deepEquals, reportDocumentProblems, validateDeprecatedTransformChannels } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics, reportDocumentDiagnostics } from '@pixodesk/svg-animator-core/internal';
@@ -473,8 +473,10 @@ export function SvgAnimationPlayer({
         runClock.seek(Number.isFinite(seekCeiling) ? seekCeiling : tracks.duration);
         runClock.stop();
         progress.value = restingPosition();
-        // a step that goes on at its end (2026-11-22): the flow's — no finish is told
-        const then = switchSteps[stepIndex]?.then;
+        // a step that goes on at its end (2026-11-22): the flow's — no finish is told. Its ways on, in the file's order: the first
+        // whose `when.condition` holds, read off the variables now (2026-12-04: branches at a step's end); none — it stays
+        const end = switchSteps[stepIndex]?.ends.find(e => e.condition === undefined || isConditionTrue(e.condition, name => runtime.valueOf(name)));
+        const then = end?.then;
         // a next / previous past an end of the flow (no `…OrWrap`, 1.30): it stays, finished as usual
         const to = !then ? undefined : 'flowStep' in then ? switchSteps.findIndex(s => s.id === then.flowStep)
             : flowStepIndexAfter(stepIndex, switchSteps.length, { delta: then.step, wrap: then.wrap === true });
