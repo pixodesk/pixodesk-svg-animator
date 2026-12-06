@@ -50,6 +50,8 @@ const TRANSFORM = 'transform';
  * If a keyframe pair straddles a boundary (t=0 or t=duration), inserts an interpolated
  * keyframe at the boundary with the correct value and split easing, so WAAPI sees
  * exact start/end values rather than out-of-range ones.
+ * Every keyframe before the window (or after it): the nearest one's value holds through it — a local value (1.39, one
+ * keyframe at 0) on a segment step that starts later was dropped.
  */
 function clipKeyframesToDuration<V>(
     keyframes: Array<PxCompiledKeyframe<V>>,
@@ -70,6 +72,9 @@ function clipKeyframesToDuration<V>(
                 const easedFrac = kf.easing ? cubicBezier(kf.easing)(localFrac) : localFrac;
                 const { right: rightEasing } = splitEasing(kf.easing, localFrac);
                 result.push({ time: 0, value: lerp(kf.value, next.value, easedFrac), easing: rightEasing });
+            } else if (!next) {
+                // the last keyframe is before the window: its value holds
+                result.push({ time: 0, value: kf.value });
             }
             continue;
         }
@@ -77,6 +82,8 @@ function clipKeyframesToDuration<V>(
         if (t > duration) {
             // If the previous keyframe was in range, interpolate value at t=duration
             const prev = keyframes[i - 1];
+            // the first keyframe is after the window: its value holds from the start
+            if (!prev) result.push({ time: 0, value: kf.value });
             if (prev && prev.time <= duration) {
                 const localFrac = (duration - prev.time) / (t - prev.time);
                 const easedFrac = prev.easing ? cubicBezier(prev.easing)(localFrac) : localFrac;

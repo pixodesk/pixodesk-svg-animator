@@ -92,3 +92,28 @@ describe('convertToWebApiKeyframes — animated `d` path', () => {
         expect(unsupported.has('d')).toBe(false);
     });
 });
+
+// A step that is a segment starting later shifts its timeline's keyframes back: a local value (1.39, one keyframe at 0) lands
+// before the window. Every keyframe before it (or after it): the nearest one's value holds through the window.
+describe('convertToWebApiKeyframes — keyframes all outside the window hold', () => {
+    const opacity = (times: Array<number>): Array<number | string | null | undefined> => {
+        const animDef: PxRuntimeAnimation = { opacity: { kind: PxValueKind.number, keyframes: times.map((time, i) => ({ time, value: i / 10 })) } };
+        return (convertToWebApiKeyframes(animDef, new Set<string>(), { duration: 1000 }).get('opacity') ?? []).map(kf => kf.opacity === undefined ? undefined : Number(kf.opacity));
+    };
+
+    it('one keyframe before the window (a local value on a later segment): its value at the start and the end', () => {
+        expect(opacity([-10])).toEqual([0, 0]);
+    });
+
+    it('two before: the last one\'s value holds', () => {
+        expect(opacity([-30, -10])).toEqual([0.1, 0.1]);
+    });
+
+    it('all after the window: the first one\'s value holds', () => {
+        expect(opacity([1200, 1500])).toEqual([0, 0]);
+    });
+
+    it('a pair across the start still interpolates at 0', () => {
+        expect(opacity([-500, 500])).toEqual([0.05, 0.1, 0.1]);
+    });
+});
