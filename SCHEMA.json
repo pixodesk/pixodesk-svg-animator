@@ -372,6 +372,56 @@
               "timeline": {
                 "type": "string"
               },
+              "value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "pathData": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "pathData"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "offset": {
+                          "type": "number"
+                        },
+                        "color": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "offset",
+                        "color"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "$ref": "#/$defs/TransformParts"
+                  }
+                ]
+              },
               "keyframes": {
                 "type": "array",
                 "items": {

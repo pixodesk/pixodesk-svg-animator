@@ -479,8 +479,10 @@ interface TRANSITION {
     // 2. the transition itself
     duration?: number;                          // ms both steps are on screen, mixed; 0 (default) = a cut
     easing?: string | [number, number, number, number];  // the blend's curve — the file's easing type; none = linear
-    sameAttribute?: 'mixed' | 'nextStepWins' | 'previousStepWins';  // an attribute both steps animate: from one value to
-                                                // the other · the next step's from the first frame · the previous step's until the end
+    sameAttribute?: 'mixed' | 'nextStepWins' | 'previousStepWins';  // an attribute either step moves: from one value to
+                                                // the other · the next step's from the first frame · the previous step's until the end.
+                                                // A step with nothing for it (no keyframes, no local value) takes part with
+                                                // the attribute's shared value (1.39)
     // 3. the previous step during it
     previousStep?: 'playing' | 'frozen';        // goes on playing · stands at its pose
     // 4. the next step during it
@@ -584,9 +586,12 @@ interface ANIMATE {
     };
     // what the attribute does on each of the file's timelines (2026-11-20) — one entry per timeline, by its id. A file
     // with one timeline needs no id and keeps the plain keys above; with several, every timeline has an id and every
-    // keyframe list is here (2026-11-26). On a timeline with no keyframes for it, the attribute has the node's own value
+    // keyframe list is here (2026-11-26). On a timeline with no entry for it, the attribute has the node's own value —
+    // its SHARED value
     byTimeline?: Array<{
         timeline: string;                     // → animator.timelines, by id
+        value?: any;                          // its LOCAL value on this timeline — static, held over the whole timeline
+                                              // (1.39); with `keyframes`, the keyframes play
         keyframes?: ANIMATE['keyframes'];     // counted from that timeline's time 0
         loop?: ANIMATE['loop'];
         autoOrient?: boolean;
@@ -628,7 +633,9 @@ timeline not `parked`, each by itself. A timeline no flow plays is material: it 
 
 A node names timelines only — `byTimeline` says what an animated value does on each timeline (its `keyframes`, from
 that timeline's time 0); a file with one timeline keeps the plain `keyframes` instead. So cutting or regrouping steps
-touches no node. A small file, a button that grows on hover and dips on press:
+touches no node. An attribute that only LOOKS different on a timeline — no motion — says so with a local `value` there
+(1.39): `{ "timeline": "dip", "value": "#1f5fbf" }`; on a timeline with no entry, the node's own (shared) value shows. A
+change between two steps mixes the two values whatever they come from — keyframes, a local value or the shared one. A small file, a button that grows on hover and dips on press:
 
 ```json
 { "type": "svg", "viewBox": "0 0 200 80",
@@ -651,7 +658,7 @@ touches no node. A small file, a button that grows on hover and dips on press:
       "animate": {
         "opacity": { "byTimeline": [
           { "timeline": "grow", "keyframes": [ { "time": 0, "value": 0.8 }, { "time": 150, "value": 1 } ] } ] },
-        "fill": { "byTimeline": [ { "timeline": "dip", "keyframes": [ { "time": 0, "value": "#1f5fbf" } ] } ] } } } ] }
+        "fill": { "byTimeline": [ { "timeline": "dip", "value": "#1f5fbf" } ] } } } ] }
 ```
 
 `byTimeline` works on a node's `animate`, in `definitions.animations` and in the animatable parameters of effects.
@@ -885,7 +892,7 @@ shorthand forms, all built on **named animations** — animations defined once i
 | `loop` | `true` or object | this one property repeats on its own, independent of the whole document's `iterations` — [Per-property loops](#per-property-loops) |
 | `autoOrient` | boolean | translate animations with tangents: rotate the element to face the path — [Motion along a path](#motion-along-a-path) |
 | `alongPathMode` | `sampled` (default) · `offsetPath` | transform only: how a motion path is rendered — as pre-sampled keyframes, or as CSS `offset-path` |
-| `byTimeline` | array of `{ timeline, keyframes?, loop?, autoOrient?, alongPathMode? }` | what the attribute does on the file's named timelines, one entry each (`PxTimelineTrack`) — [Timelines, flows and flow steps](#timelines-segments-and-flows) |
+| `byTimeline` | array of `{ timeline, value?, keyframes?, loop?, autoOrient?, alongPathMode? }` | what the attribute does on the file's named timelines, one entry each (`PxTimelineTrack`): its keyframes, or its local `value` there (1.39) — [Timelines, flows and flow steps](#timelines-segments-and-flows) |
 
 ##### Keyframes
 

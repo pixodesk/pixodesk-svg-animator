@@ -40,7 +40,7 @@
 // ============================================================================
 
 import { isCompiledAnimation, PxJumpTransitionSchema, type PxJumpTransition, type PxActionObject, type PxActionRule, type PxAnimationDefinition, type PxCompiledAnimation, type PxDefinitions, type PxDocument, type PxFlowStepView, type PxNode } from '../format/PxAnimatorTypes';
-import { PX_DEFAULT_TIMELINE, PxFlowAction, PxPlaybackDirection, actionEntryOf, conditionEntryOf, flowStepViewsOf, materialKey, unparkedFlowNamesOf, PxStopPlaybackBehavior, PxTriggerList, PxWhenFinished, PxWhenIdle, flowStepIndexAfter, flowStepMoveOf, fromStepOf, getAnimatorConfig, isPlaybackAction, resolveTimelineEngine } from '../format/PxAnimatorConstants';
+import { PX_DEFAULT_TIMELINE, PxFlowAction, PxPlaybackDirection, actionEntryOf, trackKeyframesOf, conditionEntryOf, flowStepViewsOf, materialKey, unparkedFlowNamesOf, PxStopPlaybackBehavior, PxTriggerList, PxWhenFinished, PxWhenIdle, flowStepIndexAfter, flowStepMoveOf, fromStepOf, getAnimatorConfig, isPlaybackAction, resolveTimelineEngine } from '../format/PxAnimatorConstants';
 import { atEndActionsOf } from './PxFlows';
 import type { PxFlowStepEnd, PxFlowSwitchStep } from './PxFlowSwitch';
 import { timelinesOf, timelineWindowsOf, type PxTimelineInfo } from './PxTimelineWindows';
@@ -234,7 +234,8 @@ function timelinesOfEntry(entry: unknown, timelines: ReadonlyArray<PxTimelineInf
     if (def >= 0 && Array.isArray(entry.keyframes) && entry.keyframes.length > 0) out.push(def);
     if (Array.isArray(entry.byTimeline)) {
         for (const track of entry.byTimeline) {
-            if (!isRecord(track) || typeof track.timeline !== 'string' || !Array.isArray(track.keyframes) || !track.keyframes.length) continue;
+            // keyframes, or a local value (1.39) — both move the attribute there
+            if (!isRecord(track) || typeof track.timeline !== 'string' || !trackKeyframesOf(track)) continue;
             const at = timelines.findIndex(t => t.id === track.timeline);
             if (at >= 0 && !out.includes(at)) out.push(at);
         }

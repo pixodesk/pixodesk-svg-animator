@@ -373,6 +373,13 @@ export enum PxSchemaChangeCode {
      * out.
      */
     oneFromStep = 37,
+    /**
+     * 1.38 → 1.39 (2026-12-06): an attribute can have a LOCAL static value on one timeline — `value` on its `byTimeline`
+     * entry, beside the shared value (the node's own attribute). It plays as a track that holds it over the whole
+     * timeline; with `keyframes` in the same entry, the keyframes play. A change between two steps now mixes an attribute
+     * one side has nothing for with its shared value. Down to 1.38: `value` becomes one keyframe at time 0.
+     */
+    localValue = 38,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

@@ -265,7 +265,8 @@ export function concatChannels(template: PxCompiledAnimation, regions: ReadonlyA
 // | mixed | A's value → B's by the weight; a value that cannot be mixed (two paths of different shape, a word) switches at the middle |
 // | nextStepWins | B's |
 // | previousStepWins | A's |
-// An attribute one side alone animates keeps that side's values.
+// An attribute one side alone has keeps that side's values — only where the other side's shared value cannot be read:
+// the window gives a side with nothing the node's own value (1.39, `PxFlowWindow.ts`).
 // ============================================================================
 
 /** One stretch of a window's side: the channel its document has for the attribute (none — it does not animate it),

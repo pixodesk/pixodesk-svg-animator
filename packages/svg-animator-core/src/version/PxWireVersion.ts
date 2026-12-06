@@ -508,6 +508,14 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         up: (doc) => { upOneFromStep(doc); },
         // No `down`: 1.37 has no single `when.flowStep`.
     },
+    {
+        from: '1.38',
+        to: '1.39',
+        code: PxSchemaChangeCode.localValue,
+        kind: PxWireStepKind.additive,
+        // the same picture: a local value is a track holding one keyframe
+        down: (doc) => { downLocalValue(doc); },
+    },
 ];
 
 /** 1.37 → 1.38 (see the step's `code`) — frozen at the words of the two versions: an entry's `when.flowSteps` (a list) becomes
@@ -573,6 +581,27 @@ function timelineRefHolders(doc: Record<string, unknown>): Array<Record<string, 
     };
     walk(doc['children']);
     return out;
+}
+
+/** 1.39 → 1.38 (see the step's `code`) — frozen at the words of the two versions: a `byTimeline` entry's local `value`
+ *  becomes one keyframe at time 0 (an entry with keyframes keeps them; the value goes). @internal */
+export function downLocalValue(doc: Record<string, unknown>): void {
+    const walk = (v: unknown): void => {
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (!isWireObject(v)) return;
+        const tracks = v['byTimeline'];
+        if (Array.isArray(tracks)) {
+            for (const track of tracks.filter(isWireObject)) {
+                if (!('value' in track)) continue;
+                const value = track['value'];
+                delete track['value'];
+                const keyframes = track['keyframes'];
+                if (!Array.isArray(keyframes) || !keyframes.length) track['keyframes'] = [{ time: 0, value }];
+            }
+        }
+        for (const child of Object.values(v)) walk(child);
+    };
+    walk(doc);
 }
 
 /** Whether a 1.35 document has a timeline really called `default` (then the word is its name, not the alias). */

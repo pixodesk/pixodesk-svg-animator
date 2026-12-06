@@ -15,6 +15,8 @@
 // | a source | a document — a step's (`stepDocumentOf`), or a window's (a change asked for while one plays) — its playback ms at the window's start, its ms per window ms (0: held), how long it plays in the window |
 // | `leaving` | A where it is — playing on, or `frozen` |
 // | `entering` | B from where it starts — playing, or `frozen` |
+// | the shared value | a side with nothing for an attribute the other side has — no track, no local value — takes part with the
+// | | node's own value (1.39, P6): blue → red blends; a value that cannot be read so keeps the other side's (as before) |
 // | the document | the plain document's tree with no `animate`, the window's channels as shared animations bound by element id, one timeline of the window's length, played once, held at its end |
 // ============================================================================
 
@@ -23,6 +25,7 @@ import { getAnimatorConfig, getDefinitions, PX_DEFAULT_ITERATIONS, PxPlaybackDir
 import { PxTimeTimelineSchema } from '../format/PxAnimatorTypes';
 import { normalizeBindings, resolveEasing } from '../animation/PxDefinitions';
 import { windowChannel, type PxWindowPiece } from '../animation/PxRuntimeChannel';
+import { compileStaticChannel } from '../animation/PxDefinitions';
 import { animatorOf } from '../format/PxDocStage';
 import { clamp, cubicBezier, PX_DEFAULT_DURATION_MS } from '../util/PxAnimatorUtil';
 
@@ -109,6 +112,18 @@ function firstTimelineOf(doc: PxDocument): Record<string, unknown> | undefined {
     return isRecord(list[0]) ? list[0] : undefined;
 }
 
+/** Every node of the tree with an `id`, by it — where a side with nothing reads an attribute's shared value. */
+function nodesById(root: unknown): Map<string, Record<string, unknown>> {
+    const out = new Map<string, Record<string, unknown>>();
+    const visit = (node: unknown): void => {
+        if (!isRecord(node)) return;
+        if (typeof node.id === 'string' && !out.has(node.id)) out.set(node.id, node);
+        if (Array.isArray(node.children)) node.children.forEach(visit);
+    };
+    visit(root);
+    return out;
+}
+
 /** The tree with no node's `animate` — the window's channels are bound by element id. */
 function withoutAnimate(node: unknown): unknown {
     if (!isRecord(node)) return node;
@@ -137,8 +152,14 @@ export function flowWindowDocumentOf(base: PxDocument, spec: PxWindowSpec): PxDo
         for (const [prop, ch] of Object.entries(channels)) if (!byProp.has(prop)) byProp.set(prop, ch);
         templates.set(id, byProp);
     }
-    const piecesOf = (side: SideLayout, id: string, prop: string): Array<PxWindowPiece> =>
-        side.pieces.map(p => ({ ch: p.channels.get(id)?.[prop], from: p.from, to: p.to, localMs: p.localMs }));
+    // a side with nothing for the attribute takes part with its shared value (1.39, P6) — none readable: as before
+    const nodes = nodesById(base);
+    const piecesOf = (side: SideLayout, id: string, prop: string): Array<PxWindowPiece> => {
+        const own = side.pieces.map(p => ({ ch: p.channels.get(id)?.[prop], from: p.from, to: p.to, localMs: p.localMs }));
+        if (own.some(p => p.ch)) return own;
+        const shared = compileStaticChannel(prop, nodes.get(id)?.[prop]);
+        return shared ? own.map(p => ({ ...p, ch: shared })) : own;
+    };
 
     const animations: Record<string, Record<string, PxCompiledAnimation>> = {};
     const bindings: Array<Record<string, unknown>> = [];

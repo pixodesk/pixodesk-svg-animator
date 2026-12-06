@@ -157,3 +157,7 @@ Timeline first, flows on top (2026-11-28, docs/library/playback-and-triggers.md)
 ## <a id="pxs37"></a>PXS37 · 1.37 → 1.38
 
 1.37 → 1.38 (2026-12-05): an entry's `when` names at most ONE step — `when.flowStep` (`flowSteps`, a list, until now): an entry is one connector, one arrow from one step; from several steps, an entry each. Left out — at any step, as before. An element's `show.when.flowSteps` stays a list. A 1.37 file converts on read: an entry whose `when.flowSteps` lists several steps becomes one entry per step, in place; one step — `when.flowStep`; none — left out.
+
+## <a id="pxs38"></a>PXS38 · 1.38 → 1.39
+
+1.38 → 1.39 (2026-12-06): an attribute can have a LOCAL static value on one timeline — `value` on its `byTimeline` entry, beside the shared value (the node's own attribute). It plays as a track that holds it over the whole timeline; with `keyframes` in the same entry, the keyframes play. A change between two steps now mixes an attribute one side has nothing for with its shared value. Down to 1.38: `value` becomes one keyframe at time 0.

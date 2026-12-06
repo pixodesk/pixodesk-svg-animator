@@ -367,3 +367,22 @@ describe('a step\'s document', () => {
         expect(opacityOf(stepDocumentOf(doc, plan, 1, 0, claims))).toBeUndefined();   // f1 moves it: f2 does not
     });
 });
+
+// 1.39 (2026-12-06): a local value — `value` on a `byTimeline` entry — is a track that holds it, so the step on its timeline
+// plays it and the attribute is claimed there as by keyframes
+describe('a local value on a timeline', () => {
+    it('the step on its timeline holds it over the whole step; the step on another timeline has no entry for it', () => {
+        const doc = plain({
+            type: 'svg', viewBox: '0 0 10 10',
+            animator: {
+                timelines: [{ name: 't1', outTime: 1000 }, { name: 't2', outTime: 1000 }],
+                flows: [{ name: 'f', steps: [{ name: 'one', timeline: 't1' }, { name: 'two', timeline: 't2' }] }],
+            },
+            children: [{ type: 'rect', id: 'r', width: 10, height: 10, animate: { width: { byTimeline: [{ timeline: 't2', value: 30 }] } } }],
+        });
+        const plan = planOf(doc);
+        const claims = attributeOwnersOf(doc, plan);
+        expect(keyframesOf(stepDocumentOf(doc, plan, 0, 1, claims), 'r', 'width')).toEqual([[0, 30]]);
+        expect(keyframesOf(stepDocumentOf(doc, plan, 0, 0, claims), 'r', 'width')).toBeUndefined();
+    });
+});

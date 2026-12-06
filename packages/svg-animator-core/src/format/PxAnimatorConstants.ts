@@ -1319,6 +1319,20 @@ function isStopBehavior(v: unknown): v is PxStopPlaybackBehavior {
 
 const isRecordValue = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** A `byTimeline` entry's LOCAL value (1.39) as it plays: one keyframe at time 0 — a track that holds it over the whole
+ *  timeline. @internal */
+export function localValueKeyframe<V>(value: V): { time: number; value: V } {
+    return { time: 0, value };
+}
+
+/** A `byTimeline` entry as it plays: its keyframes; none — its local `value` (`localValueKeyframe`); neither —
+ *  `undefined`, the entry says nothing about its timeline. @internal */
+export function trackKeyframesOf(track: unknown): ReadonlyArray<unknown> | undefined {
+    if (!isRecordValue(track)) return undefined;
+    if (Array.isArray(track.keyframes) && track.keyframes.length) return track.keyframes;
+    return track.value !== undefined ? [localValueKeyframe(track.value)] : undefined;
+}
+
 /** The timeline `name` names in `timelines` (1.35) — the first with it; none (or an empty name) is the timeline with no name
  *  (1.36 — the alias `default` until then). None when the file lacks it. @internal */
 export function timelineByName(timelines: ReadonlyArray<unknown> | undefined, name: string | undefined): Record<string, unknown> | undefined {

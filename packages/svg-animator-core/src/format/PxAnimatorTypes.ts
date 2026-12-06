@@ -343,6 +343,8 @@ export interface _PxPropertyAnimation {
 export interface _PxTimelineTrack {
     /** The timeline's `id` — one of `animator.timelines`. */
     timeline: string;
+    /** The attribute's LOCAL value on this timeline — static, held over its whole time (1.39); with `keyframes`, they play. */
+    value?: _PxKeyframeValue;
     keyframes?: Array<_PxKeyframe>;
     loop?: PxLoop | boolean;
     autoOrient?: boolean;
@@ -352,6 +354,7 @@ export interface _PxTimelineTrack {
 /** @public @advanced */
 export const PxTimelineTrackSchema = implementsInterface<_PxTimelineTrack>()(px.object({
     timeline: px.string(),
+    value: PxKeyframeValueSchema.optional(),
     keyframes: px.array(PxKeyframeSchema).optional(),
     loop: px.union([PxLoopSchema, px.boolean()]).optional(),
     autoOrient: px.boolean().optional(),

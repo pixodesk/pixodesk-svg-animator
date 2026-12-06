@@ -55,9 +55,11 @@ function paramFor(param: Record<string, unknown>, timeline: string | undefined):
     const { keyframes, value, ...rest } = plain;
     // a track with no keyframes is no track (2026-11-22: a track holds keyframes only)
     if (isRecord(track) && Array.isArray(track.keyframes) && track.keyframes.length) {
-        const { timeline: _t, ...own } = track;
+        const { timeline: _t, value: _v, ...own } = track;
         return { ...rest, ...own };
     }
+    // a local value (1.39): the parameter's value on this timeline
+    if (isRecord(track) && track.value !== undefined) return { ...rest, value: track.value };
     // no track here: the parameter's own value — its `value`, else its first keyframe's
     const first = Array.isArray(keyframes) && isRecord(keyframes[0]) ? keyframes[0].value : undefined;
     return value !== undefined ? { ...rest, value } : first !== undefined ? { ...rest, value: first } : rest;

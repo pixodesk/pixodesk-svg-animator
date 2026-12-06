@@ -8,6 +8,7 @@
  "animate|2{*}.byTimeline[].keyframes",
  "animate|2{*}.byTimeline[].loop",
  "animate|2{*}.byTimeline[].timeline",
+ "animate|2{*}.byTimeline[].value",
  "animate|2{*}.keyframes",
  "animate|2{*}.keyframes[].easing",
  "animate|2{*}.keyframes[].tangentIn",

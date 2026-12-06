@@ -13,7 +13,7 @@ import {
     applyWireSteps, applyWireStepsDown, PX_WIRE_BASELINE_VERSION, downgradeWireDocument, compareWireVersion, convertWireDocument, formatWireVersion,
     parseWireVersion, PX_WIRE_STEPS, PX_WIRE_VERSION, readWireVersion, wireVersionAdvice,
     PxWireStepKind, PxWireVersionRelation, type PxWireVersionStep, upFlowWords, upActionsList, downActionsList, downFlowEnds, downShowIn,
-    upActionsAndFlowsShape, upStepSegments, upTimelineFirstFlows, upTimelineLeftOut, downTimelineLeftOut, upLeavingAndStopping,
+    upActionsAndFlowsShape, upStepSegments, upTimelineFirstFlows, upTimelineLeftOut, downTimelineLeftOut, upLeavingAndStopping, downLocalValue,
 } from './PxWireVersion';
 import { isRecord, PxValidationFindingKind } from '../schema/PxSchema';
 import { validateDocument } from '../format/PxAnimatorTypes';
@@ -636,7 +636,7 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.38.0',
+                version: '1.39.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -758,7 +758,7 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.38.0',
+                version: '1.39.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },
@@ -928,5 +928,30 @@ describe('1.37 (2026-12-02) — a change between flow steps is said by its conne
         expect(back.ok).toBe(false);
         if (back.ok) return;
         expect(back.blocking.map(s => s.code)).toEqual([PxSchemaChangeCode.oneFromStep, PxSchemaChangeCode.leavingAndStopping]);
+    });
+});
+
+describe('1.39 (2026-12-06) — a local value: `value` on a `byTimeline` entry', () => {
+    const at139 = (): Record<string, unknown> => ({
+        type: 'svg', animator: { version: '1.39.0', timelines: [{ name: 't1' }, { name: 't2' }] },
+        children: [{ type: 'rect', id: 'r', fill: 'blue', animate: { fill: { byTimeline: [
+            { timeline: 't2', value: 'red' },
+            { timeline: 't1', value: 'green', keyframes: [{ time: 0, value: 'gold' }, { time: 500, value: 'white' }] },
+        ] } } }],
+    });
+
+    it('it is in the schema — a file with one reads with no finding', () => {
+        expect(validateDocument(at139()).errors).toEqual([]);
+    });
+
+    it('down to 1.38: a local value becomes one keyframe at time 0; an entry with keyframes keeps them, its value goes', () => {
+        const doc = at139();
+        downLocalValue(doc);
+        const children = doc['children'];
+        const rect = Array.isArray(children) && isRecord(children[0]) ? children[0] : {};
+        expect(rect['animate']).toEqual({ fill: { byTimeline: [
+            { timeline: 't2', keyframes: [{ time: 0, value: 'red' }] },
+            { timeline: 't1', keyframes: [{ time: 0, value: 'gold' }, { time: 500, value: 'white' }] },
+        ] } });
     });
 });

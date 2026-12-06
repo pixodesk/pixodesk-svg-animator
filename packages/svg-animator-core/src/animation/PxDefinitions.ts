@@ -6,7 +6,7 @@
 
 import { isCompiledAnimation, PxKeyframeValueSchema, PxNormalizedPathValueSchema, PxPathDataValueSchema, PxTransformPartsSchema, type PxDocument, type PxAnimationDefinition, type PxBezierPath, type PxCompiledAnimation, type PxCompiledKeyframe, type PxCubicBezier, type PxDefinitions, type PxElementAnimation, type PxKeyframe, type PxLoop, type PxNode, type PxPathValue, type PxPropertyAnimation, type PxRgba, type PxTransformParts } from '../format/PxAnimatorTypes';
 import { getBindings, getDefinitions, PxAlongPathMode, PxValueKind, TRANSFORM_ATTR } from '../format/PxAnimatorConstants';
-import { getAnimatorConfig, PxTimelineEngine, PxLoopDirection, PxLoopRepeatAt } from '../format/PxAnimatorConstants';
+import { getAnimatorConfig, localValueKeyframe, PxTimelineEngine, PxLoopDirection, PxLoopRepeatAt } from '../format/PxAnimatorConstants';
 import { bezierToSvgPath, camelCaseToKebabWordIfNeeded, clamp, composeTransformParts, cubicBezier, interpolateBeziers, interpolateColor, interpolateNum, interpolateVec, isCamelCaseWord, parseColor, parseTransformParts, remap, reverseEasing, splitEasing, toRGBA } from '../util/PxAnimatorUtil';
 import { evaluateMotionPathSegment, sampleMotionPathKeyframes, type MotionPathMaterializationOptions, type MotionPathSegments } from '../materialize/PxMotionPath';
 import { mergeStaticTransformIntoAnimDef } from './PxStaticTransformMerge';
@@ -785,9 +785,10 @@ function splitTimelineTracks(animDef: PxAnimationDefinition): { plain: PxAnimati
         const { byTimeline, ...own } = anim;
         plain[propName] = own;
         for (const track of byTimeline) {
-            const { timeline, ...rest } = track;
+            const { timeline, value, ...rest } = track;
             const def = tracks.get(timeline) ?? {};
-            def[propName] = rest;
+            // a local value (1.39): a track that holds it — one keyframe
+            def[propName] = value !== undefined && !rest.keyframes?.length ? { ...rest, keyframes: [localValueKeyframe(value)] } : rest;
             tracks.set(timeline, def);
         }
     }

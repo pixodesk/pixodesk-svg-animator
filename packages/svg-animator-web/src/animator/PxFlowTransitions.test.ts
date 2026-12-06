@@ -396,3 +396,68 @@ describe('a jump that blends — a timeline\'s `jumpTransition` (2026-12-02)', (
         expect(contentMs()).toBeLessThan(1000);
     });
 });
+
+// A LOCAL VALUE (1.39, 2026-12-06): `value` on a `byTimeline` entry — the attribute's static value on that timeline. A change
+// between steps on two timelines mixes it with the shared value (the node's own) when the other side has nothing (P6).
+describe('a local value on one timeline — `byTimeline[].value` (1.39)', () => {
+    fakeTimers();
+
+    /** Two timelines, a step each: `one` on `t1`, `two` on `t2`. `width` is 10 shared, 30 on `t2`; `height` (when asked)
+     *  runs 10 → 50 on `t1`. */
+    const twoTimelines = (o: { heightOnT1?: boolean } = {}): PxDocument => ({
+        type: 'svg', viewBox: '0 0 100 100',
+        animator: {
+            timelines: [{ name: 't1', engine: 'js', outTime: 1000, iterations: 'infinite' }, { name: 't2', engine: 'js', outTime: 1000, iterations: 'infinite' }],
+            flows: [{ name: 'f', steps: [{ name: 'one', timeline: 't1' }, { name: 'two', timeline: 't2' }] }],
+            actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        },
+        children: [{
+            type: 'rect', id: 'r', width: 10, height: 10,
+            animate: {
+                width: { byTimeline: [{ timeline: 't2', value: 30 }] },
+                ...(o.heightOnT1 ? { height: { byTimeline: [{ timeline: 't1', keyframes: [{ time: 0, value: 10 }, { time: 1000, value: 50 }] }] } } : {}),
+            },
+        }],
+    });
+    const attr = (name: string): number => Number(document.querySelector('rect')?.getAttribute(name));
+
+    it('its timeline shows the local value, the other the shared one — a cut switches at once', () => {
+        const api = createSvgAnimationPlayer({ document: twoTimelines(), container: '#box' });
+        vi.advanceTimersByTime(100);
+        expect(attr('width')).toBe(10);
+        api.flow.goTo('two');
+        vi.advanceTimersByTime(100);
+        expect(attr('width')).toBe(30);
+        api.flow.goTo('one');
+        vi.advanceTimersByTime(100);
+        expect(attr('width')).toBe(10);
+    });
+
+    it('a `duration`: the shared value blends to the local one, and back (P6)', () => {
+        const api = createSvgAnimationPlayer({ document: twoTimelines(), container: '#box' });
+        vi.advanceTimersByTime(100);
+        api.flow.goTo('two', { transition: { duration: 400 } });
+        vi.advanceTimersByTime(200);                       // the window's middle: half each
+        expect(attr('width')).toBeGreaterThan(15);
+        expect(attr('width')).toBeLessThan(25);
+        vi.advanceTimersByTime(300);
+        expect(attr('width')).toBe(30);
+        api.flow.goTo('one', { transition: { duration: 400 } });
+        vi.advanceTimersByTime(200);
+        expect(attr('width')).toBeGreaterThan(15);
+        expect(attr('width')).toBeLessThan(25);
+        vi.advanceTimersByTime(300);
+        expect(attr('width')).toBe(10);
+    });
+
+    it('an attribute one step animates blends to the shared value of the step with nothing — no pop at the end (P6)', () => {
+        const api = createSvgAnimationPlayer({ document: twoTimelines({ heightOnT1: true }), container: '#box' });
+        vi.advanceTimersByTime(500);                       // height ~30 on t1
+        api.flow.goTo('two', { transition: { duration: 400, previousStep: 'frozen' } });
+        vi.advanceTimersByTime(200);                       // half way from ~30 to the shared 10
+        expect(attr('height')).toBeGreaterThan(15);
+        expect(attr('height')).toBeLessThan(25);
+        vi.advanceTimersByTime(300);
+        expect(attr('height')).toBe(10);
+    });
+});
