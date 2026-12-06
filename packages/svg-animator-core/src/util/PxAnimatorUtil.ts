@@ -412,6 +412,54 @@ export const PX_TRANSFORM_FN_NAMES = new Set(["translate", "rotate", "scale", "s
 /** @internal */
 export const PX_PCT_BASED_ATTR_NAMES = new Set(["offset-distance", "offsetDistance"]);
 
+/** An attribute's initial value (SVG / CSS) and whether it inherits. @internal */
+export interface PxAttributeInitial {
+    readonly value: number | string | PxTransformParts | ReadonlyArray<number>;
+    readonly inherits: boolean;
+}
+
+/**
+ * What an attribute a node leaves unwritten reads as (kebab names) — its SVG / CSS initial value; an inherited one takes an
+ * ancestor's value first. What a change between two steps blends from when one side has nothing for it (1.39, P6).
+ *
+ * | Left out | Why |
+ * |---|---|
+ * | `stroke` (`none`), `stroke-dasharray` (`none`), `rx` / `ry` (`auto`) | nothing to blend from — the other side's value holds, as before |
+ * | `width` / `height`, `font-size`, `letter-spacing` | the initial value depends on the element or the page |
+ * | `d`, `points` | no initial shape |
+ * @internal
+ */
+export const PX_ATTRIBUTE_INITIAL_VALUES: ReadonlyMap<string, PxAttributeInitial> = new Map<string, PxAttributeInitial>([
+    ['opacity', { value: 1, inherits: false }],
+    ['fill-opacity', { value: 1, inherits: true }],
+    ['stroke-opacity', { value: 1, inherits: true }],
+    ['stop-opacity', { value: 1, inherits: false }],
+    ['flood-opacity', { value: 1, inherits: false }],
+    ['fill', { value: '#000000', inherits: true }],
+    ['color', { value: '#000000', inherits: true }],
+    ['stop-color', { value: '#000000', inherits: false }],
+    ['flood-color', { value: '#000000', inherits: false }],
+    ['lighting-color', { value: '#ffffff', inherits: false }],
+    ['stroke-width', { value: 1, inherits: true }],
+    ['stroke-dashoffset', { value: 0, inherits: true }],
+    ['stroke-miterlimit', { value: 4, inherits: true }],
+    ['x', { value: 0, inherits: false }],
+    ['y', { value: 0, inherits: false }],
+    ['cx', { value: 0, inherits: false }],
+    ['cy', { value: 0, inherits: false }],
+    ['r', { value: 0, inherits: false }],
+    ['x1', { value: 0, inherits: false }],
+    ['y1', { value: 0, inherits: false }],
+    ['x2', { value: 0, inherits: false }],
+    ['y2', { value: 0, inherits: false }],
+    ['offset-distance', { value: 0, inherits: false }],
+    ['transform', { value: {}, inherits: false }],
+    ['translate', { value: [0, 0], inherits: false }],
+    ['scale', { value: [1, 1], inherits: false }],
+    ['rotate', { value: 0, inherits: false }],
+    ['skew', { value: 0, inherits: false }],
+]);
+
 /**
  * Compose a `PxTransformParts` record into a single SVG/CSS transform string in
  * the canonical order:

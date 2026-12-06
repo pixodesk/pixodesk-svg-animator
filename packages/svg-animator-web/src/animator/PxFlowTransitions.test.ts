@@ -460,4 +460,93 @@ describe('a local value on one timeline — `byTimeline[].value` (1.39)', () => 
         vi.advanceTimersByTime(300);
         expect(attr('height')).toBe(10);
     });
+
+    // 2026-12-06: the node may leave its shared value unwritten — it is the attribute's default (opacity 1, no transform), or
+    // for an inherited one (fill) its parent's
+    /** `r` writes no `opacity`, `fill` or `transform`; on `t2` they are 0, blue, translate 40 — the group's fill is red. */
+    const unwritten = (): PxDocument => ({
+        type: 'svg', viewBox: '0 0 100 100',
+        animator: {
+            timelines: [{ name: 't1', engine: 'js', outTime: 1000, iterations: 'infinite' }, { name: 't2', engine: 'js', outTime: 1000, iterations: 'infinite' }],
+            flows: [{ name: 'f', steps: [{ name: 'one', timeline: 't1' }, { name: 'two', timeline: 't2' }] }],
+            actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        },
+        children: [{
+            type: 'g', fill: '#ff0000',
+            children: [{
+                type: 'rect', id: 'r', width: 10, height: 10,
+                animate: {
+                    opacity: { byTimeline: [{ timeline: 't2', value: 0 }] },
+                    fill: { byTimeline: [{ timeline: 't2', value: '#0000ff' }] },
+                    transform: { byTimeline: [{ timeline: 't2', value: { translate: [40, 0] } }] },
+                },
+            }],
+        }],
+    });
+    const rect = (): Element | null => document.querySelector('rect');
+    /** The rect's opacity — no attribute: 1. */
+    const opacity = (): number => { const v = rect()?.getAttribute('opacity'); return v === null || v === undefined ? 1 : Number(v); };
+    /** The rect's own fill, its red and blue — no attribute: the group's red. */
+    const redBlue = (): [number, number] => {
+        const v = rect()?.getAttribute('fill');
+        if (v === null || v === undefined) return [255, 0];
+        const hex = /^#([0-9a-f]{2})[0-9a-f]{2}([0-9a-f]{2})/i.exec(v);
+        if (hex) return [parseInt(hex[1], 16), parseInt(hex[2], 16)];
+        const rgb = /(\d+(?:\.\d+)?)\D+(\d+(?:\.\d+)?)\D+(\d+(?:\.\d+)?)/.exec(v);
+        return rgb ? [Number(rgb[1]), Number(rgb[3])] : [NaN, NaN];
+    };
+    /** The rect's x offset — no transform: 0. */
+    const shiftX = (): number => { const v = rect()?.getAttribute('transform'); const m = v ? /translate\(\s*(-?[\d.]+)/.exec(v) : null; return m ? Number(m[1]) : 0; };
+
+    it('an unwritten shared value reads as the default: the other timeline shows opacity 1, not the local 0; a duration fades 1 → 0 and back', () => {
+        const api = createSvgAnimationPlayer({ document: unwritten(), container: '#box' });
+        vi.advanceTimersByTime(100);
+        expect([opacity(), shiftX()]).toEqual([1, 0]);
+        api.flow.goTo('two', { transition: { duration: 400 } });
+        vi.advanceTimersByTime(200);
+        expect(opacity()).toBeGreaterThan(0.3);
+        expect(opacity()).toBeLessThan(0.7);
+        expect(shiftX()).toBeGreaterThan(10);
+        expect(shiftX()).toBeLessThan(30);
+        vi.advanceTimersByTime(300);
+        expect([opacity(), shiftX()]).toEqual([0, 40]);
+        api.flow.goTo('one', { transition: { duration: 400 } });
+        vi.advanceTimersByTime(200);
+        expect(opacity()).toBeGreaterThan(0.3);
+        expect(opacity()).toBeLessThan(0.7);
+        vi.advanceTimersByTime(300);
+        expect([opacity(), shiftX()]).toEqual([1, 0]);
+    });
+
+    it('an inherited attribute (fill) unwritten on the node: the blend starts from the parent\'s', () => {
+        const api = createSvgAnimationPlayer({ document: unwritten(), container: '#box' });
+        vi.advanceTimersByTime(100);
+        api.flow.goTo('two', { transition: { duration: 400 } });
+        vi.advanceTimersByTime(200);                       // half way from the group's red to blue
+        const [red, blue] = redBlue();
+        expect(red).toBeGreaterThan(60);
+        expect(red).toBeLessThan(200);
+        expect(blue).toBeGreaterThan(60);
+        expect(blue).toBeLessThan(200);
+    });
+
+    it('other attributes: an unwritten stroke width blends from its default 1; a stroke of `none` (nothing to blend) switches without a fault', () => {
+        const doc = unwritten();
+        const group = doc.children?.[0];
+        const r = group?.children?.[0];
+        if (!r) throw new Error('no rect');
+        Object.assign(r, { stroke: 'none', animate: {
+            strokeWidth: { byTimeline: [{ timeline: 't2', value: 5 }] },
+            stroke: { byTimeline: [{ timeline: 't2', value: '#ff0000' }] },
+        } });
+        const api = createSvgAnimationPlayer({ document: doc, container: '#box' });
+        vi.advanceTimersByTime(100);
+        api.flow.goTo('two', { transition: { duration: 400 } });
+        vi.advanceTimersByTime(200);
+        const width = Number(rect()?.getAttribute('stroke-width'));
+        expect(width).toBeGreaterThan(2);
+        expect(width).toBeLessThan(4);
+        vi.advanceTimersByTime(300);
+        expect([Number(rect()?.getAttribute('stroke-width')), rect()?.getAttribute('stroke')?.replace(/\s/g, '')]).toEqual([5, expect.stringMatching(/^(#ff0000|rgba?\(255,0,0(,1)?\))$/i)]);
+    });
 });

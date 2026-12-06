@@ -16,7 +16,8 @@
 // | `leaving` | A where it is — playing on, or `frozen` |
 // | `entering` | B from where it starts — playing, or `frozen` |
 // | the shared value | a side with nothing for an attribute the other side has — no track, no local value — takes part with the
-// | | node's own value (1.39, P6): blue → red blends; a value that cannot be read so keeps the other side's (as before) |
+// | | node's own value (1.39, P6): blue → red blends. Unwritten: an ancestor's for an inherited attribute (fill), else the
+// | | attribute's initial value (opacity 1, no transform — `PX_ATTRIBUTE_INITIAL_VALUES`); none (stroke `none`): the other side's |
 // | the document | the plain document's tree with no `animate`, the window's channels as shared animations bound by element id, one timeline of the window's length, played once, held at its end |
 // ============================================================================
 
@@ -27,7 +28,7 @@ import { normalizeBindings, resolveEasing } from '../animation/PxDefinitions';
 import { windowChannel, type PxWindowPiece } from '../animation/PxRuntimeChannel';
 import { compileStaticChannel } from '../animation/PxDefinitions';
 import { animatorOf } from '../format/PxDocStage';
-import { clamp, cubicBezier, PX_DEFAULT_DURATION_MS } from '../util/PxAnimatorUtil';
+import { camelCaseToKebabWordIfNeeded, clamp, cubicBezier, kebabToCamelCaseWord, PX_ATTRIBUTE_INITIAL_VALUES, PX_DEFAULT_DURATION_MS } from '../util/PxAnimatorUtil';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -112,16 +113,45 @@ function firstTimelineOf(doc: PxDocument): Record<string, unknown> | undefined {
     return isRecord(list[0]) ? list[0] : undefined;
 }
 
+/** A node and its ancestors, nearest first — an inherited attribute it leaves unwritten comes from them. */
+interface NodeInTree {
+    readonly node: Record<string, unknown>;
+    readonly ancestors: ReadonlyArray<Record<string, unknown>>;
+}
+
 /** Every node of the tree with an `id`, by it — where a side with nothing reads an attribute's shared value. */
-function nodesById(root: unknown): Map<string, Record<string, unknown>> {
-    const out = new Map<string, Record<string, unknown>>();
-    const visit = (node: unknown): void => {
+function nodesById(root: unknown): Map<string, NodeInTree> {
+    const out = new Map<string, NodeInTree>();
+    const visit = (node: unknown, ancestors: ReadonlyArray<Record<string, unknown>>): void => {
         if (!isRecord(node)) return;
-        if (typeof node.id === 'string' && !out.has(node.id)) out.set(node.id, node);
-        if (Array.isArray(node.children)) node.children.forEach(visit);
+        if (typeof node.id === 'string' && !out.has(node.id)) out.set(node.id, { node, ancestors });
+        if (Array.isArray(node.children)) for (const child of node.children) visit(child, [node, ...ancestors]);
     };
-    visit(root);
+    visit(root, []);
     return out;
+}
+
+/** A node's own value of `prop` — its `style` first (it overrides the attribute), either spelling. */
+function ownValueOf(node: Record<string, unknown>, prop: string): unknown {
+    const names = [...new Set([prop, kebabToCamelCaseWord(prop), camelCaseToKebabWordIfNeeded(prop)])];
+    const style = isRecord(node.style) ? node.style : undefined;
+    for (const name of names) if (style && style[name] !== undefined) return style[name];
+    for (const name of names) if (node[name] !== undefined) return node[name];
+    return undefined;
+}
+
+/** The shared value of `prop`: the node's own, an ancestor's for an inherited attribute, else the attribute's initial value
+ *  (`PX_ATTRIBUTE_INITIAL_VALUES`); undefined when none of them says. */
+function sharedValueOf(at: NodeInTree | undefined, prop: string): unknown {
+    if (!at) return undefined;
+    const own = ownValueOf(at.node, prop);
+    if (own !== undefined) return own;
+    const initial = PX_ATTRIBUTE_INITIAL_VALUES.get(camelCaseToKebabWordIfNeeded(prop));
+    if (initial?.inherits) for (const ancestor of at.ancestors) {
+        const inherited = ownValueOf(ancestor, prop);
+        if (inherited !== undefined) return inherited;
+    }
+    return initial?.value;
 }
 
 /** The tree with no node's `animate` — the window's channels are bound by element id. */
@@ -152,12 +182,13 @@ export function flowWindowDocumentOf(base: PxDocument, spec: PxWindowSpec): PxDo
         for (const [prop, ch] of Object.entries(channels)) if (!byProp.has(prop)) byProp.set(prop, ch);
         templates.set(id, byProp);
     }
-    // a side with nothing for the attribute takes part with its shared value (1.39, P6) — none readable: as before
+    // a side with nothing for the attribute takes part with its shared value (1.39, P6): the node's own, an ancestor's for an
+    // inherited attribute, or the attribute's initial value — none of them (stroke `none`, a path): as before
     const nodes = nodesById(base);
     const piecesOf = (side: SideLayout, id: string, prop: string): Array<PxWindowPiece> => {
         const own = side.pieces.map(p => ({ ch: p.channels.get(id)?.[prop], from: p.from, to: p.to, localMs: p.localMs }));
         if (own.some(p => p.ch)) return own;
-        const shared = compileStaticChannel(prop, nodes.get(id)?.[prop]);
+        const shared = compileStaticChannel(prop, sharedValueOf(nodes.get(id), prop));
         return shared ? own.map(p => ({ ...p, ch: shared })) : own;
     };
 

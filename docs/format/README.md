@@ -482,7 +482,8 @@ interface TRANSITION {
     sameAttribute?: 'mixed' | 'nextStepWins' | 'previousStepWins';  // an attribute either step moves: from one value to
                                                 // the other · the next step's from the first frame · the previous step's until the end.
                                                 // A step with nothing for it (no keyframes, no local value) takes part with
-                                                // the attribute's shared value (1.39)
+                                                // the attribute's shared value (1.39) — unwritten: its parent's for an
+                                                // inherited attribute (fill), else its default (opacity 1, no transform)
     // 3. the previous step during it
     previousStep?: 'playing' | 'frozen';        // goes on playing · stands at its pose
     // 4. the next step during it
@@ -587,7 +588,7 @@ interface ANIMATE {
     // what the attribute does on each of the file's timelines (2026-11-20) — one entry per timeline, by its id. A file
     // with one timeline needs no id and keeps the plain keys above; with several, every timeline has an id and every
     // keyframe list is here (2026-11-26). On a timeline with no entry for it, the attribute has the node's own value —
-    // its SHARED value
+    // its SHARED value (unwritten: its parent's for an inherited attribute, else the attribute's default)
     byTimeline?: Array<{
         timeline: string;                     // → animator.timelines, by id
         value?: any;                          // its LOCAL value on this timeline — static, held over the whole timeline
