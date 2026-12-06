@@ -36,10 +36,11 @@
 
 import type { PxEasingOrRef, PxJumpTransition, PxPlayExecutor, PxStepTransition, PxTimelineControls } from '../format/PxAnimatorTypes';
 import {
-    PxFlowAction, PxIfInterrupted, PxNextStepStart, PxPlaybackState, PxStopPlaybackBehavior, PxTransitionStart, PxTransitionStepState, PxWhenFinished,
+    PxFlowAction, PxIfInterrupted, PxPlaybackState, PxStopPlaybackBehavior, PxWhenFinished,
     flowStepIndexAfter, flowStepMoveOf, type PxSameAttribute,
 } from '../format/PxAnimatorConstants';
 import { forwardPlaybackControls, PxPlaybackWrite } from './PxDeclarativePlayback';
+import { flowBlendMsOf, flowChangeStartOf, flowEndStartMsOf, flowEnteringRateOf, flowLeavingRateOf, flowNextStartMsOf } from './PxFlowChange';
 import type { PxFlowRuntime, PxFlowSwitchControls } from './PxFlows';
 
 /** One step's playback as the switch drives it — what the platform builds for a leg. @internal */
@@ -161,34 +162,8 @@ export function shouldBlendFinish(step: PxFlowSwitchStep): boolean {
     return step.whenFinished === PxWhenFinished.jumpToStart && (step.jumpTransition?.duration ?? 0) > 0;
 }
 
-/** When a change asked for by an event or the page starts — a frozen previous step is never cut short. */
-function startsOf(tr: PxStepTransition | undefined): PxTransitionStart {
-    const starts = tr?.starts ?? PxTransitionStart.immediately;
-    return starts === PxTransitionStart.durationBeforePreviousStepEnds && tr?.previousStep === PxTransitionStepState.frozen
-        ? PxTransitionStart.whenPreviousStepEnds : starts;
-}
-
-/** When an at-end connector's change starts — its default counts back; `immediately` is the step's end. */
-function endStartsOf(tr: PxStepTransition | undefined): PxTransitionStart {
-    const starts = tr?.starts ?? PxTransitionStart.durationBeforePreviousStepEnds;
-    if (starts === PxTransitionStart.immediately) return PxTransitionStart.whenPreviousStepEnds;
-    return starts === PxTransitionStart.durationBeforePreviousStepEnds && tr?.previousStep === PxTransitionStepState.frozen
-        ? PxTransitionStart.whenPreviousStepEnds : starts;
-}
-
-/** The next step starts at the previous one's progress — only a change that starts at once, asked for. */
-const shouldStartFromProgress = (tr: PxStepTransition | undefined, atEnd: boolean): boolean =>
-    !atEnd && tr?.nextStepStartsAt === PxNextStepStart.previousStepProgress && startsOf(tr) === PxTransitionStart.immediately;
-
 /** Requests while it runs wait their turn. */
 const shouldFinishFirst = (tr: PxStepTransition | undefined): boolean => tr?.ifInterrupted === PxIfInterrupted.finishFirst;
-
-/** The part of its pass `ms` is through, 0 – 1 — a full pass reads as 0 (the beginning). */
-function progressOf(ms: number, passMs: number | undefined): number {
-    if (!passMs || passMs <= 0 || !Number.isFinite(ms)) return 0;
-    const p = (ms % passMs) / passMs;
-    return p >= 1 ? 0 : Math.max(0, p);
-}
 
 const EPS = 0.5;
 
@@ -230,7 +205,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     const infoOf = (i: number): PxFlowStepInfo | undefined => o.stepInfo?.(i);
     const speedOf = (info: PxFlowStepInfo | undefined): number => Math.abs(pageSpeed ?? info?.speed ?? 1) || 1;
     /** A blend's real ms — 0 when no window can be built. */
-    const blendMsOf = (t: { readonly duration?: number } | undefined): number => (o.bindWindow && o.stepInfo ? Math.max(0, t?.duration ?? 0) : 0);
+    const blendMsOf = (t: { readonly duration?: number } | undefined): number => (o.bindWindow && o.stepInfo ? flowBlendMsOf(t) : 0);
     const timeOf = (p: P): number => Math.max(p.getTotalTime() ?? 0, 0);
 
     // ── the leg that plays ──────────────────────────────────────────────────
@@ -323,12 +298,11 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         const end = endOf(i);
         if (end === undefined) return;
         const { to, tr } = end;
-        if (to < 0 || endStartsOf(tr) !== PxTransitionStart.durationBeforePreviousStepEnds) return;
         const info = infoOf(i);
-        const back = blendMsOf(tr) * speedOf(info);
-        if (back <= 0 || !info || !Number.isFinite(info.totalMs)) return;
+        if (to < 0 || !info) return;
+        const at = flowEndStartMsOf(tr, { totalMs: info.totalMs, speed: speedOf(info) }, blendMsOf(tr));
+        if (at === undefined) return;
         const player = leg.player;
-        const at = Math.max(0, info.totalMs - back);
         const state = (): PxPlaybackState => player.playExecutor.state();
         // ends with the playback too — a stop, its natural end; the next button arms it again
         watch(() => (state() !== PxPlaybackState.playing && state() !== PxPlaybackState.paused) || (state() === PxPlaybackState.playing && timeOf(player) >= at - EPS),
@@ -339,11 +313,11 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
 
     /** The side a window leaves: what plays now — a step's playback (at `passEndMs` at the latest), or the window itself. */
     const leavingOf = (tr: PxStepTransition | undefined, passEndMs?: number): PxFlowWindowSource => {
-        const still = tr?.previousStep === PxTransitionStepState.frozen || leg.player.playExecutor.state() !== PxPlaybackState.playing;
+        const playing = leg.player.playExecutor.state() === PxPlaybackState.playing;
         const atMs = passEndMs !== undefined ? Math.min(timeOf(leg.player), passEndMs) : timeOf(leg.player);
         return leg.kind === PxFlowLegKind.window
-            ? { kind: PxFlowLegKind.window, request: leg.request, atMs, rate: still ? 0 : 1 }
-            : { kind: PxFlowLegKind.step, index: leg.index, atMs, rate: still ? 0 : speedOf(infoOf(leg.index)) };
+            ? { kind: PxFlowLegKind.window, request: leg.request, atMs, rate: flowLeavingRateOf(tr, playing, 1) }
+            : { kind: PxFlowLegKind.step, index: leg.index, atMs, rate: flowLeavingRateOf(tr, playing, speedOf(infoOf(leg.index))) };
     };
 
     /** B's playback from `atMs` — the change is over; the next request waiting its turn runs. */
@@ -364,7 +338,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     const play = (c: Change, nextAtMs: number): void => {
         const ms = blendMsOf(c.tr);
         if (ms <= 0) { arrive(c.to, nextAtMs); return; }
-        const nextRate = c.tr?.nextStep === PxTransitionStepState.frozen ? 0 : speedOf(infoOf(c.to));
+        const nextRate = flowEnteringRateOf(c.tr, speedOf(infoOf(c.to)));
         const request: PxFlowWindowRequest = {
             durationMs: ms,
             leaving: leavingOf(c.tr, c.passEndMs),
@@ -381,7 +355,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         const c = change;
         if (!c || c.window || leg.kind !== PxFlowLegKind.step) return;
         stopWatching();
-        const nextAtMs = shouldStartFromProgress(c.tr, c.atEnd) ? progressOf(timeOf(leg.player), infoOf(leg.index)?.passMs) * (infoOf(c.to)?.passMs ?? 0) : 0;
+        const nextAtMs = flowNextStartMsOf(c.tr, c.atEnd, timeOf(leg.player), infoOf(leg.index)?.passMs, infoOf(c.to)?.passMs ?? 0);
         play(c, nextAtMs);
     };
 
@@ -392,14 +366,12 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         if (announce) moveTo(to);
         change = { from, to, tr, atEnd };
         const player = leg.player;
-        const passMs = player.timeline.getDuration() ?? 0;
-        if (atEnd || startsOf(tr) === PxTransitionStart.immediately || player.playExecutor.state() !== PxPlaybackState.playing || passMs <= 0) { go(); return; }
-        // at the end of the pass that plays now — `duration` before it when it counts back (at once with less left)
-        const at = timeOf(player);
-        const total = player.timeline.getTotalDuration();
-        const passEnd = Math.min(total ?? Infinity, Math.max(1, Math.ceil((at - EPS) / passMs)) * passMs);
-        const back = startsOf(tr) === PxTransitionStart.durationBeforePreviousStepEnds ? blendMsOf(tr) * speedOf(infoOf(from)) : 0;
-        const handAt = Math.max(at, passEnd - back);
+        // at once, or at the end of the pass that plays now — `duration` before it when it counts back (at once with less left)
+        const { handAtMs: handAt, passEndMs: passEnd } = flowChangeStartOf(tr, atEnd, {
+            atMs: timeOf(player), passMs: player.timeline.getDuration() ?? 0, totalMs: player.timeline.getTotalDuration() ?? Infinity,
+            speed: speedOf(infoOf(from)), playing: player.playExecutor.state() === PxPlaybackState.playing,
+        }, blendMsOf(tr));
+        if (passEnd === undefined) { go(); return; }
         change = { from, to, tr, atEnd, passEndMs: passEnd };
         watch(() => timeOf(player) >= handAt - EPS || player.playExecutor.state() !== PxPlaybackState.playing, go);
     };
@@ -415,7 +387,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         const c: Change = { from: running.to, to, tr, atEnd: false };
         change = c;
         stopWatching();
-        const nextAtMs = shouldStartFromProgress(tr, false) ? progressOf(previousAtMs, infoOf(running.to)?.passMs) * (infoOf(to)?.passMs ?? 0) : 0;
+        const nextAtMs = flowNextStartMsOf(tr, false, previousAtMs, infoOf(running.to)?.passMs, infoOf(to)?.passMs ?? 0);
         play(c, nextAtMs);
     };
 

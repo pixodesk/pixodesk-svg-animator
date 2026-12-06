@@ -72,23 +72,13 @@ export function bezierToSvgPath(path: PxBezierPath, forceCurves = false): string
     return d.join("");
 }
 
-/**
- * @param {number} a 
- * @param {number} b 
- * @param {number} t 
- * @returns {number}
- */
+/** A number between `a` and `b` — `t` of the way. @internal */
 export function interpolateNum(a: number, b: number, t: number): number {
     return a + (b - a) * t;
 }
 
 
-/**
- * @param {Array<number>} a 
- * @param {Array<number>} b 
- * @param {number} t 
- * @returns {Array<number>}
- */
+/** Two lists of numbers blended item by item — a missing item reads as 0. @internal */
 export function interpolateVec(a: Array<number>, b: Array<number>, t: number): Array<number> {
     const res: Array<number> = [];
     const count = Math.max(a.length, b.length);
@@ -101,6 +91,7 @@ export function interpolateVec(a: Array<number>, b: Array<number>, t: number): A
 /**
  * Interpolates between two color arrays [r, g, b] or [r, g, b, a].
  * Normalizes both colors to 4 elements, defaulting alpha to 1 if missing.
+ * @internal
  */
 export function interpolateColor(a: Array<number>, b: Array<number>, t: number): Array<number> {
     return [

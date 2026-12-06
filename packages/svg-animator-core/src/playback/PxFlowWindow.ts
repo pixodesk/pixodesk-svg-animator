@@ -21,7 +21,7 @@
 // | the document | the plain document's tree with no `animate`, the window's channels as shared animations bound by element id, one timeline of the window's length, played once, held at its end |
 // ============================================================================
 
-import type { PxCompiledAnimation, PxDocument, PxEasingOrRef } from '../format/PxAnimatorTypes';
+import type { PxCompiledAnimation, PxCubicBezier, PxDocument, PxEasingOrRef } from '../format/PxAnimatorTypes';
 import { getAnimatorConfig, getDefinitions, PX_DEFAULT_ITERATIONS, PxPlaybackDirection, PxSameAttribute, PxTimelineEngine, PxWhenFinished, PxWhenIdle } from '../format/PxAnimatorConstants';
 import { PxTimeTimelineSchema } from '../format/PxAnimatorTypes';
 import { normalizeBindings, resolveEasing } from '../animation/PxDefinitions';
@@ -59,14 +59,33 @@ const DEFAULT_SAMPLE_RATE = 60;
 /** The shared animations a window document binds — one per element. */
 const WINDOW_ANIMATION_PREFIX = '__pxWindow';
 
+/** One pass of a playback — what its playback ms are mapped by. @internal */
+export interface PxPlaybackPass {
+    /** One pass, ms. */
+    readonly duration: number;
+    /** A count, `infinite`, or none — the default. */
+    readonly iterations: number | 'infinite' | undefined;
+    readonly direction: PxPlaybackDirection | undefined;
+}
+
 /** A document's playback ms → its channels' own ms: its pass, iteration and direction — as the frame loop plays it. */
 function localMsOf(doc: PxDocument): (ms: number) => number {
     const config = getAnimatorConfig(doc) ?? {};
     const raw = config.iterations;
-    let iterations = typeof raw === 'number' ? (raw || PX_DEFAULT_ITERATIONS) : raw === 'infinite' ? Infinity : 1;
+    return playbackToLocalMs({
+        duration: +(config.duration || PX_DEFAULT_DURATION_MS),
+        iterations: typeof raw === 'number' ? (raw || PX_DEFAULT_ITERATIONS) : raw === 'infinite' ? 'infinite' : undefined,
+        direction: config.direction,
+    });
+}
+
+/** Playback ms → the pass's own ms (0 – `duration`): its iteration and direction, as the frame loop plays it — what a window
+ *  samples each side at; an editor drawing a transition too (2026-12-06). @internal */
+export function playbackToLocalMs(pass: PxPlaybackPass): (playbackMs: number) => number {
+    let iterations = typeof pass.iterations === 'number' ? pass.iterations : pass.iterations === 'infinite' ? Infinity : 1;
     if (iterations < 1) iterations = 1;
-    const duration = +(config.duration || PX_DEFAULT_DURATION_MS);
-    const direction = config.direction || PxTimeTimelineSchema.defaults.iterationDirection;
+    const duration = pass.duration > 0 ? pass.duration : PX_DEFAULT_DURATION_MS;
+    const direction = pass.direction || PxTimeTimelineSchema.defaults.iterationDirection;
     return (ms) => {
         const t = clamp(ms, 0, iterations * duration);
         const iteration = Math.min(Math.max(0, Math.ceil(t / duration) - 1), iterations - 1);
@@ -98,7 +117,12 @@ function layoutOf(sources: ReadonlyArray<PxWindowSource>, durationMs: number): S
 
 /** The blend's weight of B at a window ms — the easing's curve over the window; linear when none. */
 function weightOf(doc: PxDocument, durationMs: number, easing: PxEasingOrRef | undefined): (w: number) => number {
-    const bezier = easing === undefined ? undefined : resolveEasing(easing, getDefinitions(doc));
+    return windowWeightOf(durationMs, easing === undefined ? undefined : resolveEasing(easing, getDefinitions(doc)));
+}
+
+/** B's weight at a window ms — `bezier`'s curve over the window; linear when none. An editor drawing a transition calls it too
+ *  (2026-12-06). @internal */
+export function windowWeightOf(durationMs: number, bezier: PxCubicBezier | undefined): (windowMs: number) => number {
     const curve = bezier ? cubicBezier(bezier) : undefined;
     return (w) => {
         const p = durationMs > 0 ? clamp(w / durationMs, 0, 1) : 1;

@@ -107,12 +107,15 @@ export function interpolateTransformParts(a: PxTransformParts, b: PxTransformPar
     return out;
 }
 
-const blendPaths: PxChannelLerp<PxPathValue> = (a, b, p) => ({ paths: interpolateBeziers(a.paths, b.paths, p) });
-const blendColors: PxChannelLerp<PxRgba> = (a, b, p) => {
+/** Two path values' blend, point by point. @internal */
+export const blendPaths: PxChannelLerp<PxPathValue> = (a, b, p) => ({ paths: interpolateBeziers(a.paths, b.paths, p) });
+/** Two colours' blend, channel by channel (RGBA, 0..1). @internal */
+export const blendColors: PxChannelLerp<PxRgba> = (a, b, p) => {
     const [r, g, bl, al] = interpolateColor(a, b, p);
     return [r, g, bl, al];
 };
-const switchAtHalf: PxChannelLerp<string> = (a, b, p) => (p < 0.5 ? a : b);
+/** Two values that cannot be blended: the first until the middle, then the second. @internal */
+export const switchAtHalf = <V>(a: V, b: V, p: number): V => (p < 0.5 ? a : b);
 
 /**
  * Runs `fn` over a channel's keyframes with the blend of its kind, and returns the same kind of
@@ -326,22 +329,33 @@ function sideValueAt<V>(pieces: ReadonlyArray<PxWindowPiece>, get: (ch: PxCompil
     return best?.v;
 }
 
+// @px-importance important
+/** THE MIX of one attribute at one moment of a window — A's value `a`, B's `b` (none: that side has nothing), B's `weight` (0..1):
+ *  a side with nothing gives the other's; `nextStepWins` B's, `previousStepWins` A's; else blended by `lerp`, or switched at the
+ *  middle when `mixable` says the two cannot be blended. The window's keyframes are made of it; an editor drawing a transition
+ *  calls it too (2026-12-06). @internal */
+export function windowValueOf<V>(a: V | undefined, b: V | undefined, weight: number, sameAttribute: PxSameAttribute,
+    lerp: PxChannelLerp<V>, mixable: (a: V, b: V) => boolean = () => true): V | undefined {
+    if (a === undefined) return b;
+    if (b === undefined) return a;
+    if (sameAttribute === PxSameAttribute.nextStepWins) return b;
+    if (sameAttribute === PxSameAttribute.previousStepWins) return a;
+    const k = clamp(weight, 0, 1);
+    return mixable(a, b) ? lerp(a, b, k) : switchAtHalf(a, b, k);
+}
+
+/** The shapes of two lists of paths blend point by point — as many paths, each as many points, open or closed alike. Each
+ *  path as its point count and whether it is closed (so an editor can ask with its own path objects). @internal */
+export function pathShapesMatch(a: ReadonlyArray<{ readonly points: number; readonly closed: boolean }>, b: ReadonlyArray<{ readonly points: number; readonly closed: boolean }>): boolean {
+    return a.length === b.length && a.every((p, i) => p.points === b[i].points && p.closed === b[i].closed);
+}
+
 /** The window's keyframes of one kind — see the top of this section. `mixable`: whether two values can be blended. */
 function windowKeyframes<V>(spec: PxWindowMixSpec, get: (ch: PxCompiledAnimation) => Array<PxCompiledKeyframe<V>> | undefined, lerp: PxChannelLerp<V>,
     mixable: (a: V, b: V) => boolean = () => true): Array<PxCompiledKeyframe<V>> {
     const out: Array<PxCompiledKeyframe<V>> = [];
     for (const w of spec.times) {
-        const a = sideValueAt(spec.leaving, get, lerp, w);
-        const b = sideValueAt(spec.entering, get, lerp, w);
-        let v: V | undefined;
-        if (a === undefined) v = b;
-        else if (b === undefined) v = a;
-        else if (spec.sameAttribute === PxSameAttribute.nextStepWins) v = b;
-        else if (spec.sameAttribute === PxSameAttribute.previousStepWins) v = a;
-        else {
-            const k = clamp(spec.weight(w), 0, 1);
-            v = mixable(a, b) ? lerp(a, b, k) : (k < 0.5 ? a : b);
-        }
+        const v = windowValueOf(sideValueAt(spec.leaving, get, lerp, w), sideValueAt(spec.entering, get, lerp, w), spec.weight(w), spec.sameAttribute, lerp, mixable);
         if (v !== undefined) out.push({ time: w, value: v });
     }
     return out;
@@ -349,8 +363,9 @@ function windowKeyframes<V>(spec: PxWindowMixSpec, get: (ch: PxCompiledAnimation
 
 /** Two path values that blend point by point — the same number of paths, each the same number of points, open or
  *  closed alike. */
-const pathsMixable = (a: PxPathValue, b: PxPathValue): boolean =>
-    a.paths.length === b.paths.length && a.paths.every((p, i) => p.v.length === b.paths[i].v.length && !!p.c === !!b.paths[i].c);
+const shapesOf = (v: PxPathValue): Array<{ points: number; closed: boolean }> => v.paths.map(p => ({ points: p.v.length, closed: !!p.c }));
+/** Two path values that blend point by point (`pathShapesMatch`). @internal */
+export const pathsMixable = (a: PxPathValue, b: PxPathValue): boolean => pathShapesMatch(shapesOf(a), shapesOf(b));
 
 /** The window channel of one attribute, of `template`'s kind (its unit, its auto-orient kept; no tracks). @internal */
 export function windowChannel(template: PxCompiledAnimation, spec: PxWindowMixSpec): PxCompiledAnimation {

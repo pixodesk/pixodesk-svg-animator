@@ -54,8 +54,17 @@ export type { PxResolvedTriggers, PxResolvedActions, PxResolvedGate, PxTriggerIs
 export { flowStepReferenceIssues, duplicateFlowStepIds } from './playback/PxFlows';
 export { createFlowSwitch, shouldBlendFinish, PxFlowLegKind } from './playback/PxFlowSwitch';
 export type { PxFlowSwitch, PxFlowSwitchOptions, PxFlowSwitchStep, PxFlowStepEnd, PxFlowStepPlayer, PxFlowStepInfo, PxFlowLegEvents, PxFlowWindowRequest, PxFlowWindowSource } from './playback/PxFlowSwitch';
-export { flowWindowDocumentOf } from './playback/PxFlowWindow';
-export type { PxWindowSource, PxWindowSpec } from './playback/PxFlowWindow';
+export { flowWindowDocumentOf, playbackToLocalMs, windowWeightOf } from './playback/PxFlowWindow';
+export type { PxWindowSource, PxWindowSpec, PxPlaybackPass } from './playback/PxFlowWindow';
+// a change's timing and mix as pure pieces (2026-12-06) — the switch uses them; an editor drawing a transition too
+export {
+    flowBlendMsOf, flowStartsOf, flowEndStartsOf, shouldStartFromProgress, progressOf, flowChangeStartOf, flowEndStartMsOf, flowNextStartMsOf,
+    flowLeavingRateOf, flowEnteringRateOf, flowWindowSidesOf,
+} from './playback/PxFlowChange';
+export type { PxStepPlaybackNow, PxStepPass, PxWindowSide, PxFlowWindowSides } from './playback/PxFlowChange';
+export { windowValueOf, pathShapesMatch, pathsMixable, blendColors, blendPaths, switchAtHalf, interpolateTransformParts } from './animation/PxRuntimeChannel';
+export type { PxChannelLerp } from './animation/PxRuntimeChannel';
+export { interpolateNum, interpolateVec, interpolateColor } from './util/PxAnimatorUtil';
 export { timelineIssues, PxTimelineIssueKind, type PxTimelineIssue } from './playback/PxTimelineChecks';
 export type { PxFlowRuntime, PxFlowStepReferenceIssue, PxFlowSwitchControls } from './playback/PxFlows';
 // several timelines (2026-11-20): the units a player binds side by side, each a one-timeline document
