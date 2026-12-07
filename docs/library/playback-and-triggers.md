@@ -695,7 +695,9 @@ word (the whole picture) or a `PxTriggerEventObject`; `with` is a `PxTriggerEven
 | `pointerType` | `mouse` · `touch` · `pen` (`PxPointerType`) |
 
 A key event is heard on the page — the animation has no focus of its own — while the animation is in view and no text
-field has the focus. React Native hears `click` and `pointerDown` / `pointerUp` on the whole picture only.
+field has the focus. A `hoverIn` with modifier keys (`ctrlKey`, `shiftKey`, `altKey`, `metaKey`, `metaOrCtrlKey`) fires
+once the pointer is in **and** the keys are held, whichever comes second — pressing ⌘ while already hovering counts — once
+each time they come to hold together. React Native hears `click` and `pointerDown` / `pointerUp` on the whole picture only.
 
 ## Flows — named steps of the animation
 

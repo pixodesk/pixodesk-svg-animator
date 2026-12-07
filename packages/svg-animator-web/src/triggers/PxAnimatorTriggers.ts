@@ -333,6 +333,37 @@ function placeOf(spec: PxTriggerEventSpec, root: Element, node: EventTarget | nu
     return null;
 }
 
+/** The entry's filter names a modifier key — ⌘, Ctrl, Shift, Alt. */
+function namesModifierKeys(spec: PxTriggerEventSpec): boolean {
+    const f = spec.filter;
+    return !!f && (f.ctrlKey !== undefined || f.shiftKey !== undefined || f.altKey !== undefined || f.metaKey !== undefined || f.metaOrCtrlKey !== undefined);
+}
+
+/** A hover in WITH modifier keys (2026-12-07): it fires once the pointer is in AND the keys are held — whichever comes second —
+ *  once each time they come to hold together. The keys are read from the page's key events and from the pointer's moves inside
+ *  (they carry the keys too — a picture in a frame without the keyboard focus). */
+interface HoverInWithKeys {
+    enter(e: Event): void;
+    leave(): void;
+    /** A key or a pointer move while inside. */
+    recheck(e: Event): void;
+}
+
+function hoverInWithKeys(spec: PxTriggerEventSpec, press: () => void): HoverInWithKeys {
+    let inside = false;
+    let holds = false;
+    const update = (e: Event): void => {
+        const now = inside && matchesFilter(spec, e);
+        if (now && !holds) press();
+        holds = now;
+    };
+    return {
+        enter: e => { inside = true; update(e); },
+        leave: () => { inside = false; holds = false; },
+        recheck: e => { if (inside) update(e); },
+    };
+}
+
 /** Attaches the listener for one entry and returns its undo. The whole picture: the root's own events (hover as
  *  enter / leave, an out only after an in, as before); a key: the page; an element of the picture or of the page:
  *  delegated, found with `closest`. */
@@ -344,7 +375,25 @@ function listenFor(spec: PxTriggerEventSpec, root: Element, page: Document, repo
         page.addEventListener(type, onKey);
         return () => page.removeEventListener(type, onKey);
     }
+    const withKeys = spec.event === PxTriggerEvent.hoverIn && namesModifierKeys(spec) ? hoverInWithKeys(spec, press) : undefined;
     if (spec.element === undefined && spec.selector === undefined) {
+        if (withKeys) {
+            const onEnter = (e: Event): void => withKeys.enter(e);
+            const onLeave = (): void => withKeys.leave();
+            const onRecheck = (e: Event): void => withKeys.recheck(e);
+            root.addEventListener('mouseenter', onEnter);
+            root.addEventListener('mouseleave', onLeave);
+            root.addEventListener('pointermove', onRecheck);
+            page.addEventListener('keydown', onRecheck);
+            page.addEventListener('keyup', onRecheck);
+            return () => {
+                root.removeEventListener('mouseenter', onEnter);
+                root.removeEventListener('mouseleave', onLeave);
+                root.removeEventListener('pointermove', onRecheck);
+                page.removeEventListener('keydown', onRecheck);
+                page.removeEventListener('keyup', onRecheck);
+            };
+        }
         if (isHover(spec.event)) {
             // An OUT may only follow an IN. A `mouseleave` with no preceding `mouseenter` happens when the pointer is
             // already over the element at load and then moves away — and a stop on `hoverOut` with a rewinding stop
@@ -365,6 +414,29 @@ function listenFor(spec: PxTriggerEventSpec, root: Element, page: Document, repo
     }
     // an element of the picture (inside the root) or of the page (anywhere): one delegated listener
     const host: EventTarget = spec.selector !== undefined ? page : root;
+    if (withKeys) {
+        // in and out of the place (moving inside it is neither), the keys and the moves while in
+        const crossing = (e: Event): Element | null => {
+            const place = placeOf(spec, root, e.target);
+            const related = e instanceof MouseEvent ? e.relatedTarget : null;
+            return place && !(related instanceof Node && place.contains(related)) ? place : null;
+        };
+        const onOver = (e: Event): void => { if (crossing(e)) withKeys.enter(e); };
+        const onOut = (e: Event): void => { if (crossing(e)) withKeys.leave(); };
+        const onRecheck = (e: Event): void => withKeys.recheck(e);
+        host.addEventListener('pointerover', onOver);
+        host.addEventListener('pointerout', onOut);
+        host.addEventListener('pointermove', onRecheck);
+        page.addEventListener('keydown', onRecheck);
+        page.addEventListener('keyup', onRecheck);
+        return () => {
+            host.removeEventListener('pointerover', onOver);
+            host.removeEventListener('pointerout', onOut);
+            host.removeEventListener('pointermove', onRecheck);
+            page.removeEventListener('keydown', onRecheck);
+            page.removeEventListener('keyup', onRecheck);
+        };
+    }
     const onEvent = (e: Event): void => {
         const place = placeOf(spec, root, e.target);
         if (!place) return;

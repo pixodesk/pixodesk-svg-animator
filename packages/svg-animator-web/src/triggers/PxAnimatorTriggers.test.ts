@@ -704,3 +704,45 @@ describe('setupAnimationTriggers', () => {
         });
     });
 });
+
+describe('hover in with modifier keys (2026-12-07): it fires once the pointer is in AND the keys are held — whichever comes second', () => {
+    const HOVER_META: PxAnimatorRuntimeConfig = { actions: [{ name: 'timeline.start', triggers: [{ event: 'hoverIn', with: { metaKey: true } }] }] };
+    const key = (type: 'keydown' | 'keyup', metaKey: boolean): void => { document.dispatchEvent(new KeyboardEvent(type, { key: 'Meta', metaKey })); };
+
+    it('⌘ held before the pointer comes in: it fires on the way in — once', () => {
+        const { api, root } = createMockApi();
+        setup(api, HOVER_META);
+        root.dispatchEvent(new MouseEvent('mouseenter', { metaKey: true }));
+        root.dispatchEvent(new MouseEvent('pointermove', { metaKey: true }));
+        expect(api.play).toHaveBeenCalledTimes(1);
+    });
+
+    it('⌘ pressed while the pointer is in: it fires then; released and pressed again — again; after leaving — nothing', () => {
+        const { api, root } = createMockApi();
+        setup(api, HOVER_META);
+        root.dispatchEvent(new MouseEvent('mouseenter', { metaKey: false }));
+        expect(api.play).not.toHaveBeenCalled();
+        key('keydown', true);
+        key('keydown', true);
+        expect(api.play).toHaveBeenCalledTimes(1);
+        key('keyup', false);
+        key('keydown', true);
+        expect(api.play).toHaveBeenCalledTimes(2);
+        root.dispatchEvent(new MouseEvent('mouseleave'));
+        key('keyup', false);
+        key('keydown', true);
+        expect(api.play).toHaveBeenCalledTimes(2);
+    });
+
+    it('an element of the picture: the keys read from a move inside it too (a frame without the keyboard focus)', () => {
+        const { api, root } = createMockApi();
+        const part = document.createElement('div');
+        part.id = 'lens';
+        root.appendChild(part);
+        setup(api, { actions: [{ name: 'timeline.start', triggers: [{ event: 'hoverIn', element: '#lens', with: { metaKey: true } }] }] });
+        part.dispatchEvent(new MouseEvent('pointerover', { bubbles: true, metaKey: false }));
+        expect(api.play).not.toHaveBeenCalled();
+        part.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, metaKey: true }));
+        expect(api.play).toHaveBeenCalledTimes(1);
+    });
+});
