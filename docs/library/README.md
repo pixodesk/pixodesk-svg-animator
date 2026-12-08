@@ -15,7 +15,7 @@ share. (Playing a **pre-rendered SVG** needs no library — see
 6. [Vue (`@pixodesk/svg-animator-vue`)](./vue.md) — the player component, props, events
 7. [Nuxt](./nuxt.md) — the Vue component in a Nuxt app
 8. [React Native (`@pixodesk/svg-animator-rn`)](./react-native.md) 🧪 — *in development*; install, props, feature support, limitations
-9. [Playback settings & triggers](./playback-and-triggers.md) — the `animator` configuration, and overriding it from props or the player API
+9. [Playback settings & triggers](./playback-and-triggers.md) — the `animator` configuration: timing, triggers, flows and their steps, several timelines and their segments, following the scroll — and overriding it from props or the player API
 10. [Variables](./variables.md) — values the page changes while it plays: from code, a named variant, or the stylesheet
 11. [Minification & property mangling](./minification.md) — safe by default; what to do if your build renames object keys
 12. [Troubleshooting & FAQ](./troubleshooting.md) — nothing plays, React/TypeScript/React Native gotchas, playback behavior
@@ -39,6 +39,8 @@ file needs no package at all.
 | Play it in React / Vue | `<SvgAnimationPlayer :document … />` |
 | Play it in React Native | `<SvgAnimationPlayer document={…} />` (rn) |
 | Change a colour, a size or a text from your app while it plays | `variables={{ … }}` · `player.variables.set(name, value)` — [Variables](./variables.md) |
+| Move a picture between its named steps — idle · loading · success | `flowSteps={[{ flow, step }]}` · `player.getFlow(name).goTo(step)` — [Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation) |
+| Play one timeline of several, or one named part of it | `player.getTimeline(name).start()` · `.playSegment(segment)` · the `timelines` / `flows` lists — [What plays](./playback-and-triggers.md#what-plays--the-pages-requests) |
 | Check a generated document before shipping it | `validateDocument(doc)` |
 | Show the same JSON animation twice on one page | nothing extra — every player gives each render fresh ids (`generateNewIds(doc)` is for a renderer of your own) |
 | Feed a renderer of your own | `materializeAllInTree(doc, 'native')` (core) |
@@ -168,12 +170,13 @@ What some of the names mean:
 - **`showAtProgress`** shows the frame at a position counted in iterations — `0.5` half-way through the first,
   `1.2` 20 % into the second ([Moving the playhead](./playback-and-triggers.md#moving-the-playhead));
   **`showAtTime`** shows the frame at that many ms inside the iteration, `0` to `timeline.getDuration()`.
-- **`flowStep`** holds a [flow step](./playback-and-triggers.md#flows--named-steps-of-the-animation) of the file — a
-  lever beside the others: `flowStep={status}`, or a list of ids, one per flow. While set, the file's entries for that
-  flow rest; a change goes there at once — a cut. It combines with any control prop.
+- **`flowSteps`** holds [flow steps](./playback-and-triggers.md#flows--named-steps-of-the-animation) of the file — a
+  lever beside the others, one pointer per flow it holds: `flowSteps={[{ flow: 'button', step: status }]}`. While set,
+  the file's entries for that flow rest; a change goes there at once — a cut. It combines with any control prop
+  (`flowStep` until 1.35).
 - **`flows`** · **`timelines`** say what runs ([What runs](./playback-and-triggers.md#what-runs--the-pages-lists)):
-  those flows, or those timelines whole and by themselves; with neither, every flow. A change plans again over the
-  same picture — no remount.
+  those flows, or those timelines whole and by themselves; with neither, the file says — every flow that is not
+  `parked`, and with no flows every timeline that is not. A change plans again over the same picture — no remount.
 - **`variables`** gives the file's [variables](./variables.md) values by name — `{ bg: '#111827', title: 'Hi' }`;
   they win over the file, and a name that leaves the prop goes back to the file's value. A change is drawn on the
   next frame and never restarts the animation. **`variant`** picks a named set of defaults from the file;
@@ -284,8 +287,8 @@ interface PxAnimationPlayerCallbacks {
     onPlaybackStop?: () => void;   // the playback was stopped — at once, or on arrival for the stops that finish the
                               //   pass first; the gate's stop too. A seek reports nothing
     onFlowStepChange?: (flowStep: string, previous: string, flow: string) => void;  // a flow went to another
-                              //   step — an entry of `actions` (a step's end too), flow.goTo(), the `flowStep` prop; `flow`
-                              //   is its id, `default` for the flow `default` (`onStateChange` until 2026-11-22)
+                              //   step — an entry of `actions` (a step's end too), goTo(), the `flowSteps` prop; `flow`
+                              //   is the flow's name (`onStateChange` until 2026-11-22)
 
     // Diagnostics — two severities, one meaning each, on every player. Neither ever throws at
     // the caller. Give a handler and it takes over from the console; give none and the console
@@ -394,11 +397,12 @@ these are the props and calls of the players:
 | `player.timeline` | ONE home for everything a page does to the animation, so every act has one spelling: the media verbs under the noun they act on (`timeline.start()`), no `…Playback` suffix on thirteen methods, and the content / at-speed pairs explain themselves (`timeline.getDuration()` vs `timeline.getDurationAtSpeed()`). The noun is the one media players use — "start / stop / pause / resume playback" — and `timeline.state.timeline` of the layered design; `player.flow.*` follows the same shape. Flat until 1.25 (`startPlayback()`; `startRun()` in 1.24) |
 | `timeline.start()` · `timeline.stop()` · `timeline.pause()` · `timeline.resume()` | the buttons — two for the playback, two for the freeze inside it; one family, so `resume` cannot be read as "start again". One job each: `start()` always plays from the start (until 1.25 it carried on by default), `resume()` continues a pause |
 | `timeline.play()` | start, or carry on — what a Play button wants, and the media word for it: nothing while playing, a resume while paused, a turn-around while the picture goes back, a start otherwise. Not an alias: no other button does that. The file's `"timeline.play"` list is the same act (since 1.26) |
-| `"timeline.start"` … in `actions` | the file names the same act the way the handle does: `{ "name": "timeline.start" }` ↔ `player.timeline.start()`, `{ "name": "flow.goTo", "with": { "flowStep": "hover" } }` ↔ `player.flow.goTo({ flowStep: 'hover' })` — the entry's `with` is the call's argument. They are ACTION NAMES — the `name` of an entry (its `action` until 1.33) — not fields of a structure, the VS Code settings pattern (`"editor.fontSize"`); the dot marks a built-in (`<noun>.<verb>`), which a custom action name (layer 2) never has: the two can never collide. `start` until 1.23, `startRun` in 1.24 |
-| `flowStep` · `player.flow` · `onFlowStepChange` | one family wherever a step is meant: `flowSteps` in the file, `flow.goTo` the action, `player.flow.goTo()` the call, `flowStep` the prop — plain words for a person who never heard of a state machine. `state` until 2026-11-22, `segment` until 2026-11-20 |
+| `"timeline.start"` … in `actions` | the file names the same act the way the handle does: `{ "name": "timeline.start" }` ↔ `player.timeline.start()`, `{ "name": "flow.goTo", "with": { "flow": "pointer", "step": "hover" } }` ↔ `player.getFlow('pointer').goTo('hover')` — the entry's `with` names what the call names. They are ACTION NAMES — the `name` of an entry (its `action` until 1.33) — not fields of a structure, the VS Code settings pattern (`"editor.fontSize"`); the dot marks a built-in (`<noun>.<verb>`), which a custom action name (layer 2) never has: the two can never collide. `start` until 1.23, `startRun` in 1.24 |
+| `flowSteps` · `player.getFlow()` · `onFlowStepChange` | one family wherever a step is meant: a flow's `steps` in the file, `flow.goTo` the action, `player.getFlow(name).goTo(step)` the call, `flowSteps` the prop — plain words for a person who never heard of a state machine. A step is unique in its flow, so from outside it is a pointer, `{ flow, step }` — the prop's entries and an entry's `with` alike (1.35; the `flowStep` prop and `player.flow.goTo({ flowStep })` until then). `state` until 2026-11-22, `segment` until 2026-11-20 |
+| `player.getTimeline()` · `playSegment()` · `playFlows()` · `playTimelines()` | the file's nouns, by name: a timeline's handle is the same controls as `player.timeline` for that timeline alone, plus its segments (Lottie's "play a marker"); a `play…` call is a request for exactly what plays, where every other call steers what already does (1.35) |
 | `whenFinished` | nobody presses the end of the playback — the clock gets there — so its rule is a timeline key beside `whenIdle`, like `whenStopped`, not a button; it names the state it governs and moves only the picture: the playback stays `finished`. `atEnd` until 1.25, `actions.finish` until 1.23 |
 | `showAtProgress` / `showAtTime` | `show…` because they show a frame and never play; ms as every time on this API (WAAPI's unit), so not `showAtMs` |
-| `timelineOptions` | not `timeline`: it is not a timeline of the file — the `actions` live on another prop, and it patches the first timeline only — and a prop sharing a file key's name would promise the same shape; "options" also says it MERGES, `whenStopped` included. `actions` keeps the file's name because it IS that list, and replaces it (`actionTriggers` until 1.29) |
+| `timelineOptions` | not `timeline`: it is not a timeline of the file — the `actions` live on another prop, and it patches the default timeline only — and a prop sharing a file key's name would promise the same shape; "options" also says it MERGES, `whenStopped` included. `actions` keeps the file's name because it IS that list, and replaces it (`actionTriggers` until 1.29) |
 | `suppressWarnings` / `suppressErrors` | React's own `suppressHydrationWarning` / `suppressContentEditableWarning` set the word; `muteWarn` / `muteError` until 1.15 |
 | `onPlaybackFinish` | WAAPI's word (`finish()`, `onfinish`, `playState: 'finished'`), one pair with the `finished` state; `ended` is `<video>`'s, `complete` Lottie's. The `Playback` prefix like its four siblings — a playback event; a flow's move is `onFlowStepChange`. `onFinish` until 1.25 |
 | `onPlaybackStart` · `onPlaybackStop` · `onPlaybackPause` · `onPlaybackResume` | one event per button, told when the act is performed (MediaRecorder's set); noun first for events, verb first for methods. `onPlay` (until 1.23) fired for a start AND a resume. The visibility gate presses the same buttons, so its pause and stop report too (since 1.26). `onPlaybackStop` says "the stop was performed" — at once, or on arrival for the stops that finish the pass first; no `onReset` (until 1.22): it fired for a mix no page could act on; the state is `timeline.getState() === 'off'` |

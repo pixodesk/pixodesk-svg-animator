@@ -262,7 +262,7 @@ interface SvgAnimationPlayerProps {
 
     // Playback override — the same objects as React (Playback overrides below). `engine` and
     // `frameRate` inside `timelineOptions` are accepted but ignored: React Native always plays natively.
-    timelineOptions?: PxTimelineOptions;  // the timing of the first timeline, MERGED over the file's; a key left
+    timelineOptions?: PxTimelineOptions;  // the timing of the default timeline, MERGED over the file's; a key left
                                           //   out keeps the file's value — how a stop looks too: { whenStopped:
                                           //   'animateToStart' }, and what shows once finished: { whenFinished: … }
 
@@ -284,7 +284,7 @@ interface SvgAnimationPlayerProps {
     playerRef?: React.RefObject<PxAnimationPlayerHandle | null>;   // `{ timeline, flow, getTimeline, variables }` — the same
                                           //   `PxTimelineControls` as on the web, the same meanings: iteration time, `total…`
                                           //   for the playback, the `…AtSpeed` reads at the current speed, clamped seeks,
-                                          //   speed 0 rejected. The first timeline only: getTimeline() answers undefined
+                                          //   speed 0 rejected. The default timeline only: getTimeline() answers undefined
 
     // Variables — `PxVariablesOptions` minus `cssVariables` (no stylesheet here). A change compiles the document
     // again on the next frame; the playback keeps running
@@ -318,7 +318,7 @@ The package exports the component (`SvgAnimationPlayer`, also its default export
 With none of the control props set, the file's own triggers drive it — a file saved with
 `{ "name": "timeline.start", "triggers": [{ "event": "load" }] }` plays on mount. React Native plays **one flow** — the first that
 runs (PX1605); its steps change at once (no transitions — a `transition` and a `jumpTransition` are not played),
-there is no `flowStep` prop yet, and `getTimeline()` answers `undefined`.
+there is no `flowSteps` prop yet, and `getTimeline()` answers `undefined`.
 
 ### Playback overrides
 
@@ -510,7 +510,7 @@ not supported.
 | The gate: `whenOutOfView`, `inViewThreshold`, `inViewDebounce` | ✅ | visibility measured against the window every 200 ms — React Native has no `IntersectionObserver` |
 | Trigger events `hoverIn` / `hoverOut` | ❌ | no touch equivalent; will not be added |
 | `timeline.frameRate`, `timeline.engine` | ❌ | see [Differences from the React package](#differences-from-the-react-package) |
-| Several flows at once; transitions between steps (a flow action's `transition`); a jump's blend (`jumpTransition`); the `flowStep` prop, `onFlowStepChange` | ❌ | one flow — the first that runs (PX1605); its steps change at once; `getTimeline()` answers `undefined`; `onFlowStepChange` is typed but not called yet ([Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation)) |
+| Several flows at once; transitions between steps (a flow action's `transition`); a jump's blend (`jumpTransition`); the `flowSteps` prop, `onFlowStepChange` | ❌ | one flow — the first that runs (PX1605); its steps change at once; `getTimeline()` answers `undefined`; `onFlowStepChange` is typed but not called yet ([Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation)) |
 | Following the scroll (`timeline.type: 'scroll'`) | ❌ | measure your `ScrollView` and pass the progress with `showAtProgress`, on a clock timeline — `timelineOptions={{ type: 'time' }}` for a file saved to follow the scroll ([Following the scroll](./playback-and-triggers.md#following-the-scroll)) |
 
 ## Monorepo setup

@@ -161,3 +161,7 @@ Timeline first, flows on top (2026-11-28, docs/library/playback-and-triggers.md)
 ## <a id="pxs38"></a>PXS38 · 1.38 → 1.39
 
 1.38 → 1.39 (2026-12-06): an attribute can have a LOCAL static value on one timeline — `value` on its `byTimeline` entry, beside the shared value (the node's own attribute). It plays as a track that holds it over the whole timeline; with `keyframes` in the same entry, the keyframes play. A change between two steps now mixes an attribute one side has nothing for with its shared value. Down to 1.38: `value` becomes one keyframe at time 0.
+
+## <a id="pxs39"></a>PXS39 · 1.39 → 1.40
+
+1.39 → 1.40 (2026-12-08): a file with ONE timeline needs no names to point at it — its plain `keyframes` and every left-out `timeline` (a step, a `timelineSegments` pointer, an action) are that timeline's, whether it has a `name` or not; `getTimeline()` and `getTimeline(name)` both find it. `byTimeline` is for files with several timelines. A 1.39 file converts on read: with one named timeline, its `byTimeline` tracks become plain `keyframes` (a local value — one keyframe at time 0) and the references naming it leave it out. Down to 1.39: plain keyframes become its tracks again and the steps and pointers name it.

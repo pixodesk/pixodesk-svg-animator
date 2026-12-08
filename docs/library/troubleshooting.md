@@ -13,7 +13,7 @@ is not here, go to [Still stuck?](#still-stuck) at the end.
 ## Nothing plays
 
 **No entry starts it on `load`.** Check the file's `animator.actions` for an entry
-`{ "name": "timeline.start", "triggers": [{ "event": "load" }] }` (or `"timeline.play"`) (or *Play on* in the editor). `click`, `hoverIn`
+`{ "name": "timeline.start", "triggers": [{ "event": "load" }] }` (or `"timeline.play"`) (or *Start playback on* in the editor). `click`, `hoverIn`
 and `hoverOut` wait for the user; an absent or empty list (`[]`) waits for you to call `timeline.start()` — since
 schema 1.17 a file that plays by itself says so, an absent block no longer means load (stamped files were migrated; a hand-written file without a
 version stamp has to say it). Even `load` waits until enough of the animation is on screen, and pauses
@@ -60,6 +60,30 @@ component — add `'use client'` at the top of the file that renders it.
 
 ## TypeScript
 
+Most entries here are a name that changed between versions, newest first. Each table's **Is** column is the spelling of
+the version named in that entry — an entry further up may have changed it again, so read upwards from the version your
+code was written for.
+
+**An entry's `when.flowSteps` is not read; `PxActionWhen` has no `flowSteps`.** Changed in 1.38 (2026-12-05): an entry
+of `actions` is one connector — one arrow from one step — so its `when` names at most one:
+[Only at one step](./playback-and-triggers.md#only-at-one-step--whenflowstep).
+
+<!-- px-check off old and new spelling, prose -->
+| Was | Is |
+|---|---|
+| `"when": { "flowSteps": [ { "flow": "lid", "step": "closed" } ] }` | `"when": { "flowStep": { "flow": "lid", "step": "closed" } }` |
+| an entry that lists several steps | an entry each — the same `name`, `with` and `triggers`, one `when.flowStep` |
+| an element's `"effects": { "show": { "when": { "flowSteps": [ … ] } } }` | unchanged — an element may show in several steps, so its `flowSteps` stays a list |
+
+Stamped 1.37 files are converted on read: an entry that lists several steps becomes one entry per step, in place.
+There is no way back to 1.37.
+
+Nothing to change for the two steps after it. **1.39** (2026-12-06) adds a local static value on one timeline — `value`
+on a `byTimeline` entry, beside the node's own, shared one
+([Several timelines](./playback-and-triggers.md#several-timelines-and-bytimeline)). **1.40** (2026-12-08): a file with
+one timeline needs no names to point at it — its plain `keyframes` and every left-out `timeline` are that timeline's,
+named or not, and `getTimeline()` and `getTimeline(name)` both find it; `byTimeline` is for files with several.
+
 **`whenLeaving`, a flow's `transition`, a step's `inTransitionSegment` / `outTransitionSegment`, or a transition's
 `overlap` / `mix` / `leavingStep` is not read; `goTo(step, { whenLeaving })` does not compile.** Changed in 1.37
 (2026-12-02): how one step hands over to the next is said in one place — the `transition` of the action that asks for
@@ -84,6 +108,43 @@ the change ([Transitions between steps](./playback-and-triggers.md#transitions-b
 
 Stamped 1.36 files are converted on read only so far as `overlap` → `duration`; the removed keys are reported as unknown
 and not read — rewrite them as above. There is no way back to 1.36.
+
+**`"timeline": "default"` names nothing; `getTimeline('default')` answers `undefined`.** Changed in 1.36 (2026-12-01):
+no word stands for the timeline with no name.
+
+<!-- px-check off old and new spelling, prose -->
+| Was | Is |
+|---|---|
+| a step's or a `timelineSegments` pointer's `"timeline": "default"` (or `""`) | leave `timeline` out: `{ "name": "intro", "segment": "in" }` — a name means a timeline with that name, and `default` is just a name |
+| `player.getTimeline('default')` | `player.getTimeline()` — the timeline with no name; `getTimeline('press')` a named one |
+| `"default"` in the `timelines` list or prop | the lists hold names only — the timeline with no name is not listed: `player.getTimeline().start()` |
+| an action's `with.timeline` left out | unchanged — every timeline, the whole picture |
+
+Stamped 1.35 files are converted on read: `"timeline": "default"` is dropped from steps and pointers, and from actions
+when the file has one timeline — unless a timeline really has that name.
+
+**The root's `flowSteps`, an `id` on a timeline, a flow or a step, `with.flowStep`, the `flowStep` prop or
+`player.flow.goTo({ flowStep })` is not there; `PxFlowStepSegment` is not exported.** Changed in 1.35 (2026-11-28):
+timeline first, flows on top — a timeline holds its named parts, its **segments**; a flow holds its **steps**, and a step
+points at what it plays ([Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation)).
+
+<!-- px-check off old and new spelling, prose -->
+| Was | Is |
+|---|---|
+| the root's `"flowSteps": [{ "id": "hover", "segment": { "timeline": "grow", "inTime": 0, "outTime": 150 } }]` | the range is a segment of its timeline — `"timelines": [{ "name": "grow", "segments": [{ "name": "in", "inTime": 0, "outTime": 150 }] }]` — and the step, inside its flow, points at it: `"flows": [{ "name": "pointer", "steps": [{ "name": "hover", "timeline": "grow", "segment": "in" }] }]` |
+| `"id"` on a timeline, a flow or a step | `"name"` — unique among its siblings; `id` is the elements' alone |
+| a flow's `"initialFlowStep"` | `"initialStep"` |
+| steps in no flow — the flow `default` | every step is in a flow with a `name`, and every flow action names its flow: there is no default flow |
+| `"with": { "flowStep": "open" }` · `"with": { "flowStep": "open", "flow": "menu" }` | `"with": { "flow": "menu", "step": "open" }` — `flow` is required; `flow.next` and its kin: `"with": { "flow": "menu" }` |
+| `"when": { "flowSteps": ["closed"] }` | a pointer: `{ "flow": "menu", "step": "closed" }` — one of them, `when.flowStep`, since 1.38 |
+| `"effects": { "show": { "when": { "flowSteps": ["a"] } } }` | pointers: `"flowSteps": [{ "flow": "f", "step": "a" }]` — or material: `"timelineSegments": [{ "timeline": "t", "segment": "s" }]` |
+| `player.flow.goTo({ flowStep: 'open' })` · `.next({ flow: 'menu' })` | `player.getFlow('menu').goTo('open')` · `.next()` — `player.flow` is the first playing flow's handle; `get()` is its current step's name (a list, one id per flow, until then) |
+| the `flowStep` prop — `flowStep="open"` | `flowSteps={[{ flow: 'menu', step: 'open' }]}` — one pointer per flow; Vue `:flow-steps` |
+| (new) | `player.getTimeline(name)` — a `PxTimelineHandle`, with `playSegment(segment)`; `player.playFlows([…])` / `player.playTimelines([…])`; the action `timeline.playSegment`; `"parked": true` on a flow or a timeline |
+| `PxFlowStepSegment` · `PxFlowStepSegmentSchema` | `PxTimelineSegment` · `PxTimelineSegmentSchema`; new: `PxFlowStepRef`, `PxTimelineSegmentRef`, `PxPlaySegmentActionArgs`, `PxTimelineHandle`, `PxTimelineAction` |
+
+Stamped 1.34 files are converted on read; there is no way back to 1.34 — it cannot say one segment played by several
+steps, or a flow taken out of what plays.
 
 **A step's `timeline` or `timelineOptions` is not read; `PxFlowStepTimelineOptions` is not exported.** Changed in
 1.34 (2026-11-26): a step's timeline and its options are one object, its `segment` — and a step may play an
@@ -143,7 +204,7 @@ says what happens on an event, and a timeline's own keys say what it does by its
 | `"animator": { "actionTriggers": [ … ] }` | `"animator": { "actions": [ … ] }` — the same rules |
 | a timeline's `"actions": { "timeline.stop": "animateToStart" }` | `"whenStopped": "animateToStart"` on the timeline |
 | a timeline's `"actions": { "outOfView": "continue" }` | `"whenOutOfView": "continue"` on the timeline |
-| a step's `"whenFinished": { "action": "flow.next" }` | an entry `{ "name": "flow.nextOrWrap", "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "‹the flow›", "step": "‹the step›" } } }` (`flow.next` since 1.30 stops on the last step) — the step's `whenFinished` takes only the picture words |
+| a step's `"whenFinished": { "action": "flow.next" }` | an entry `{ "name": "flow.nextOrWrap", "with": { "flow": "‹the flow›" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "‹the flow›", "step": "‹the step›" } } }` (`flow.next` since 1.30 stops on the last step) — the step's `whenFinished` takes only the picture words |
 | the `actionTriggers` prop / option · `disableActionTriggers` | `actions` · `disableActions` |
 | the `actions` prop `{ 'timeline.stop': 'animateToEnd' }` | `timelineOptions={{ whenStopped: 'animateToEnd' }}` — merged, like the rest of the timing |
 | the `actions` prop `{ outOfView: 'continue' }` | `timelineOptions={{ whenOutOfView: 'continue' }}` |
@@ -285,7 +346,7 @@ path. Details in [React Native → Feature support](./react-native.md#motion-tim
 ## Playback behavior
 
 **It plays, but I wanted it still.** Since 1.26 a player plays the file the way it was saved, with no prop.
-For a still picture pass `showAsStatic`; for a player your code starts, `disableActionTriggers` (and
+For a still picture pass `showAsStatic`; for a player your code starts, `disableActions` (and
 `playerRef`, or the web player's returned api).
 
 **It holds the last frame — I want it to go back to the start.** Set `timeline.whenFinished: "jumpToStart"` —
@@ -340,6 +401,39 @@ same event as `timeline.pause`, or on its counterpart, collides, and so does `ti
 `timeline.play` (PX1109) — all three on
 [the codes page](../diagnostics.md#what-the-document-says). See
 [Which events each action may name](./playback-and-triggers.md#which-events-each-action-may-name).
+
+**A flow action — or a `goTo()` call — does nothing.** Check four things. Every flow action names its flow:
+`"with": { "flow": "menu" }` — there is no default flow (1.35), so an entry with none moves nothing. The step must
+be one of that flow's ([PX1114](../diagnostics.md#what-the-document-says)). A flow's handle steers a flow that
+**plays** — a `parked` one, or one left out of the `flows` list, does nothing and warns
+([PX1508](../diagnostics.md#the-props-a-component-was-given)); `player.playFlows(['menu'])` plays it. And `flow.next`
+on the last step does nothing since 1.30 — `flow.nextOrWrap` goes round. While the `flowSteps` prop holds a flow, the
+file's entries for that flow rest.
+
+**With several timelines, some keyframes do not play.** With several timelines every one has a `name`, and an
+attribute says which one moves it: `"byTimeline": [{ "timeline": "grow", "keyframes": [ … ] }]`. Plain `keyframes`
+belong to the timeline with no name — in a file whose timelines all have a name they are nobody's and do not play
+([PX1116](../diagnostics.md#what-the-document-says), `keyframesWithoutDefault`). A file with **one** timeline keeps
+plain `keyframes`, named or not — [Several timelines](./playback-and-triggers.md#several-timelines-and-bytimeline).
+
+**A second timeline never plays.** In a file with flows a timeline plays through a step; one no step plays is
+material, and plays when the page asks — `player.getTimeline('sparkle').start()`, `.playSegment('loop')`, or the
+`timelines` list. In a file with no flows every timeline plays side by side unless it is `parked`
+([What plays](./playback-and-triggers.md#what-plays--flows-timelines-parked)). React Native plays the default
+timeline only.
+
+**An element with `show` never appears — or a `showOneChild` group is empty.** `show` shows an element only while one
+of its pointers holds: a flow at that step (`{ "flow": "deck", "step": "intro" }` — both names), or that segment or
+timeline playing. A flow that does not play is at no step, and a step the file lacks is never current
+([PX1114](../diagnostics.md#what-the-document-says)). `showOneChild` shows the child at `when.index`, counted from
+`0` — an index that fits no child shows none ([`show`](../format/README.md#show),
+[`showOneChild`](../format/README.md#showonechild)).
+
+**A step changes with a cut — I wanted a blend.** How one step hands over to the next is said where the change is
+asked for: the flow action's `"with": { …, "transition": { "duration": 300 } }`, or the page call's
+`goTo('open', { transition: { duration: 300 } })`. There is no default on the flow or on a step (1.37), and the
+`flowSteps` prop always cuts. React Native changes steps at once
+([Transitions between steps](./playback-and-triggers.md#transitions-between-steps)).
 
 **Jumping to a time while playing.** `timeline.setCurrentTime(ms)` works while playing (the animation
 continues from the new point); in every other state — off, paused, finished — the playback becomes `paused`

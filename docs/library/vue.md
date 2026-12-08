@@ -296,7 +296,7 @@ The same document can play differently in each place you mount it. Three props, 
 player ([Overriding from a player](./playback-and-triggers.md#overriding-from-a-player)), and
 the document you passed is never modified:
 
-- `timelineOptions` — corrections to the file's first timeline (`animator.timelines[0]`): an object shaped like
+- `timelineOptions` — corrections to the file's default timeline (the one with no name, or its only one): an object shaped like
   the file — `iterations`, `delay`, `playbackSpeed`, `whenStopped` (how a stop looks), `whenOutOfView`, the gate
   numbers; whoever needs more edits the document.
 - `actions` — the whole `actions` list to use instead of the file's
@@ -399,7 +399,7 @@ const SvgAnimationPlayer: DefineComponent<{
     document: PxDocumentJson;             // required — the animation; a .json import passes as-is (inline only)
 
     // Playback override (Playback overrides above)
-    timelineOptions?: PxTimelineOptions;  // the timing of the first timeline, MERGED over the file's — how a stop
+    timelineOptions?: PxTimelineOptions;  // the timing of the default timeline, MERGED over the file's — how a stop
                                           //   looks too: { whenStopped: 'animateToStart' }, and what shows once
                                           //   finished: { whenFinished: 'jumpToStart' }
 
@@ -420,7 +420,7 @@ const SvgAnimationPlayer: DefineComponent<{
     flowSteps?: Array<PxFlowStepRef>;     // holds these steps of the file — one { flow, step } per flow; a lever
                                           //   beside the others: the file's entries for that flow rest while it
                                           //   is set (`flowStep` until 1.35)
-    flows?: Array<string>;                // what runs: those flows (`default` too); a change re-plans, no remount
+    flows?: Array<string>;                // what runs: those flows, by name (a parked one too); a change re-plans, no remount
     timelines?: Array<string>;            // …or those timelines, each whole and by itself
 
     // Variables — `PxVariablesOptions` (Variables above); a change never builds a new player

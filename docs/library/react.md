@@ -310,7 +310,7 @@ The same document can play differently in each place you mount it. Three props, 
 player ([Overriding from a player](./playback-and-triggers.md#overriding-from-a-player)), and
 the document you passed is never modified:
 
-- `timelineOptions` — corrections to the file's first timeline (`animator.timelines[0]`): an object shaped like
+- `timelineOptions` — corrections to the file's default timeline (the one with no name, or its only one): an object shaped like
   the file — `iterations`, `delay`, `playbackSpeed`, `whenStopped` (how a stop looks), `whenOutOfView`, the gate
   numbers; whoever needs more edits the document.
 - `actions` — the whole `actions` list to use instead of the file's
@@ -432,7 +432,7 @@ interface SvgAnimationPlayerProps {
     flowSteps?: Array<PxFlowStepRef>;     // holds these steps of the file — one { flow, step } per flow; a lever
                                           //   beside the others: the file's entries for that flow rest while it is
                                           //   set. See Flows in Playback and triggers (`flowStep` until 1.35)
-    flows?: Array<string>;                // what runs: those flows (`default` too); a change re-plans, no remount
+    flows?: Array<string>;                // what runs: those flows, by name (a parked one too); a change re-plans, no remount
     timelines?: Array<string>;            // …or those timelines, each whole and by itself
     playback?: 'off' | 'on' | 'paused';    // a LEVER (`PxPlayback`): its position is held, a change presses one
                                           //   button — off → on timeline.start(), on → paused timeline.pause(), paused → on
@@ -464,7 +464,7 @@ interface SvgAnimationPlayerProps {
                              //   gate's `stop`; at once, or on arrival for the stops that finish the pass first. A pause
                              //   is onPlaybackPause, the end onPlaybackFinish, a removal onDestroy; a seek reports nothing
     onFlowStepChange?: (flowStep: string, previous: string, flow: string) => void;  // a flow went to another
-                             //   step; `flow` is its id, `default` for the flow `default`
+                             //   step: the step's name, the one it left, the flow's name
 
     // Diagnostics — the shared channel (the API at a glance): onWarning = it plays, but something was
     // ignored, degraded or misspelled; onError = this instance will not play, `playerRef` stays empty

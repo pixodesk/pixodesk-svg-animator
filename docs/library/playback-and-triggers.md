@@ -23,7 +23,7 @@ comments, so a real file has none.)
 
   // Everything about WHEN and HOW the animation plays lives here
   "animator": {
-    // A list — one entry is the usual file; the first is the default and needs no id
+    // A list — one entry is the usual file, and a file's only timeline needs no name
     "timelines": [
       {
         "outTime": 2000,
@@ -123,9 +123,10 @@ of view reads `paused` (or `off`, with `whenOutOfView: 'stop'`) and reports it.
 
 ## Timelines — what advances the playhead
 
-`animator.timelines` is a list of time axes. One entry is the usual file. **The first is the default**: it needs
-no `name`, plain keyframes ride it, and `player.timeline` reads it. Every other entry has a `name`, unique in the
-list, and the attributes that move on it say so with `byTimeline`
+`animator.timelines` is a list of time axes. One entry is the usual file — **the file's only timeline is the default
+one**: it needs no `name`, plain keyframes ride it, and `player.getTimeline()` is its handle
+([the default timeline](#what-plays--flows-timelines-parked)). With several, every entry has a `name`, unique in the
+list, and the attributes that move on one say so with `byTimeline`
 ([Several timelines](#several-timelines-and-bytimeline)). A timeline may hold named parts, its `segments`
 ([Flows](#flows--named-steps-of-the-animation)); `parked` takes it out of what plays by default (`id` until 1.35).
 
@@ -181,7 +182,7 @@ There are two clocks, and every time on this API is on one of them:
   `time`, the components' `showAtTime` and the handle's `timeline.getDuration()` / `timeline.getCurrentTime()` are
   model ms of **one pass**; the `total…` names span the **whole playback**, every iteration included —
   `timeline.getTotalDuration()`, `timeline.getTotalTime()`, `timeline.getTotalProgress()`.
-- **Playback time** — model time ÷ the speed: the `playback…` family. `playbackSpeed` sets it;
+- **Playback time** — model time ÷ the speed: the `…AtSpeed` names. `playbackSpeed` sets it;
   `timeline.getDurationAtSpeed()` is how long one pass takes, `timeline.getTotalDurationAtSpeed()` the whole playback,
   `timeline.getCurrentTimeAtSpeed()` / `timeline.getTotalTimeAtSpeed()` the playhead on the pass and on the playback.
 
@@ -217,7 +218,7 @@ same way.
 
 `animator.actions` — at the root of `animator`, beside `timelines` — is a **list of entries**. Each entry
 says one thing: when this happens, only when that holds, do this. It names the action (`name`), what the action is
-given (`with` — by id, what it acts on), the events that set it off (`triggers`) and what must hold (`when`):
+given (`with` — by name, what it acts on), the events that set it off (`triggers`) and what must hold (`when`):
 
 ```json
 "timelines": [
@@ -241,7 +242,7 @@ are converted on read.)
 | Field | Means |
 |---|---|
 | `name` | what to do — the table below |
-| `with` | what the action is given — by id, what it acts on, and how — [below](#what-an-action-is-given--with). None: its defaults |
+| `with` | what the action is given — by name, what it acts on, and how — [below](#what-an-action-is-given--with). None: its defaults |
 | `triggers` | the events that set it off — any one of them. Each is an object: its `event` — `load` · `hoverIn` · `hoverOut` · `click` · `pointerDown` · `pointerUp` · `keyDown` · `keyUp`, or `flowStep.finished`: a flow step reached its end ([Moving between steps](#moving-between-steps)) — and where it is heard and with which fields ([below](#an-event-on-one-element-a-page-element-or-a-key)). None: nothing sets it off yet |
 | `when` | what must hold for it to act — all of it: `flowStep`, a flow is at this step ([Only at one step](#only-at-one-step--whenflowstep)); `condition`, a formula on variables that must be true ([formulas](../format/README.md#bindings--varname-and-calc)). None: it always acts |
 
@@ -636,7 +637,7 @@ for 150 ms, plays, pauses when scrolled away, and carries on when it comes back.
 
 - **Every player** — web, React, Vue and React Native — honours the `actions` entries, `whenStopped` and the
   gate, with one exception: React Native has no `hoverIn` / `hoverOut`, because there is no hover
-  on a touch screen. React Native plays the first timeline only.
+  on a touch screen. React Native plays the default timeline only.
 - **Pre-rendered SVG + CSS animation + JS triggers** honours all of them too. The editor writes a
   few lines of script into the file for this; no library is involved.
 - **Pre-rendered SVG + CSS animation** (no script at all) listens for `load` and, through CSS
@@ -660,7 +661,7 @@ A trigger can be heard somewhere else than the whole picture, or narrowed (2026-
 ```json
 "actions": [
   { "name": "timeline.start", "triggers": [ { "event": "load" }, { "event": "click", "element": "#lens" } ] },
-  { "name": "flow.next", "triggers": [
+  { "name": "flow.next", "with": { "flow": "tour" }, "triggers": [
     { "event": "click", "selector": ".next-step" },
     { "event": "keyDown", "with": { "key": "ArrowRight" } }
   ] },
@@ -759,7 +760,7 @@ inside it. A segment of no length (`inTime` = `outTime`) holds that frame.
 <!-- px-check schema PxFlowStepSchema -->
 | Field | Means |
 |---|---|
-| `name` | what entries of `actions` (`with.step`, `when.flowSteps`), `effects.show` and the page call it — unique in its flow: a later step with a name already used there is ignored, with a warning ([PX1115](../diagnostics.md#what-the-document-says)). From outside its flow it is a pointer, `{ "flow": "button", "step": "intro" }` |
+| `name` | what entries of `actions` (`with.step`, `when.flowStep`), `effects.show` and the page call it — unique in its flow: a later step with a name already used there is ignored, with a warning ([PX1115](../diagnostics.md#what-the-document-says)). From outside its flow it is a pointer, `{ "flow": "button", "step": "intro" }` |
 | `timeline` | the timeline it plays, by its `name`. None: the timeline with no name (1.36 — no word stands for it) |
 | `segment` | the segment of that timeline it plays. None: the whole timeline, its own `inTime` – `outTime` |
 
@@ -781,7 +782,7 @@ the step:
 | `flow.nextOrWrap` | `{ "name": "flow.nextOrWrap", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }] }` | the next one — after the last, the first: a chain that plays round and round |
 | `flow.previousOrWrap` | `{ "name": "flow.previousOrWrap", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | the previous one — before the first, the last |
 
-- A `flowStep.finished` entry with no `when.flowSteps` is **every** step's end of its flow: a slideshow that steps on by
+- A `flowStep.finished` entry with no `when.flowStep` is **every** step's end of its flow: a slideshow that steps on by
   itself is one entry — with `flow.next` it stops on its last step, with `flow.nextOrWrap` it starts again.
 - The first entry that fits the step wins; with none, the step holds — its `whenFinished` says what shows.
 - `flowStep.finished` takes only the flow actions, and a step that goes on reports no finish.
@@ -797,9 +798,11 @@ starts it ([What plays — the page's requests](#what-plays--the-pages-requests)
 flow has a `name`, every flow action names its flow.
 
 **The default timeline** is the timeline with no `name` — wherever it stands in `timelines`; a file has at most one (a
-second one with no name is not read). Keyframes that name no timeline are its; a step or a `timelineSegments` pointer that
-leaves its `timeline` out means it; the page gets it with `player.getTimeline()`. No word stands for it — a timeline called
-`default` is just a timeline with that name (1.36). So a file with one timeline and nothing else plays as it always did.
+second one with no name is not read) — or the file's ONLY timeline, named or not (1.40). Keyframes that name no timeline
+are its; a step or a `timelineSegments` pointer that leaves its `timeline` out means it; the page gets it with
+`player.getTimeline()` (and, when it has a name, with `player.getTimeline(name)` too). No word stands for it — a timeline
+called `default` is just a timeline with that name (1.36). So a file with one timeline and nothing else plays as it always
+did, whether that timeline has a name or not.
 
 ```json
 "timelines": [ { "outTime": 2000, "iterations": "infinite" }, { "name": "sparkle", "outTime": 800, "parked": true } ]
@@ -849,8 +852,8 @@ and its notification badge each have their own, and both play at once.
 
 A file can hold several timelines; then every timeline is named by its `name`, and an attribute that moves on one says
 what it does there in **`byTimeline`** — its `keyframes`, counted from that timeline's time 0. A file with one timeline
-needs no name and keeps the plain `keyframes`. (Plain `keyframes` beside a timeline with no name among several still
-play, as that timeline's — the file check reports it: `unnamedAmongSeveral`.) On a timeline with no keyframes for it,
+keeps the plain `keyframes`, whether that timeline has a name or not (1.40) — the name is there only to be called by. (Plain `keyframes` beside a timeline with no name among several still
+play, as that timeline's — the file check reports it: `unnamedAmongSeveral`.) On a timeline with no entry for it,
 the attribute has the node's own value. A node names timelines only, never a step — so cutting or regrouping steps
 touches no node.
 
@@ -868,6 +871,29 @@ touches no node.
         { "timeline": "dip",  "keyframes": [ { "time": 0, "value": 1.08 }, { "time": 100, "value": 0.96 }, { "time": 200, "value": 1.08 } ] } ] } } }
 ]
 ```
+
+**A value that only looks different on a timeline** needs no keyframes: a `byTimeline` entry may hold a **local
+`value`** instead (1.39) — static, held for as long as that timeline plays. The node's own attribute is the **shared**
+value: what every timeline with no entry for the attribute shows.
+
+```json
+{ "type": "rect", "id": "bg", "width": 200, "height": 80, "fill": "#2a7fff",
+  "animate": { "fill": { "byTimeline": [ { "timeline": "dip", "value": "#1f5fbf" } ] } } }
+```
+
+Read cold: the button is `#2a7fff` wherever nothing else is said, and `#1f5fbf` while `dip` plays.
+
+<!-- px-check off what an attribute shows on a timeline, prose -->
+| The attribute, on a timeline that has… | Shows |
+|---|---|
+| `keyframes` in its entry | the keyframes, from that timeline's time 0 (a `value` beside them is not played) |
+| a local `value` in its entry | that value, for the whole timeline |
+| no entry | the shared value — the node's own attribute; unwritten: its parent's for an inherited attribute (`fill`), else the attribute's default (`opacity` 1, no transform) |
+
+A change between two steps mixes whatever the two sides have — keyframes, a local value or the shared one — so with a
+`transition` that has a `duration`, a button whose `dip` step only recolours it fades to that colour and back
+([Transitions between steps](#transitions-between-steps)). A file converted down to 1.38 keeps the look: a local value
+becomes one keyframe at time 0.
 
 `byTimeline` works wherever an animated value does — a node's `animate`, a shared animation in
 `definitions.animations`, and the animatable parameters of effects. One entry is a `PxTimelineTrack`; the full shape
@@ -981,7 +1007,7 @@ Its type is `PxStepTransition` (`PxStepTransitionSchema`).
 | `previousStep: "frozen"` | with `durationBeforePreviousStepEnds` it reads as `whenPreviousStepEnds` — a frozen step is never cut short |
 | `nextStep: "frozen"` + `previousStepProgress` | B stands at that share of its pass, then plays from there |
 | A value that cannot be mixed | two paths of a different shape, a word — it switches at the blend's middle. An attribute only one side animates keeps that side's values |
-| The current step | B, from the moment the change is asked for: `flow.get()` and `onFlowStepChange` say B at once, and an event during the change — its wait too — is read as in B (its entries, `when.flowSteps: ["B"]`) |
+| The current step | B, from the moment the change is asked for: `flow.get()` and `onFlowStepChange` say B at once, and an event during the change — its wait too — is read as in B (the entries whose `when.flowStep` names B) |
 | A change asked for while one runs | the running change's `ifInterrupted` says: `switchImmediately` — while it waits for its start, the newest request wins (back to A: A stays, nothing is blended); during the blend, a new blend starts at once from the picture where it is, back to A too · `finishFirst` — queued: the running change finishes, then each request runs whole, in the order asked |
 | A go-to B while A → B runs | nothing — B is current |
 | `effects.show` | follows the steps on screen: during the blend, an element is shown if either step shows it |
@@ -997,7 +1023,7 @@ fish (1.31; `showIn` until 1.33) — or while some material plays (1.35):
 
 ```json
 "children": [
-  { "type": "g", "id": "page1", "effects": { "show": { "when": { "flowStep": { "flow": "deck", "step": "intro" } } } } },
+  { "type": "g", "id": "page1", "effects": { "show": { "when": { "flowSteps": [ { "flow": "deck", "step": "intro" } ] } } } },
   { "type": "g", "id": "page2", "effects": { "show": { "when": { "flowSteps": [ { "flow": "deck", "step": "details" }, { "flow": "deck", "step": "summary" } ] } } } },
   { "type": "g", "id": "splash", "effects": { "show": { "when": { "timelineSegments": [ { "timeline": "fish", "segment": "dive" } ] } } } },
   { "type": "g", "id": "footer" }
@@ -1009,7 +1035,8 @@ not play is at no step. The element is hidden
 at once with its own `display: none` (no fade of its own), so it takes no clicks either. It follows the steps on
 screen: while a step finishes its pass before a transition, its content stays; during a blend, an element
 either step shows is shown ([Transitions between steps](#transitions-between-steps)). [The format](../format/README.md#show) has the details. Its `when` is
-the same word as an entry's `when`.
+the same word as an entry's `when` — with a list, `flowSteps`, where an entry has one step, `flowStep`: an element may
+show in several steps, an entry is one arrow from one.
 
 ### Only at one step — `when.flowStep`
 
@@ -1111,7 +1138,7 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | `getState()` naming the step | `flow.get()` beside it |
 | `timelineOptions` changing one segment | `timelineOptions` patches the default timeline only; segments are the file's |
 | Exports other than the players — SVG + CSS with no script, Lottie, video | one timeline, whole |
-| React Native | one flow — the first that runs ([PX1605](../diagnostics.md#react-native)); its steps change at once (no transitions — a `transition` is not played, nor a `jumpTransition`); no `flowSteps` prop, no play requests (`playFlows`, `playTimelines`, `getFlow`, `getTimeline` — they warn); a tap reads no entry's `when.flowSteps` or `with.whenStopped` |
+| React Native | one flow — the first that runs ([PX1605](../diagnostics.md#react-native)); its steps change at once (no transitions — a `transition` is not played, nor a `jumpTransition`); no `flowSteps` prop, no play requests (`playFlows`, `playTimelines`, `getFlow`, `getTimeline` — they warn); a tap reads no entry's `when.flowStep` or `with.whenStopped` |
 
 ## Overriding from a player
 
@@ -1127,7 +1154,7 @@ never modified:
 <!-- px-check off the two override props, prose — their types are checked in each player's signature block -->
 | | prop / option | what it carries |
 |---|---|---|
-| the timing | `timelineOptions` | corrections to the file's first timeline — `iterations`, `delay`, `playbackSpeed`, `whenStopped`, `whenOutOfView`, `whenFinished`, the gate numbers — as an object shaped like the file, **merged** over it; whoever needs more edits the document |
+| the timing | `timelineOptions` | corrections to the file's default timeline — `iterations`, `delay`, `playbackSpeed`, `whenStopped`, `whenOutOfView`, `whenFinished`, the gate numbers — as an object shaped like the file, **merged** over it; whoever needs more edits the document |
 | the triggers | `actions` | the `actions` list to use **instead** of the file's — the same entries a file can have, `timeline.resume`, the flow actions, `with` and `when` included, so the override has the file's power. An entry left out is not there, never the file's. `null` or `[]`: no triggers, the same as `disableActions` ([Control modes](#control-modes--who-drives-it)) |
 
 (Until 1.29 there were three: the list was `actionTriggers`, and an `actions` prop replaced the timeline's `actions`
@@ -1205,7 +1232,7 @@ a.timeline.stop();   // plays on to the end of the current pass, then rests — 
 | **Values replace** | numbers, strings and arrays are taken as given, never combined |
 | **A key left out changes nothing** | there is no delete: a key left out — or `null` from JavaScript — keeps the file's value. To get a default, set it: `{ timelineOptions: { delay: 0, whenFinished: 'hold' } }`. WHY no `null` delete (until 1.22): nobody resets one key to "absent" from a page — setting the value wanted is clearer, and React reads `null` as "nothing" anyway |
 | **`actions` is not a timeline key** | the file keeps the `actions` beside the timelines, and so do the props: only `actions` carries them, so every key is reachable exactly one way — `timelineOptions={{ actions: … }}` is a type error. The list is set as given |
-| **Changing the `type` starts over** | switching the first timeline between a clock and a scroll timeline keeps only `inTime`, `outTime`, `iterations` and `engine` — the keys both kinds share. Clock-only keys (`whenStopped`, `jumpTransition`, `whenOutOfView`, `whenIdle`, `whenFinished`, `delay`, `playbackSpeed`, `iterationDirection`, `frameRate`, the gate numbers) have no meaning on a scroll timeline and are dropped, with a console warning; so is `iterations: 'infinite'` |
+| **Changing the `type` starts over** | switching the default timeline between a clock and a scroll timeline keeps only `inTime`, `outTime`, `iterations` and `engine` — the keys both kinds share. Clock-only keys (`whenStopped`, `jumpTransition`, `whenOutOfView`, `whenIdle`, `whenFinished`, `delay`, `playbackSpeed`, `iterationDirection`, `frameRate`, the gate numbers) have no meaning on a scroll timeline and are dropped, with a console warning; so is `iterations: 'infinite'` |
 | **A moment and `holdOnScreen` are one value each** | on a scroll timeline, `firstFrameWhen`, `lastFrameWhen` and `holdOnScreen` are replaced whole — a word and an object never mix: `timelineOptions: { holdOnScreen: { at: 'center' } }` over a file's `{ forScreens: 3 }` holds at the centre for the page's own tall section |
 
 Every player uses the same code from core. `applyPlaybackOverride(doc, { timelineOptions, actions })`
@@ -1311,13 +1338,16 @@ write yourself cannot drift from the four shipped ones:
   event from `flowStep.finished`, `isPageEventRule(rule)` a rule the page listens for; `ruleSpecOf(rule)` is that rule's
   spec — its event, where it is heard, its `from` and `behavior`, all part of its key — and `fromStepOf(rule)` the step
   its `from` names (none: any step).
-- **Flows.** `isFlowStepEntry(value)` recognises a list entry that can be a step. `flowStepViewsOf(steps, flows)` lays
-  each step's `segment` flat on it, keeps its transition segments and marks the step its flow's `initialFlowStep`
-  names (a `PxFlowStepView`, the runtime view's `flowStepViews`; a step's `timelineOptions` until 1.34); `initialFlowStepsOf(flows)` is where each flow starts, by flow id.
-  `flowStepReferenceIssues(view, extraIds?)` lists the `flow.goTo` that name nothing
-  (`PxFlowStepReferenceIssue`, PX1114), `duplicateFlowStepIds(steps)` the ids used twice (PX1115). `PX_DEFAULT_ID` is
-  `default` (the default flow), `PX_DEFAULT_TIMELINE` is `""` (the default timeline's name inside the engines — a file leaves it out); `defaultTimelineOf(view)` is the default timeline and `isOnDefaultTimeline(step)` says whether a step is a
-  part of it. `forwardFlowControls(target, write)` builds the forwarding `flow` every wrapper hands out — the twin of
+- **Flows.** `flowStepViewsOf(flows, timelines)` gives every flow's steps as the engines read them — each with what it
+  plays resolved: its segment's range and settings laid flat on it (a step of a whole timeline: the timeline's own), and
+  `initial` on the step its flow's `initialStep` names (a `PxFlowStepView`, the runtime view's `flowStepViews`; its `id`
+  is the step's key, unique in the file, its `name` the step's own); `initialFlowStepsOf(flows)` is where each flow
+  starts, by flow name.
+  `flowStepReferenceIssues(view, showInSteps?)` lists the `flow.goTo`, `when.flowStep` and `show` pointers that name
+  no step (`PxFlowStepReferenceIssue`, PX1114), `duplicateFlowStepIds(flows)` the steps whose name a flow uses twice
+  (PX1115). `PX_DEFAULT_TIMELINE` is `""` (the default timeline's name inside the engines — a file leaves it out) and
+  `PX_DEFAULT_ID` is `default` (the step the default timeline is when no step names it); `defaultTimelineOf(view)` is
+  the default timeline and `isOnDefaultTimeline(step)` says whether a step is a part of it. `forwardFlowControls(target, write)` builds the forwarding `flow` every wrapper hands out — the twin of
   `forwardPlaybackControls`. `shouldWireOwnTriggers(callbacks)` tells an engine whether to wire its document's triggers
   itself — not for a flow's step, whose flow wires them once. (`isFlowActionObject` and `PxActionObject`, a go-to
   written as a value, until 1.33.)
@@ -1424,7 +1454,7 @@ alone is a whole timeline:
 
 The clock keys — `whenStopped`, `jumpTransition`, `whenOutOfView`, `delay`, `playbackSpeed`, `iterationDirection`, `whenIdle`,
 `whenFinished`, `frameRate` and the gate numbers — have no slot on a scroll timeline, and no entry of `actions` starts it.
-A scroll timeline can be the only one, or stand beside clock timelines: an entry with an `id`, and the attributes
+A scroll timeline can be the only one, or stand beside clock timelines: an entry with a `name`, and the attributes
 that follow the scroll ride it through `byTimeline` ([Several timelines](#several-timelines-and-bytimeline)).
 
 <!-- px-check schema PxScrollTimelineSchema -->

@@ -303,6 +303,63 @@ The player provides some variables itself, all named `player.…` — the table 
 - Your code can give one a value — `set('player.pointer', [50, 50])` — for every place that uses it;
   `reset('player.pointer')` hands it back to the pointer.
 
+## What else a variable decides
+
+A variable is not only a colour or a size. Two places read one to make a choice — which drawing shows, and whether
+an action acts:
+
+<!-- px-check off the two places a variable decides something, prose -->
+| Place | The variable decides | Written |
+|---|---|---|
+| a group's [`showOneChild`](../format/README.md#showonechild) effect | which one of the group's children is shown — the others are hidden | `"effects": { "showOneChild": { "when": { "index": "var(mood)" } } }` |
+| an action's [`when.condition`](./playback-and-triggers.md#only-at-one-step--whenflowstep) | whether the entry acts on its event — and, for an entry with no triggers, the moment it acts: when the formula turns true | `"when": { "condition": "calc(var(progress) >= 1)" }` |
+
+A face with three mouths, and a button whose loading step ends when the page says so:
+
+```json
+{
+  "type": "svg", "viewBox": "0 0 200 200",
+  "animator": {
+    "timelines": [ { "name": "press", "outTime": 1200, "segments": [
+      { "name": "loading", "inTime": 0,   "outTime": 800, "iterations": "infinite" },
+      { "name": "done",    "inTime": 800, "outTime": 1200 } ] } ],
+    "flows": [ { "name": "button", "steps": [
+      { "name": "loading", "timeline": "press", "segment": "loading" },
+      { "name": "done",    "timeline": "press", "segment": "done" } ] } ],
+    "actions": [
+      { "name": "timeline.start", "triggers": [ { "event": "load" } ] },
+      { "name": "flow.goTo", "with": { "flow": "button", "step": "done" },
+        "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "calc(var(progress) >= 1)" } }
+    ],
+    "definitions": { "variables": {
+      "mood":     { "type": "number", "defaultValue": 0, "description": "0 calm · 1 happy · 2 surprised" },
+      "progress": { "type": "number", "defaultValue": 0 }
+    } }
+  },
+  "children": [
+    { "type": "g", "id": "mouth", "effects": { "showOneChild": { "when": { "index": "var(mood)" } } },
+      "children": [
+        { "type": "path", "d": "M70,140L130,140", "stroke": "#111827", "fill": "none" },
+        { "type": "path", "d": "M70,135Q100,165,130,135", "stroke": "#111827", "fill": "none" },
+        { "type": "circle", "cx": 100, "cy": 142, "r": 12, "fill": "#111827" }
+      ] }
+  ]
+}
+```
+
+```js
+player.variables.set('mood', 1);        // the second mouth shows, the other two are hidden — at once
+player.variables.set('progress', 1);    // the condition turns true: the flow `button` goes on to `done`
+```
+
+- **`index`** counts the children from `0`; a fraction is rounded down, and a value that fits no child shows none. The
+  switch is sharp — no fade between the children.
+- **A condition is a formula that gives true or false** — `var(unlocked)`, `calc(var(progress) >= 1)`, comparisons
+  joined with `and` · `or` · `not` ([formulas](../format/README.md#bindings--varname-and-calc)). Only `true` counts.
+  It is checked on the next frame after a variable or the step changes.
+- The web player, React and Vue read both, and so does a pre-rendered SVG + JS file. React Native shows the picked
+  child, and reads no `condition` yet.
+
 ## How a change is drawn
 
 <!-- px-check off rendering rules, prose -->

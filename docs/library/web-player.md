@@ -119,8 +119,9 @@ function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxAnimatio
 interface PxAnimationPlayerOptions {
     document: string | PxDocumentJson;     // a URL to fetch the JSON document from, or the document
                                            //   itself (a .json import passes as-is). `src` / `doc` until 1.25
-    flows?: Array<string>;                 // what runs: those flows (`default` for the flow `default`); with
-                                           //   neither list, every flow — Flows in Playback and triggers
+    flows?: Array<string>;                 // what runs: those flows, by name (a parked one too); with neither
+                                           //   list the file says — every flow not parked, with no flows every
+                                           //   timeline not parked — Flows in Playback and triggers
     timelines?: Array<string>;             // …or those timelines, each whole and by itself, side by side
                                            //   (names — the timeline with no name: getTimeline().start())
     container?: string | Element;          // CSS selector or element to render into (its content is
@@ -135,7 +136,7 @@ interface PxAnimationPlayerOptions {
     onPlaybackPause?: () => void;  onPlaybackResume?: () => void;   // the freeze inside it (the gate's too)
     onPlaybackFinish?: () => void;  onDestroy?: () => void;
     onFlowStepChange?: (flowStep: string, previous: string, flow: string) => void;   // a flow went to
-                                           //   another step; `flow` is its id (`default` for the flow `default`)
+                                           //   another step: the step's name, the one it left, the flow's name
     onWarning?: (d: PxDiagnostic) => void;
     onError?: (d: PxDiagnostic) => void;
     suppressWarnings?: boolean;  suppressErrors?: boolean;
@@ -153,7 +154,7 @@ interface PxAnimationPlayerOptions {
 
     // Per-instance playback override: `PxPlaybackOverride<Element>`; the document is never modified.
     // The rules: Playback settings & triggers → Overriding from a player
-    timelineOptions?: PxTimelineOptions<Element>;  // MERGED over the document's first timeline — same shape as
+    timelineOptions?: PxTimelineOptions<Element>;  // MERGED over the document's default timeline — same shape as
                                            //   the file. A key left out keeps the file's value. How a stop
                                            //   looks is one too: { whenStopped: 'animateToStart' }; and so are
                                            //   whenOutOfView and whenFinished. On a scroll timeline `follows`
@@ -430,6 +431,57 @@ slider.addEventListener('input', () => {
 // player.timeline.setTotalTime(Number(slider.value));
 ```
 
+## Flows, timelines and segments
+
+A file can hold more than one thing to play: several **timelines**, named parts of a timeline — its **segments** — and
+**flows**, whose **steps** each play a timeline or one of its segments
+([Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation)). With no word from your page the file plays
+what it says: every flow that is not parked — with no flows, every timeline that is not parked. Your page steers what
+plays, or asks for something else:
+
+```js
+import { createSvgAnimationPlayer } from '@pixodesk/svg-animator-web';
+
+// save-button.json: a timeline `save` cut in three segments, and a flow `button` with a step for each —
+// `intro`, `loading`, `success`
+const player = createSvgAnimationPlayer({
+  document: '/save-button.json',
+  container: '#save',
+  onFlowStepChange: (step, previous, flow) => console.log(flow, previous, '→', step),
+});
+
+// steer a flow that plays — what the file's `flow.goTo` / `flow.next` entries do
+const button = player.getFlow('button');
+button?.goTo('loading');
+button?.goTo('success', { transition: { starts: 'whenPreviousStepEnds', duration: 300 } });
+button?.next();
+button?.get();                  // 'success' — its current step
+button?.getAll();               // ['intro', 'loading', 'success']
+
+// one timeline, by its name — the controls of `player.timeline`, for that timeline alone
+const save = player.getTimeline('save');
+save?.pause();
+save?.playSegment('success');   // one named part of it, by the segment's own settings
+
+// play requests — exactly this plays, and whatever played before stops
+player.playFlows(['button']);
+player.playTimelines(['save']);
+```
+
+<!-- px-check off the flow, timeline and segment calls, prose — their types are checked in the signature block above -->
+| You want | Call | Good to know |
+|---|---|---|
+| one flow's handle | `player.getFlow(name)` | `undefined` for a name the file lacks; `player.flow` is the first playing flow's |
+| to move it | `goTo(step, { transition })` · `next()` · `previous()` · `nextOrWrap()` · `previousOrWrap()` | steers a flow that plays — on one that does not, nothing, with a warning ([PX1508](../diagnostics.md#the-props-a-component-was-given)); going to the current step plays it again from its start |
+| to know where it is | `get()` · `getAll()` · the `onFlowStepChange` callback | the flow is in the step asked for from the moment a change begins |
+| one timeline's handle | `player.getTimeline(name)` — no name: the default timeline | a `PxTimelineHandle`: every timeline control, and `playSegment` |
+| to play one segment | `playSegment(segment)` | it rests where the segment ends; a name the timeline lacks does nothing, with a warning ([PX1509](../diagnostics.md#the-props-a-component-was-given)) |
+| exactly these to play | `player.playFlows([…])` · `player.playTimelines([…])` — or the `flows` / `timelines` options, said once | a parked one plays too; what does not run holds nothing — its attributes show the elements' own values |
+
+How one step hands over to the next (`transition`), what a step's end does, content shown only in some steps and the
+checks: [Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation). A value an attribute has on one
+timeline only: [Several timelines and `byTimeline`](./playback-and-triggers.md#several-timelines-and-bytimeline).
+
 ## Variables
 
 A file can declare variables — a colour, a size, a caption — and your page gives them values while it plays.
@@ -537,7 +589,7 @@ you need to attach them to the new ones.
 
 > **Example:** [`web/engine-modes`](../../examples/docs-examples/src/cases/web/engine-modes/) — `pnpm example:docs`, then open `#web/engine-modes`.
 
-The first timeline's `engine` in the document (`animator.timelines[0].engine`) selects how the animated attributes get updated:
+A timeline's `engine` in the document (`animator.timelines[0].engine` in a file with one) selects how the animated attributes get updated:
 
 <!-- px-check values PxTimelineEngineSetting pkg=web -->
 | Value | Behavior |
@@ -698,14 +750,15 @@ function setupAnimationTriggers(api: PxEngineAnimationPlayerApi, config: PxAnima
 // happens, only when that holds, do this"; a trigger its action may not name is dropped (PX1110)
 interface PxActionEntry {
     name: PxActionName;                    // timeline.start · timeline.play · timeline.stop · timeline.pause ·
-                                           //   timeline.resume (DERIVED when no entry names it) · flow.goTo ·
-                                           //   flow.next · flow.previous · flow.nextOrWrap · flow.previousOrWrap
+                                           //   timeline.resume (DERIVED when no entry names it) ·
+                                           //   timeline.playSegment · flow.goTo · flow.next · flow.previous ·
+                                           //   flow.nextOrWrap · flow.previousOrWrap
     with?: PxActionArgs[PxActionName];     // its arguments, by name: { timeline } · a stop's { timeline, whenStopped,
-                                           //   jumpTransition } · a go-to's { flow, step, transition } · a step's
-                                           //   { flow, transition }
+                                           //   jumpTransition } · a play-segment's { timeline, segment } · a go-to's
+                                           //   { flow, step, transition } · a next / previous's { flow, transition }
     triggers?: Array<PxTriggerEventObject>; // any one of them sets it off: { event, element?, selector?, with? } —
                                            //   a page event, or flowStep.finished (flow actions only)
-    when?: PxActionWhen;                   // all of it must hold: { flowSteps?, condition? }
+    when?: PxActionWhen;                   // all of it must hold: { flowStep?, condition? }
 }
 ```
 
