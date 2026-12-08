@@ -136,9 +136,17 @@ describe('timeline checks', () => {
             x: { keyframes: [{ time: 0, value: 0 }], byTimeline: [{ timeline: 'grow', keyframes: [{ time: 0, value: 1 }] }] },
         } });
         expect(kinds(doc).filter(k => k[3] === 'both')).toEqual([]);
-        const named: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'only', outTime: 100 }] },
+        // several timelines, all named: plain keyframes are nobody's (a single named one takes them — 1.40, below)
+        const named: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'one', outTime: 100 }, { name: 'two', outTime: 100 }] },
             children: [{ type: 'rect', id: 'r', animate: { x: { keyframes: [{ time: 0, value: 0 }, { time: 100, value: 1 }] } } }] };
         expect(kinds(named)).toEqual([[PxTimelineIssueKind.keyframesWithoutDefault, 'x', '', 'r']]);
+    });
+
+    it('the file\'s only timeline, named or not, takes plain keyframes and left-out references — no finding (1.40, 2026-12-08)', () => {
+        const only: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'intro', outTime: 100, segments: [{ name: 'in', inTime: 0, outTime: 50 }] }],
+            flows: [{ name: 'Flow', steps: [{ name: 'a', segment: 'in' }] }] },
+            children: [{ type: 'rect', id: 'r', animate: { x: { keyframes: [{ time: 0, value: 0 }, { time: 100, value: 1 }] } } }] };
+        expect(kinds(only)).toEqual([]);
     });
 
     it('several timelines, one with no name: a finding — with several, every timeline is named (2026-11-26); one timeline: none', () => {

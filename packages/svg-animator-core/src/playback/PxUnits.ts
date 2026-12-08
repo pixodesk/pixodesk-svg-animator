@@ -204,9 +204,10 @@ export function planUnits(doc: PxDocument, run?: PxRunLists): PxUnitPlan | undef
     });
 
     const only = units.length === 1 ? units[0] : undefined;
-    // the one timeline alone plays as a single playback — unless a jump blends: that needs the switch's window
-    if (!hasRunLists(run) && only && only.flow === undefined && only.steps.length === 1
-        && timelines[only.steps[0].timeline].isDefault && timelines.length === 1 && !hasJumpTransition(timelines, animator)) return undefined;
+    // the one timeline alone plays as a single playback — unless a jump blends: that needs the switch's window; a NAMED
+    // only timeline (1.40) plays through its unit, where `getTimeline(name)` finds it
+    if (!hasRunLists(run) && only && only.flow === undefined && only.steps.length === 1 && timelines[only.steps[0].timeline].isDefault
+        && timelines[only.steps[0].timeline].id === undefined && timelines.length === 1 && !hasJumpTransition(timelines, animator)) return undefined;
     return { units, timelines, droppedSteps: dropped };
 }
 
@@ -546,8 +547,11 @@ export function stepDocumentOf(doc: PxDocument, plan: PxUnitPlan, unitIndex: num
     base.timelines = [timeline];
     const owns = ownsOf(claims, unitIndex);
     const trackId = t.isDefault ? undefined : t.id;
+    // the file's only timeline with a name (1.40): its plain keyframes — or, in a file written by hand, a track naming it
+    const ownTrackOf = (ch: PxCompiledAnimation): PxCompiledAnimation | undefined =>
+        timelineTrackOf(ch, trackId) ?? (t.isDefault && t.id !== undefined ? timelineTrackOf(ch, t.id) : undefined);
     const promote = (ch: PxCompiledAnimation, node: PxNode | undefined, prop: string, element?: string): PxCompiledAnimation | undefined =>
-        owns(node, prop, element) ? timelineTrackOf(ch, trackId) : undefined;
+        owns(node, prop, element) ? ownTrackOf(ch) : undefined;
     const tree = projectTree(doc as PxNode, promote);
     const definitions = projectDefinitions(doc, base, plan, promote);
     if (definitions) base.definitions = definitions;

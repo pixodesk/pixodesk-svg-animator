@@ -129,10 +129,13 @@ export function showNowOf(plan: PxUnitPlan, playing: ReadonlyArray<ReadonlyArray
             if (!step.implied) steps.add(key);
             const timeline = plan.timelines[step.timeline];
             if (!timeline) continue;
-            // the timeline with no name: a pointer leaves its timeline out (1.36 — `default` until then)
-            const name = timeline.isDefault ? PX_DEFAULT_TIMELINE : timeline.name;
-            materials.add(materialKey(name));
-            if (step.step.segment !== undefined) materials.add(materialKey(name, step.step.segment));
+            // the timeline with no name: a pointer leaves its timeline out (1.36 — `default` until then); the file's only
+            // timeline (1.40) — left out, or by its name
+            const names = timeline.isDefault && timeline.id !== undefined ? [PX_DEFAULT_TIMELINE, timeline.id] : [timeline.isDefault ? PX_DEFAULT_TIMELINE : timeline.name];
+            for (const name of names) {
+                materials.add(materialKey(name));
+                if (step.step.segment !== undefined) materials.add(materialKey(name, step.step.segment));
+            }
         }
     });
     return { steps, materials };

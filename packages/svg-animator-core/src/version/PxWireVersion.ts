@@ -516,7 +516,82 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // the same picture: a local value is a track holding one keyframe
         down: (doc) => { downLocalValue(doc); },
     },
+    {
+        from: '1.39',
+        to: '1.40',
+        code: PxSchemaChangeCode.onlyTimeline,
+        kind: PxWireStepKind.converted,
+        up: (doc) => { upOnlyTimeline(doc); },
+        down: (doc) => { downOnlyTimeline(doc); },   // a spelling: the one timeline's tracks and names again
+    },
 ];
+
+/** The name of a file's ONLY timeline — none when it has several, none, or one with no name (1.40). */
+function onlyTimelineName(doc: Record<string, unknown>): string | undefined {
+    const timelines = getAnimatorBlock(doc)?.['timelines'];
+    const list = Array.isArray(timelines) ? timelines.filter(isWireObject) : [];
+    const name = list.length === 1 ? list[0]['name'] : undefined;
+    return typeof name === 'string' && name !== '' ? name : undefined;
+}
+
+/** Every `animate` entry of a document — on the nodes, and in `definitions.animations`. */
+function animateEntriesOf(doc: Record<string, unknown>): Array<Record<string, unknown>> {
+    const out: Array<Record<string, unknown>> = [];
+    const ofAnimate = (animate: unknown): void => {
+        if (isWireObject(animate)) for (const entry of Object.values(animate)) if (isWireObject(entry)) out.push(entry);
+    };
+    const walk = (v: unknown): void => {
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (!isWireObject(v)) return;
+        ofAnimate(v['animate']);
+        walk(v['children']);
+    };
+    walk(doc['children']);
+    const animations = getAnimatorBlock(doc)?.['definitions'];
+    const defs = isWireObject(animations) ? animations['animations'] : undefined;
+    if (isWireObject(defs)) for (const def of Object.values(defs)) ofAnimate(def);
+    return out;
+}
+
+/** 1.39 → 1.40 (see the step's `code`) — frozen at the words of the two versions: a file whose only timeline has a name —
+ *  its `byTimeline` tracks become the entry's plain `keyframes` (a local value: one keyframe at time 0), and the steps,
+ *  pointers and actions naming it leave it out. @internal */
+export function upOnlyTimeline(doc: Record<string, unknown>): void {
+    const name = onlyTimelineName(doc);
+    if (name === undefined) return;
+    for (const entry of animateEntriesOf(doc)) {
+        const tracks = entry['byTimeline'];
+        if (!Array.isArray(tracks)) continue;
+        const own = tracks.filter(isWireObject).find(t => t['timeline'] === name);
+        if (own) {
+            const keyframes = own['keyframes'];
+            entry['keyframes'] = Array.isArray(keyframes) && keyframes.length ? keyframes : [{ time: 0, value: own['value'] }];
+        }
+        const rest = tracks.filter(t => !(isWireObject(t) && t['timeline'] === name));
+        if (rest.length) entry['byTimeline'] = rest; else delete entry['byTimeline'];
+    }
+    for (const holder of timelineRefHolders(doc)) if (holder['timeline'] === name) delete holder['timeline'];
+    const animator = getAnimatorBlock(doc);
+    for (const action of Array.isArray(animator?.['actions']) ? animator['actions'].filter(isWireObject) : []) {
+        const args = action['with'];
+        if (isWireObject(args) && args['timeline'] === name) delete args['timeline'];
+    }
+}
+
+/** 1.40 → 1.39: a file whose only timeline has a name — its plain `keyframes` become its track, and the steps and pointers
+ *  that leave their timeline out name it (1.39 gave them to the timeline with no name). @internal */
+export function downOnlyTimeline(doc: Record<string, unknown>): void {
+    const name = onlyTimelineName(doc);
+    if (name === undefined) return;
+    for (const entry of animateEntriesOf(doc)) {
+        const keyframes = entry['keyframes'];
+        if (entry['kind'] !== undefined || !Array.isArray(keyframes) || !keyframes.length) continue;
+        delete entry['keyframes'];
+        const tracks = Array.isArray(entry['byTimeline']) ? entry['byTimeline'] : [];
+        entry['byTimeline'] = [{ timeline: name, keyframes }, ...tracks];
+    }
+    for (const holder of timelineRefHolders(doc)) if (holder['timeline'] === undefined) holder['timeline'] = name;
+}
 
 /** 1.37 → 1.38 (see the step's `code`) — frozen at the words of the two versions: an entry's `when.flowSteps` (a list) becomes
  *  `when.flowStep` (one) — an entry naming several steps becomes one entry per step, in place; none — left out. @internal */

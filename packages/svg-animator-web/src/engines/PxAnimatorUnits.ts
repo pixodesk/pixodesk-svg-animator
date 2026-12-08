@@ -105,11 +105,14 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
         lastRoot = current.getRootElement() ?? lastRoot;
         showOneOf?.update();
     };
+    // no name (or an empty one): the timeline with no name — 1.36, no `default` word — or the file's only one (1.40)
+    const timelineByPageName = (name: string | undefined): PxTimelineInfo | undefined =>
+        name === undefined || name === PX_DEFAULT_TIMELINE ? timelines.find(t => t.isDefault) : timelines.find(t => t.name === name);
     // none: the timeline with no name
     /** `playSegment` (the call and the action): steers a timeline that plays by itself, else a play request. */
     const requestSegment = (timeline: string | undefined, segment: string): void => {
         const name = timeline ?? PX_DEFAULT_TIMELINE;
-        const t = timelines.find(x => x.name === name);
+        const t = timelineByPageName(timeline);
         if (!t || !Array.isArray(t.timeline.segments) || !t.timeline.segments.some(seg => isRecord(seg) && seg.name === segment)) {
             diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.segmentNotFound, name, segment);
             return;
@@ -163,9 +166,6 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
         });
         return { ...controls, "playSegment": (segment) => requestSegment(t.name, segment) };
     };
-    // no name (or an empty one): the timeline with no name — 1.36, no `default` word
-    const timelineByPageName = (name: string | undefined): PxTimelineInfo | undefined =>
-        timelines.find(t => t.name === (name ?? PX_DEFAULT_TIMELINE));
 
     return {
         "timeline": forwardPlaybackControls(() => current.timeline, (_call, run) => run(current.timeline)),

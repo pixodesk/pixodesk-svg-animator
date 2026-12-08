@@ -380,6 +380,15 @@ export enum PxSchemaChangeCode {
      * one side has nothing for with its shared value. Down to 1.38: `value` becomes one keyframe at time 0.
      */
     localValue = 38,
+    /**
+     * 1.39 → 1.40 (2026-12-08): a file with ONE timeline needs no names to point at it — its plain `keyframes` and every
+     * left-out `timeline` (a step, a `timelineSegments` pointer, an action) are that timeline's, whether it has a `name`
+     * or not; `getTimeline()` and `getTimeline(name)` both find it. `byTimeline` is for files with several timelines. A
+     * 1.39 file converts on read: with one named timeline, its `byTimeline` tracks become plain `keyframes` (a local
+     * value — one keyframe at time 0) and the references naming it leave it out. Down to 1.39: plain keyframes become its
+     * tracks again and the steps and pointers name it.
+     */
+    onlyTimeline = 39,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

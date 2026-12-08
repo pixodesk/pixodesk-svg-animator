@@ -162,9 +162,9 @@ export enum PxDiagnosticCode {
 
     /**
      * A `flow.goTo` names a flow step the file does not have (flows 2026-11-22; states 11-20, segments 11-15) — in an
-     * entry of `actions`, also one for a step's end (`flowStep.finished`) — or an entry's `when.flowSteps` or an element's
-     * `show` does (1.33; pointers `{ flow, step }` 1.35). It is ignored.
-     * @data the step it names (`flow › step`), the step whose end it is (a `flowStep.finished` entry's `when.flowSteps`), and the steps the file has
+     * entry of `actions`, also one for a step's end (`flowStep.finished`) — or an entry's `when.flowStep` or an element's
+     * `show` does (1.33; pointers `{ flow, step }` 1.35; one step in an entry's `when` 1.38). It is ignored.
+     * @data the step it names (`flow › step`), the step whose end it is (a `flowStep.finished` entry's `when.flowStep`), and the steps the file has
      */
     flowStepNotFound = 1114,
 

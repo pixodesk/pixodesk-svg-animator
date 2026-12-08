@@ -275,7 +275,7 @@ describe('a step\'s document', () => {
             .toEqual([[0, 6], [200, 9]]);
     });
 
-    it('a timeline with a name is reached by its tracks — alone in the file (no default timeline), and as a flow\'s step', () => {
+    it('a timeline with a name is reached by its tracks — alone in the file (a file written by hand; 1.40 spells it with plain keyframes), and as a flow\'s step', () => {
         const track = { byTimeline: [{ timeline: 'main', keyframes: [{ time: 0, value: 0 }, { time: 500, value: 50 }] }] };
         const alone = plain({ type: 'svg', animator: { timelines: [{ name: 'main', outTime: 500 }] }, children: [{ type: 'rect', id: 'r', x: 0, animate: { x: track } }] });
         const solo = planOf(alone);

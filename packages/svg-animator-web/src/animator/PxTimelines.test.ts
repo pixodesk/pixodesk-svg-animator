@@ -57,6 +57,37 @@ const button = (): Element | null => document.querySelectorAll('rect')[1] ?? nul
 const opacity = (): number => Number(button()?.getAttribute('opacity'));
 const width = (): number => Number(button()?.getAttribute('width'));
 
+describe('a file with one timeline needs no names to point at it, named or not (1.40, 2026-12-08)', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '<div id="box"></div>';
+        vi.useFakeTimers({
+            toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'],
+        });
+    });
+    afterEach(() => {
+        made.splice(0).forEach(api => api.destroy());
+        vi.useRealTimers();
+    });
+
+    it('its plain keyframes play; `getTimeline()` and `getTimeline(name)` both find it', () => {
+        const doc: PxDocument = {
+            type: 'svg', viewBox: '0 0 100 100',
+            animator: { timelines: [{ name: 'intro', engine: 'js', outTime: 1000 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }] },
+            children: [{ type: 'rect', id: 'r', x: 0, width: 4, height: 4, animate: { x: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 40 }] } } }],
+        };
+        const api = createSvgAnimationPlayer({ document: doc, container: '#box' });
+        vi.advanceTimersByTime(500);
+        expect(shineX()).toBeGreaterThan(15);
+        expect(shineX()).toBeLessThan(25);
+        expect(api.getTimeline()).toBeDefined();
+        expect(api.getTimeline('intro')).toBeDefined();
+        api.getTimeline('intro')?.pause();
+        const x = shineX();
+        vi.advanceTimersByTime(200);
+        expect(shineX()).toBe(x);
+    });
+});
+
 describe('several timelines — units side by side (2026-11-20)', () => {
     beforeEach(() => {
         document.body.innerHTML = '<div id="box"></div>';

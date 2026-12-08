@@ -1334,11 +1334,12 @@ export function trackKeyframesOf(track: unknown): ReadonlyArray<unknown> | undef
 }
 
 /** The timeline `name` names in `timelines` (1.35) — the first with it; none (or an empty name) is the timeline with no name
- *  (1.36 — the alias `default` until then). None when the file lacks it. @internal */
+ *  (1.36 — the alias `default` until then), or the file's only one (1.40). None when the file lacks it. @internal */
 export function timelineByName(timelines: ReadonlyArray<unknown> | undefined, name: string | undefined): Record<string, unknown> | undefined {
     const list = Array.isArray(timelines) ? timelines.filter(isRecordValue) : [];
     if (name === undefined || name === PX_DEFAULT_TIMELINE) {
-        const unnamed = list.find(t => typeof t.name !== 'string');
+        // the one with no name — or the file's only one, named or not (1.40)
+        const unnamed = list.find(t => typeof t.name !== 'string') ?? (list.length === 1 ? list[0] : undefined);
         if (unnamed || name === undefined) return unnamed;
     }
     return list.find(t => t.name === name);
@@ -2075,12 +2076,13 @@ export const PX_DEFAULT_ID = 'default';
  *  empty name. `default` is an ordinary timeline id. @public */
 export const PX_DEFAULT_TIMELINE = '';
 
-/** The DEFAULT timeline of a config's `timelines` (2026-11-22) — the first entry with no `id`, wherever it stands; keyframes
- *  that name no timeline are its. `undefined` when every timeline has an id, or there is none. A later entry with no id
- *  is not read (`timelineIssues` says so). @public @advanced */
+/** The DEFAULT timeline of a config's `timelines` (2026-11-22) — the first entry with no `name`, wherever it stands, or the
+ *  only entry, named or not (1.40); keyframes that name no timeline are its. `undefined` when several timelines all have a
+ *  name, or there is none. A later entry with no name is not read (`timelineIssues` says so). @public @advanced */
 export function defaultTimelineOf(cfg: Pick<PxAnimatorRuntimeConfig, 'timelines'> | undefined): PxTimeline | undefined {
-    const list = Array.isArray(cfg?.timelines) ? cfg.timelines : [];
-    return list.find((t): t is PxTimeline => t !== null && typeof t === 'object' && typeof t.name !== 'string');
+    const list = (Array.isArray(cfg?.timelines) ? cfg.timelines : []).filter((t): t is PxTimeline => t !== null && typeof t === 'object');
+    // the one with no name — or the only one, named or not (1.40)
+    return list.find(t => typeof t.name !== 'string') ?? (list.length === 1 ? list[0] : undefined);
 }
 
 /** True when a step's segment (or a view of a step) is a part of the default timeline: it names no timeline, or

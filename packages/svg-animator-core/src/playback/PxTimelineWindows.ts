@@ -6,7 +6,8 @@
 
 // Every timeline of a document and its WINDOW (2026-11-20) — what a `byTimeline` track is compiled against
 // (`PxCompileContext.timelineWindows`) and what the plan reads (`PxUnits.ts`). The DEFAULT timeline — the first with no
-// id, wherever it stands (2026-11-22) — takes its window from the runtime view; another from its own keys, else its
+// id, wherever it stands (2026-11-22), or the file's only one, named or not (1.40) — takes its window from the runtime
+// view; another from its own keys, else its
 // tracks' last keyframe. A second timeline with no id, or a repeated id, is not read (the first wins).
 
 import { PX_DEFAULT_DURATION_MS, PX_DEFAULT_ID, PX_DEFAULT_TIMELINE, getAnimatorConfig } from '../format/PxAnimatorConstants';
@@ -24,7 +25,7 @@ export interface PxTimelineInfo {
     readonly name: string;
     /** The id of the step it is when no written step names it: its id, or `default` (`PX_DEFAULT_ID`). */
     readonly stepId: string;
-    /** The timeline with no id — keyframes that name no timeline are its. */
+    /** The timeline with no id, or the file's only one (1.40) — keyframes that name no timeline are its. */
     readonly isDefault: boolean;
     readonly timeline: Record<string, unknown>;
     readonly scroll: boolean;
@@ -62,16 +63,18 @@ export function timelinesOf(doc: PxDocument): Array<PxTimelineInfo> {
     const view = getAnimatorConfig(doc);
     const out: Array<PxTimelineInfo> = [];
     let hasDefault = false;
-    for (const timeline of list.filter(isRecord)) {
+    const records = list.filter(isRecord);
+    for (const timeline of records) {
         // its `name` (1.35; `id` until then)
         const id = typeof timeline.name === 'string' && timeline.name !== PX_DEFAULT_TIMELINE ? timeline.name : undefined;
         if (id === undefined ? hasDefault : out.some(t => t.id === id)) continue;   // the first wins (PX1116)
         const scroll = timeline.type === 'scroll';
         const index = out.length;
-        if (id === undefined) {
+        // the one with no name — or the file's only one, named or not (1.40): plain keyframes are its
+        if (id === undefined || records.length === 1) {
             hasDefault = true;
             const start = view?.inTime ?? 0;
-            out.push({ index, id, name: PX_DEFAULT_TIMELINE, stepId: PX_DEFAULT_ID, isDefault: true, timeline, scroll, windowStart: start, windowEnd: start + (view?.duration ?? PX_DEFAULT_DURATION_MS) });
+            out.push({ index, id, name: id ?? PX_DEFAULT_TIMELINE, stepId: id ?? PX_DEFAULT_ID, isDefault: true, timeline, scroll, windowStart: start, windowEnd: start + (view?.duration ?? PX_DEFAULT_DURATION_MS) });
             continue;
         }
         const start = typeof timeline.inTime === 'number' ? timeline.inTime : 0;
