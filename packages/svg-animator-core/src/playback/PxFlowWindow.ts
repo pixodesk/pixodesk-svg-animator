@@ -17,7 +17,8 @@
 // | `entering` | B from where it starts — playing, or `frozen` |
 // | the shared value | a side with nothing for an attribute the other side has — no track, no local value — takes part with the
 // | | node's own value (1.39, P6): blue → red blends. Unwritten: an ancestor's for an inherited attribute (fill), else the
-// | | attribute's initial value (opacity 1, no transform — `PX_ATTRIBUTE_INITIAL_VALUES`); none (stroke `none`): the other side's |
+// | | attribute's initial value (opacity 1, no transform — `PX_ATTRIBUTE_INITIAL_VALUES`); none (stroke `none`): the other side's. |
+// | | A document with no nodes (pre-rendered, 2026-12-08): the element's animations' own `value`, through the bindings |
 // | shown on one side only | an element with `effects.show` shown while one side plays and hidden while the other does (a source's
 // | | `show`): its `opacity` is 0 on the side that hides it, and the window mixes it as any attribute (2026-12-08) — `mixed` fades it
 // | | in / out along the easing; `nextStepWins` / `previousStepWins` switch it at the start / end. One inside an element that fades
@@ -187,6 +188,26 @@ function sharedValueOf(at: NodeInTree | undefined, prop: string): unknown {
     return initial?.value;
 }
 
+/** A document with no nodes — a pre-rendered one (2026-12-08): each element's shared values, by its id, then the attribute — its
+ *  animations' own `value` (written beside the tracks), through the bindings. */
+function boundValuesOf(base: PxDocument): Map<string, Map<string, unknown>> {
+    const out = new Map<string, Map<string, unknown>>();
+    const animator = base.animator;
+    const animations = animator?.definitions?.animations;
+    if (!animator?.bindings || !isRecord(animations)) return out;
+    for (const binding of animator.bindings) {
+        const id = binding.element.startsWith('#') ? binding.element.slice(1) : binding.element;
+        const byProp = out.get(id) ?? new Map<string, unknown>();
+        for (const name of binding.animateWith) {
+            const definition = animations[name];
+            if (!isRecord(definition)) continue;
+            for (const [prop, anim] of Object.entries(definition)) if (isRecord(anim) && 'value' in anim && anim.value !== undefined && !byProp.has(prop)) byProp.set(prop, anim.value);
+        }
+        if (byProp.size) out.set(id, byProp);
+    }
+    return out;
+}
+
 /** The attribute a show fades. */
 const OPACITY = 'opacity';
 
@@ -240,9 +261,12 @@ export function flowWindowDocumentOf(base: PxDocument, spec: PxWindowSpec): PxDo
         templates.set(id, byProp);
     }
     const nodes = nodesById(base);
+    // no node (a pre-rendered document, 2026-12-08): the element's animations' own `value` — its shared value
+    const bound = boundValuesOf(base);
+    const sharedOf = (id: string, prop: string): unknown => nodes.has(id) ? sharedValueOf(nodes.get(id), prop) : bound.get(id)?.get(prop);
     // an element shown on one side only fades — its opacity, 0 on the side that hides it (2026-12-08)
     const fades = showFadesOf(base, nodes, [leaving, entering]);
-    const sharedOpacityOf = (id: string): unknown => sharedValueOf(nodes.get(id), OPACITY) ?? PX_ATTRIBUTE_INITIAL_VALUES.get(OPACITY)?.value;
+    const sharedOpacityOf = (id: string): unknown => sharedOf(id, OPACITY) ?? PX_ATTRIBUTE_INITIAL_VALUES.get(OPACITY)?.value;
     for (const id of fades.keys()) {
         const byProp = templates.get(id) ?? new Map<string, PxCompiledAnimation>();
         const shared = byProp.has(OPACITY) ? undefined : compileStaticChannel(OPACITY, sharedOpacityOf(id));
@@ -257,7 +281,7 @@ export function flowWindowDocumentOf(base: PxDocument, spec: PxWindowSpec): PxDo
         const shownIn = prop === OPACITY ? fades.get(id)?.[sideIndex] : undefined;
         let out: Array<PxWindowPiece> = own;
         if (!own.some(p => p.ch)) {
-            const shared = compileStaticChannel(prop, shownIn ? sharedOpacityOf(id) : sharedValueOf(nodes.get(id), prop));
+            const shared = compileStaticChannel(prop, shownIn ? sharedOpacityOf(id) : sharedOf(id, prop));
             if (shared) out = own.map(p => ({ ...p, ch: shared }));
         }
         // shown on one side only: 0 on the pieces that hide it

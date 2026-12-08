@@ -693,6 +693,18 @@ describe('setupAnimationTriggers', () => {
             expect(warn).toHaveBeenCalledWith(expect.anything(), PxDiagnosticCode.triggerElementNotFound, '#lense');
         });
 
+        // 2026-12-08: `"element": "#"` (an element target with none picked) threw in `querySelector('#')` — the whole player was lost
+        it('an `element` with no id (`#`, \'\') or an empty `selector`: reported (1113), heard nowhere — the other entries still work', () => {
+            for (const target of [{ element: '#' }, { element: '' }, { selector: ' ' }]) {
+                const { api, root } = withParts();
+                const warn = vi.fn();
+                expect(() => setup(api, { actions: [{ name: 'timeline.pause', triggers: [{ event: 'click', ...target }] }, { name: 'timeline.start', triggers: [{ event: 'click' }] }] }, { warn, error: vi.fn() })).not.toThrow();
+                expect(warn).toHaveBeenCalledWith(expect.anything(), PxDiagnosticCode.triggerElementNotFound, target.element ?? target.selector);
+                root.dispatchEvent(pointer('click'));
+                expect([api.play, api.pause].map(f => vi.mocked(f).mock.calls.length)).toEqual([1, 0]);
+            }
+        });
+
         it('the disposer detaches the delegated and page listeners too', () => {
             const { api, part } = withParts();
             document.body.insertAdjacentHTML('beforeend', '<button class="play"></button>');

@@ -91,4 +91,20 @@ describe('the mix as pieces equals the window the player plays', () => {
             expect(Number(kf.value), 'at ' + w).toBeCloseTo(expected ?? NaN, 6);
         }
     });
+
+    // 2026-12-08: a pre-rendered document has no nodes — a side with nothing for an attribute took no shared value, so a
+    // local value popped instead of blending (P6)
+    it('a document with no nodes (pre-rendered): a side with nothing for the attribute blends from its bound animation\'s `value`', () => {
+        const base = {
+            type: 'svg', viewBox: '0 0 100 100',
+            animator: { timelines: [{ outTime: 1000 }], bindings: [{ element: '#r', animateWith: ['a0'] }], definitions: { animations: { a0: { width: { value: 50, byTimeline: [] } } } } },
+        } as PxDocument;
+        const still = prepareDocument({ type: 'svg', viewBox: '0 0 100 100', animator: { timelines: [{ outTime: 1000 }] }, children: [] } as PxDocument);
+        const b = docOf(200, 300);
+        const window = flowWindowDocumentOf(base, { durationMs: 400, leaving: [{ doc: still, atMs: 0, rate: 1 }], entering: [{ doc: b, atMs: 0, rate: 0 }], sameAttribute: PxSameAttribute.mixed });
+        const channel = Object.values(window.animator?.definitions?.animations ?? {})[0]?.width;
+        const keyframes = channel && 'keyframes' in channel ? channel.keyframes : [];
+        expect([Number(keyframes[0]?.value), Number(keyframes[keyframes.length - 1]?.value)]).toEqual([50, 200]);
+    });
 });
+

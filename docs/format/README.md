@@ -1877,7 +1877,7 @@ A pre-rendered SVG has no nodes: each element the player drives has a binding in
 ### `showOneChild`
 
 On a group: of its children only one is shown — the one at position `when.index` (`0` the first); the others are
-hidden, at once (1.32; `"showOneOf": { "which": … }` until 1.33). Rive calls it a Solo.
+hidden, at once (1.32; `"showOneOf": { "which": … }` until 1.33).
 
 ```json
 { "type": "g", "id": "mouth",

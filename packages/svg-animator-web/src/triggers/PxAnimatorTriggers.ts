@@ -136,6 +136,17 @@ export function wireTriggers(
     const read = (name: string): ReturnType<PxConditionSources['read']> => sources?.read(name);
     /** A flow is at the step `from` (its key) — none named: any step. */
     const isAtStep = (from: string | undefined): boolean => from === undefined || !!flows?.controls.get().includes(from);
+    /** The flows' steps when the DOM event `e` arrived — read ONCE per event, before any entry acts (2026-12-08: a toggle drawn as
+     *  two go-tos on one click fired both — the first moved the flow, the second read the new step and moved it back). No event
+     *  (`load`): now. */
+    let seenEvent: Event | undefined;
+    let seenSteps: ReadonlyArray<string> = [];
+    const stepsWhen = (e: Event | undefined): ReadonlyArray<string> => {
+        if (!flows) return [];
+        if (e === undefined) return flows.controls.get();
+        if (e !== seenEvent) { seenEvent = e; seenSteps = [...flows.controls.get()]; }
+        return seenSteps;
+    };
     /** A watched entry's `when` now: the flow at its step (none named: any), and its condition true. */
     const holdsNow = (rule: PxConditionRule): boolean => isAtStep(rule.from) && isConditionTrue(rule.condition, read);
     /** A watched entry's action — what an event would do; a component holding the step keeps the flow where it is. */
@@ -158,11 +169,13 @@ export function wireTriggers(
 
     /** The state rule (core's `triggerActionFor`): the player's state picks the lists an event is read
      *  from — off · playing · paused · finished · returning. `direct` is a pointer interaction — it never waits out
-     *  the gate; a resume never does either (a paused playback was seen). */
-    const fire = (event: string, direct: boolean): void => {
+     *  the gate; a resume never does either (a paused playback was seen). `domEvent` — the DOM event that set it off: a
+     *  step limit is read as the flow was when that event arrived (`stepsWhen`). */
+    const fire = (event: string, direct: boolean, domEvent?: Event): void => {
         const spec = trigger.specs.get(event);
-        // an entry limited to a step (`when.flowStep`, 1.38) holds only while a flow is at it
-        if (!isAtStep(spec?.from)) return;
+        // an entry limited to a step (`when.flowStep`, 1.38) holds only while a flow is at it — as it was when the event came
+        const steps = stepsWhen(domEvent);
+        if (spec?.from !== undefined && !steps.includes(spec.from)) return;
         // and only while its `when.condition` is true (1.33)
         if (spec?.condition !== undefined && !isConditionTrue(spec.condition, read)) return;
         // the flow actions first — unless a component holds the step (its `flowStep` prop)
@@ -211,7 +224,12 @@ export function wireTriggers(
             }
             continue;
         }
-        cleanups.push(listenFor(spec, root, page, report, () => fire(key, true)));
+        // one entry that cannot be wired never stops the others (2026-12-08: `"element": "#"` stopped the whole player)
+        try {
+            cleanups.push(listenFor(spec, root, page, report, e => fire(key, true, e)));
+        } catch {
+            report.warn(PxDiagnosticKind.document, PxDiagnosticCode.triggerElementNotFound, spec.element ?? spec.selector ?? spec.event);
+        }
     }
 
     return dispose;
@@ -320,6 +338,11 @@ function keyCounts(root: Element, e: Event): boolean {
 /** The bare id of an `element` reference (`#id`-spelled). */
 const bareId = (ref: string): string => ref.startsWith('#') ? ref.slice(1) : ref;
 
+/** An `element` with no id (`#`, '') or an empty `selector` — an unfinished trigger: it names nothing. */
+function namesNothing(spec: PxTriggerEventSpec): boolean {
+    return (spec.element !== undefined && !bareId(spec.element).trim()) || (spec.selector !== undefined && !spec.selector.trim());
+}
+
 /** The element `spec` is heard on that contains `node` — by the page selector, or the picture's element id — or null. */
 function placeOf(spec: PxTriggerEventSpec, root: Element, node: EventTarget | null): Element | null {
     if (!(node instanceof Element)) return null;
@@ -328,6 +351,8 @@ function placeOf(spec: PxTriggerEventSpec, root: Element, node: EventTarget | nu
     }
     if (spec.element !== undefined) {
         const id = bareId(spec.element);
+        // no id: no element (every element with no id would match)
+        if (!id) return null;
         for (let el: Element | null = node; el && el !== root.parentElement; el = el.parentElement) if (el.id === id) return el;
     }
     return null;
@@ -349,12 +374,12 @@ interface HoverInWithKeys {
     recheck(e: Event): void;
 }
 
-function hoverInWithKeys(spec: PxTriggerEventSpec, press: () => void): HoverInWithKeys {
+function hoverInWithKeys(spec: PxTriggerEventSpec, press: (e: Event) => void): HoverInWithKeys {
     let inside = false;
     let holds = false;
     const update = (e: Event): void => {
         const now = inside && matchesFilter(spec, e);
-        if (now && !holds) press();
+        if (now && !holds) press(e);
         holds = now;
     };
     return {
@@ -367,11 +392,16 @@ function hoverInWithKeys(spec: PxTriggerEventSpec, press: () => void): HoverInWi
 /** Attaches the listener for one entry and returns its undo. The whole picture: the root's own events (hover as
  *  enter / leave, an out only after an in, as before); a key: the page; an element of the picture or of the page:
  *  delegated, found with `closest`. */
-function listenFor(spec: PxTriggerEventSpec, root: Element, page: Document, report: PxDiagnostics, press: () => void): () => void {
+function listenFor(spec: PxTriggerEventSpec, root: Element, page: Document, report: PxDiagnostics, press: (e: Event) => void): () => void {
     const type = domEventOf(spec.event);
     if (!type) return () => {};
+    // an element with no id, an empty selector (2026-12-08): not found — heard nowhere, never the whole picture
+    if (namesNothing(spec)) {
+        report.warn(PxDiagnosticKind.document, PxDiagnosticCode.triggerElementNotFound, spec.element ?? spec.selector ?? '');
+        return () => {};
+    }
     if (isKey(spec.event)) {
-        const onKey = (e: Event): void => { if (keyCounts(root, e) && matchesFilter(spec, e)) press(); };
+        const onKey = (e: Event): void => { if (keyCounts(root, e) && matchesFilter(spec, e)) press(e); };
         page.addEventListener(type, onKey);
         return () => page.removeEventListener(type, onKey);
     }
@@ -399,13 +429,13 @@ function listenFor(spec: PxTriggerEventSpec, root: Element, page: Document, repo
             // already over the element at load and then moves away — and a stop on `hoverOut` with a rewinding stop
             // would start the animation running backwards.
             let entered = false;
-            const onEnter = (e: Event): void => { entered = true; if (spec.event === PxTriggerEvent.hoverIn && matchesFilter(spec, e)) press(); };
-            const onLeave = (e: Event): void => { if (entered && spec.event === PxTriggerEvent.hoverOut && matchesFilter(spec, e)) press(); };
+            const onEnter = (e: Event): void => { entered = true; if (spec.event === PxTriggerEvent.hoverIn && matchesFilter(spec, e)) press(e); };
+            const onLeave = (e: Event): void => { if (entered && spec.event === PxTriggerEvent.hoverOut && matchesFilter(spec, e)) press(e); };
             root.addEventListener('mouseenter', onEnter);
             root.addEventListener('mouseleave', onLeave);
             return () => { root.removeEventListener('mouseenter', onEnter); root.removeEventListener('mouseleave', onLeave); };
         }
-        const onEvent = (e: Event): void => { if (matchesFilter(spec, e)) press(); };
+        const onEvent = (e: Event): void => { if (matchesFilter(spec, e)) press(e); };
         root.addEventListener(type, onEvent);
         return () => root.removeEventListener(type, onEvent);
     }
@@ -444,7 +474,7 @@ function listenFor(spec: PxTriggerEventSpec, root: Element, page: Document, repo
             const related = e instanceof MouseEvent ? e.relatedTarget : null;
             if (related instanceof Node && place.contains(related)) return;   // moving inside it is no hover in or out
         }
-        if (matchesFilter(spec, e)) press();
+        if (matchesFilter(spec, e)) press(e);
     };
     host.addEventListener(type, onEvent);
     return () => host.removeEventListener(type, onEvent);

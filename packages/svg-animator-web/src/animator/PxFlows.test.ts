@@ -167,6 +167,28 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(api.flow.get()).toEqual('success');
     });
 
+    // 2026-12-08: one click fired both arrows of a toggle drawn as two go-tos — the first moved the flow, the second read the new step
+    describe('a toggle drawn as two go-tos on one click (A → B at A, B → A at B) — one step per click, read as the flow was when it came', () => {
+        const TWO = { a: { inTime: 0, outTime: 1000 }, b: { inTime: 1000, outTime: 2000 } };
+        const toB: PxActionEntry = { name: 'flow.goTo', with: { flow: 'f', step: 'b' }, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'a' } } };
+        const toA: PxActionEntry = { name: 'flow.goTo', with: { flow: 'f', step: 'a' }, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'b' } } };
+        const click = (): void => { document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true })); };
+        for (const [order, entries] of [['A → B first', [toB, toA]], ['B → A first', [toA, toB]]] as const) {
+            it(order, () => {
+                const changes: Array<string | undefined> = [];
+                const api = createSvgAnimationPlayer({ document: doc(TWO, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, ...entries]), container: '#box', onFlowStepChange: s => changes.push(s) });
+                vi.advanceTimersByTime(100);
+                changes.length = 0;
+                click();
+                expect([api.flow.get(), changes]).toEqual(['b', ['b']]);
+                click();
+                expect([api.flow.get(), changes]).toEqual(['a', ['b', 'a']]);
+                click();
+                expect(api.flow.get()).toEqual('b');
+            });
+        }
+    });
+
     it('an event on one element of the picture, and one on an element of the page', () => {
         const api = createSvgAnimationPlayer({
             // 1.30: `flow.nextOrWrap`, so the page button is seen to move the flow from the last step

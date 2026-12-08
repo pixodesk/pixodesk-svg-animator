@@ -1756,7 +1756,7 @@ export const PxShowOneChildOptionSchema = implementsInterface<_PxShowOneChildOpt
 
 /**
  * `effects.showOneChild` (1.33; `showOneOf` since 1.32) — on a group: of its children exactly ONE is shown, `when.index`
- * says which; the others are hidden (`display: none`), at once. Rive's Solo. HIDDEN THE SAME WAY AS `show`
+ * says which; the others are hidden (`display: none`), at once. HIDDEN THE SAME WAY AS `show`
  * ({@link _PxShowEffect}) — change both together. WHY `when`: the same shape as `show` — the test in `when`, later
  * settings beside it.
  * @public
