@@ -1851,8 +1851,11 @@ later settings (how it appears) another — they never mix in one object.
 
 - Any pointer counts — a step of any flow, a segment, a timeline; a flow that does not play is at no step.
 - Hidden is the element's own `display: none` — not drawn, no pointer events; its children go with it.
-- The element's own attributes and animations are untouched; it has no fade of its own.
-- While two steps hand over, it follows the steps on screen: during a transition it is shown if either step shows it
+- The element's own attributes and animations are untouched; outside a transition it has no fade of its own.
+- While two steps hand over, it follows the steps on screen: during a transition it is shown if either step shows it,
+  and one shown by only one of them fades as any attribute the two steps differ in — its `opacity` is 0 on the side that
+  hides it, mixed by the transition's `sameAttribute` (`mixed`: in or out along the easing; `nextStepWins` /
+  `previousStepWins`: at the start / at the end). Inside a group that fades the same way it fades with the group, not twice
   ([Transitions between steps](../library/playback-and-triggers.md#transitions-between-steps)).
 - No pointer says nothing: always shown. A step the file lacks is never current
   ([PX1114](../diagnostics.md#what-the-document-says)).

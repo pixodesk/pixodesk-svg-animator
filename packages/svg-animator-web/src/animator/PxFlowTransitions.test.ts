@@ -261,6 +261,70 @@ describe('a change between flow steps — the connector\'s `transition` (2026-12
     });
 });
 
+describe('an element shown in one step only fades in a transition — as any attribute the two steps differ in (2026-12-08)', () => {
+    fakeTimers();
+
+    /** The opacity drawn of `onlyA` / `onlyB` — 1 when nothing is written. */
+    const opacityOf = (id: 'onlyA' | 'onlyB'): number => {
+        const el = document.querySelector(id === 'onlyA' ? 'circle:nth-of-type(1)' : 'circle:nth-of-type(2)');
+        const v = el?.getAttribute('opacity');
+        return v === null || v === undefined ? 1 : Number(v);
+    };
+
+    it('`mixed` (the default): the one leaving fades out, the one coming fades in, along the transition; then it is hidden', () => {
+        const api = createSvgAnimationPlayer({ document: flowDoc(), container: '#box' });
+        vi.advanceTimersByTime(500);
+        api.flow.goTo('b', { transition: { duration: 400 } });
+        vi.advanceTimersByTime(200);
+        expect([shown('onlyA'), shown('onlyB')]).toEqual([true, true]);
+        expect(opacityOf('onlyA')).toBeCloseTo(0.5, 1);
+        expect(opacityOf('onlyB')).toBeCloseTo(0.5, 1);
+        vi.advanceTimersByTime(300);
+        expect([shown('onlyA'), shown('onlyB')]).toEqual([false, true]);
+        expect(opacityOf('onlyB')).toBe(1);
+    });
+
+    it('`nextStepWins`: at once — the one leaving is not seen, the one coming is; `previousStepWins`: as it was until the end', () => {
+        const next = createSvgAnimationPlayer({ document: flowDoc(), container: '#box' });
+        vi.advanceTimersByTime(500);
+        next.flow.goTo('b', { transition: { duration: 400, sameAttribute: 'nextStepWins' } });
+        vi.advanceTimersByTime(200);
+        expect([opacityOf('onlyA'), opacityOf('onlyB')]).toEqual([0, 1]);
+        made.splice(0).forEach(p => p.destroy());
+
+        document.body.innerHTML = '<div id="box"></div>';
+        const previous = createSvgAnimationPlayer({ document: flowDoc(), container: '#box' });
+        vi.advanceTimersByTime(500);
+        previous.flow.goTo('b', { transition: { duration: 400, sameAttribute: 'previousStepWins' } });
+        vi.advanceTimersByTime(200);
+        expect([opacityOf('onlyA'), opacityOf('onlyB')]).toEqual([1, 0]);
+    });
+
+    it('its own opacity is what fades: a node written at 0.6 fades 0.6 → 0', () => {
+        const doc = flowDoc();
+        const onlyA = doc.children?.[1];
+        if (onlyA && typeof onlyA === 'object' && !Array.isArray(onlyA)) Object.assign(onlyA, { opacity: 0.6 });
+        const api = createSvgAnimationPlayer({ document: doc, container: '#box' });
+        vi.advanceTimersByTime(500);
+        api.flow.goTo('b', { transition: { duration: 400 } });
+        vi.advanceTimersByTime(200);
+        expect(opacityOf('onlyA')).toBeCloseTo(0.3, 1);
+    });
+
+    it('inside a group that fades the same way it fades with it — not twice', () => {
+        const doc = flowDoc();
+        const inner = { type: 'circle', id: 'innerA', r: 1, effects: { show: { when: { flowSteps: [{ flow: 'f', step: 'a' }] } } } };
+        const group = { type: 'g', id: 'groupA', effects: { show: { when: { flowSteps: [{ flow: 'f', step: 'a' }] } } }, children: [inner] };
+        const withGroup: PxDocument = { ...doc, children: [...(doc.children ?? []), group] };
+        const api = createSvgAnimationPlayer({ document: withGroup, container: '#box' });
+        vi.advanceTimersByTime(500);
+        api.flow.goTo('b', { transition: { duration: 400 } });
+        vi.advanceTimersByTime(200);
+        expect(Number(document.querySelector('g')?.getAttribute('opacity'))).toBeCloseTo(0.5, 1);
+        expect(document.querySelector('g circle')?.getAttribute('opacity') ?? null).toBe(null);
+    });
+});
+
 describe('an at-end connector (`flowStep.finished`)', () => {
     fakeTimers();
 

@@ -156,6 +156,19 @@ export interface PxFlowSwitch<P extends PxFlowStepPlayer = PxFlowStepPlayer> ext
     playing(): Array<string>;
 }
 
+/** The steps a window source shows — a step's own, or a window's both sides (`steps` — the switch's steps, by index): what
+ *  `show` reads while it plays (R2), and what a window's side shows (its fade, 2026-12-08). @internal */
+export function stepsOfWindowSource(source: PxFlowWindowSource, steps: ReadonlyArray<{ readonly id: string }>, out: Array<string> = []): Array<string> {
+    if (source.kind === PxFlowLegKind.window) {
+        stepsOfWindowSource(source.request.leaving, steps, out);
+        stepsOfWindowSource(source.request.entering, steps, out);
+        return out;
+    }
+    const id = steps[source.index]?.id;
+    if (id !== undefined && !out.includes(id)) out.push(id);
+    return out;
+}
+
 /** Whether a step's finish blends to its start — `whenFinished: jumpToStart` with a `jumpTransition`: its playback holds
  *  its end (`stepDocumentOf`'s `finishHolds`), the switch makes the jump. @internal */
 export function shouldBlendFinish(step: PxFlowSwitchStep): boolean {
@@ -564,13 +577,6 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         dispose: () => {},
     };
 
-    /** The steps a window source shows — a window's both sides. */
-    const stepsOfSource = (s: PxFlowWindowSource, out: Array<string>): void => {
-        if (s.kind === PxFlowLegKind.window) { stepsOfSource(s.request.leaving, out); stepsOfSource(s.request.entering, out); return; }
-        const id = o.steps[s.index].id;
-        if (!out.includes(id)) out.push(id);
-    };
-
     return {
         timeline,
         executor,
@@ -580,8 +586,8 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         playing: () => {
             if (leg.kind === PxFlowLegKind.step) return [o.steps[leg.index].id];
             const out: Array<string> = [];
-            stepsOfSource(leg.request.leaving, out);
-            stepsOfSource(leg.request.entering, out);
+            stepsOfWindowSource(leg.request.leaving, o.steps, out);
+            stepsOfWindowSource(leg.request.entering, o.steps, out);
             return out;
         },
         hold: (id: string, mount: boolean) => {

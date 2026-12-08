@@ -21,7 +21,7 @@
 
 import { PX_DEFAULT_TIMELINE, PxDiagnosticCode, PxDiagnosticKind, getAnimatorConfig, type PxDocument, type PxFlowControls, type PxTimelineControls, type PxTimelineHandle } from '@pixodesk/svg-animator-core';
 import {
-    attributeOwnersOf, createFlowSwitch, duplicateFlowStepIds, isConditionTrue, flowNameOfUnit, flowStepReferenceIssues, flowWindowDocumentOf, forwardPlaybackControls, planUnits, PxFlowLegKind, PxPlaybackWrite, shouldBlendFinish, showInTargetsOf, showNowOf, stepDocumentOf, switchStepsOf, unitConfigOf, unknownRunNames, type PxAttributeClaim, type PxFlowStepInfo, type PxFlowSwitch, type PxFlowSwitchControls, type PxFlowWindowRequest, type PxFlowWindowSource, type PxRunLists, type PxUnitPlan, type PxWindowSource,
+    attributeOwnersOf, createFlowSwitch, stepsOfWindowSource, duplicateFlowStepIds, isConditionTrue, flowNameOfUnit, flowStepReferenceIssues, flowWindowDocumentOf, forwardPlaybackControls, planUnits, PxFlowLegKind, PxPlaybackWrite, shouldBlendFinish, showInTargetsOf, showNowOf, stepDocumentOf, switchStepsOf, unitConfigOf, unknownRunNames, type PxAttributeClaim, type PxFlowStepInfo, type PxFlowSwitch, type PxFlowSwitchControls, type PxFlowWindowRequest, type PxFlowWindowSource, type PxRunLists, type PxShowNow, type PxUnitPlan, type PxWindowSource,
 } from '@pixodesk/svg-animator-core/engine';
 import { describeFlowStepKey, flowStepKey, flowStepOfKey, materialKey, timelinesOf, type PxTimelineInfo } from '@pixodesk/svg-animator-core/internal';
 import type { PxFlowHolder } from '@pixodesk/svg-animator-core/internal';
@@ -237,6 +237,8 @@ function bindUnit(
     followed: Element | undefined,
     onStepChanged: () => void,
     playSegment: PxPlaySegmentRequest,
+    /** What holds while this unit shows `steps` and the others play on — a window side's `show` (its fade, 2026-12-08). */
+    showWith: (steps: ReadonlyArray<string>) => PxShowNow,
 ): PxBoundUnit {
     const unit = plan.units[unitIndex];
     const { onPlaybackFinish, onFlowStepChange, conditionSources, ...stepCallbacks } = callbacks ?? {};
@@ -276,8 +278,9 @@ function bindUnit(
         if (windowDocs.length > WINDOW_DOCS_KEPT) windowDocs.shift();
         return built;
     };
+    // each side says what it shows — an element shown on one side only fades (core `flowWindowDocumentOf`)
     const sourceOf = (s: PxFlowWindowSource): PxWindowSource =>
-        ({ doc: s.kind === PxFlowLegKind.window ? windowDoc(s.request) : stepDoc(s.index), atMs: s.atMs, rate: s.rate });
+        ({ doc: s.kind === PxFlowLegKind.window ? windowDoc(s.request) : stepDoc(s.index), atMs: s.atMs, rate: s.rate, show: showWith(stepsOfWindowSource(s, steps)) });
     const flowSwitch = createFlowSwitch<PxBoundPlayerApi>({
         flow: flowNameOfUnit(plan, unit),
         steps,
@@ -336,8 +339,12 @@ function bindUnits(
 ): PxBuild {
     const claims = attributeOwnersOf(doc, plan);
     let showIn: PxShowInWeb | undefined;
-    const units = plan.units.map((_, i) => bindUnit(doc, plan, i, claims, binder, i === 0 ? callbacks : secondaryCallbacks(callbacks), followed,
-        () => showIn?.update(), playSegment));
+    // what holds while unit `i` shows `steps` and the others play what they play now — read when a window is built
+    let units: Array<PxBoundUnit> = [];
+    const showWith = (i: number) => (steps: ReadonlyArray<string>): PxShowNow =>
+        showNowOf(plan, plan.units.map((_, j) => j === i ? steps : units[j]?.flowSwitch.playing() ?? []));
+    units = plan.units.map((_, i) => bindUnit(doc, plan, i, claims, binder, i === 0 ? callbacks : secondaryCallbacks(callbacks), followed,
+        () => showIn?.update(), playSegment, showWith(i)));
     const first = units[0];
     // `show` (1.31; pointers 1.35): shown while a pointer holds — the steps on screen, the material they play
     showIn = createShowInWeb(doc, () => first?.flowSwitch.currentPlayer().getRootElement() ?? lastRoot(),

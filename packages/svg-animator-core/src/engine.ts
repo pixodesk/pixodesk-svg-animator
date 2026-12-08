@@ -52,7 +52,7 @@ export type { PxConditionSources } from './format/PxAnimatorTypes';
 export type { PxResolvedTriggers, PxResolvedActions, PxResolvedGate, PxTriggerIssue, PxTriggerEventSpec, PxFlowTrigger } from './format/PxAnimatorConstants';
 // states (2026-11-20; segments 2026-11-15): the engine's view of a document with states, the states in their settings form
 export { flowStepReferenceIssues, duplicateFlowStepIds } from './playback/PxFlows';
-export { createFlowSwitch, shouldBlendFinish, PxFlowLegKind } from './playback/PxFlowSwitch';
+export { createFlowSwitch, shouldBlendFinish, stepsOfWindowSource, PxFlowLegKind } from './playback/PxFlowSwitch';
 export type { PxFlowSwitch, PxFlowSwitchOptions, PxFlowSwitchStep, PxFlowStepEnd, PxFlowStepPlayer, PxFlowStepInfo, PxFlowLegEvents, PxFlowWindowRequest, PxFlowWindowSource } from './playback/PxFlowSwitch';
 export { flowWindowDocumentOf, playbackToLocalMs, windowWeightOf } from './playback/PxFlowWindow';
 export type { PxWindowSource, PxWindowSpec, PxPlaybackPass } from './playback/PxFlowWindow';
