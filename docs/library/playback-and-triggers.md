@@ -73,7 +73,7 @@ two places are not mirror images of each other:
 
 - the `actions` list names the **requests** an event can make, in each entry's `name` — `timeline.start`,
   `timeline.play`, `timeline.stop`, `timeline.pause` (`timeline.resume` is derived unless the file names it) —
-  and the flow actions `flow.goTo`, `flow.next`, `flow.previous`, `flow.nextOrWrap`, `flow.previousOrWrap`
+  and the flow actions `flow.goTo`, `flow.next`, `flow.previous`, `flow.nextOrEntry`, `flow.previousOrLast`
   ([Flows](#flows--named-steps-of-the-animation)).
 - the timeline's `when…` keys say what happens at the **moments**: `whenStopped` (how every stop looks),
   `whenOutOfView` (what the [visibility gate](#whether-it-may-run--the-visibility-gate) does), `whenFinished` and
@@ -258,8 +258,8 @@ are converted on read.)
 | `flow.goTo` | goes to `with.step` of `with.flow` and plays it ([Flows](#flows--named-steps-of-the-animation)) | **any state** — read before the actions above | *Add trigger* |
 | `flow.next` | the next step of a flow; on the last, nothing | **any state** | *Add trigger* |
 | `flow.previous` | the previous step; on the first, nothing | **any state** | *Add trigger* |
-| `flow.nextOrWrap` | the next step; after the last, the first — a carousel, a toggle | **any state** | *Add trigger* |
-| `flow.previousOrWrap` | the previous step; before the first, the last | **any state** | *Add trigger* |
+| `flow.nextOrEntry` | the next step; after the last, the first — a carousel, a toggle | **any state** | *Add trigger* |
+| `flow.previousOrLast` | the previous step; before the first, the last | **any state** | *Add trigger* |
 
 `timeline.start` and `timeline.play` differ only when something is already going: a start always plays from the
 start, a play carries on. A hover animation that should not jump back when the pointer returns mid-way uses
@@ -313,7 +313,7 @@ A trigger with no `element` or `selector` hears the whole picture
 | `timeline.stop` | `timeline`, as above · `whenStopped` — how this stop looks, a `whenStopped` word ([below](#an-entrys-own-manner--whenstopped-and-jumptransition)) · `jumpTransition` — how its jump is made ([A jump that blends](#a-jump-that-blends--jumptransition)) (`PxStopActionArgs`) | the whole picture; the timeline's `whenStopped` and `jumpTransition` |
 | `timeline.playSegment` | `timeline` — by its `name` · `segment` — one of its segments, by its `name` (`PxPlaySegmentActionArgs`) | `segment` is required; `timeline`: the one with no name |
 | `flow.goTo` | `flow` — the flow, by its `name` · `step` — the step it goes to, by its `name` · `transition` — how the step left hands over to the step entered ([Transitions between steps](#transitions-between-steps)) (`PxGoToActionArgs`) | `flow` and `step` are required; `transition`: a cut |
-| `flow.next` · `flow.previous` · `flow.nextOrWrap` · `flow.previousOrWrap` | `flow` — the flow it steps through, by its `name` · `transition`, as above (`PxFlowStepActionArgs`) | `flow` is required (1.35: no default flow); `transition`: a cut | <!-- px names=flow.next,flow.previous,flow.nextOrWrap,flow.previousOrWrap -->
+| `flow.next` · `flow.previous` · `flow.nextOrEntry` · `flow.previousOrLast` | `flow` — the flow it steps through, by its `name` · `transition`, as above (`PxFlowStepActionArgs`) | `flow` is required (1.35: no default flow); `transition`: a cut | <!-- px names=flow.next,flow.previous,flow.nextOrEntry,flow.previousOrLast -->
 
 ### Which events each action may name
 
@@ -779,11 +779,11 @@ the step:
 | `flow.goTo` | `{ "name": "flow.goTo", "with": { "flow": "f", "step": "hover" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | that step |
 | `flow.next` | `{ "name": "flow.next", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | the next step of the flow — on the last, none: it holds |
 | `flow.previous` | `{ "name": "flow.previous", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | the previous one — on the first, none |
-| `flow.nextOrWrap` | `{ "name": "flow.nextOrWrap", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }] }` | the next one — after the last, the first: a chain that plays round and round |
-| `flow.previousOrWrap` | `{ "name": "flow.previousOrWrap", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | the previous one — before the first, the last |
+| `flow.nextOrEntry` | `{ "name": "flow.nextOrEntry", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }] }` | the next one — after the last, the first: a chain that plays round and round |
+| `flow.previousOrLast` | `{ "name": "flow.previousOrLast", "with": { "flow": "f" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "f", "step": "intro" } } }` | the previous one — before the first, the last |
 
 - A `flowStep.finished` entry with no `when.flowStep` is **every** step's end of its flow: a slideshow that steps on by
-  itself is one entry — with `flow.next` it stops on its last step, with `flow.nextOrWrap` it starts again.
+  itself is one entry — with `flow.next` it stops on its last step, with `flow.nextOrEntry` it starts again.
 - The first entry that fits the step wins; with none, the step holds — its `whenFinished` says what shows.
 - `flowStep.finished` takes only the flow actions, and a step that goes on reports no finish.
 
@@ -904,9 +904,9 @@ is on the [JSON format page](../format/README.md#timelines-segments-and-flows).
 <!-- px-check off the four ways to move a step, prose -->
 | From | How |
 |---|---|
-| an entry of the file | `{ "name": "flow.goTo", "with": { "flow": "button", "step": "success" }, "triggers": [{ "event": "click" }] }`; `flow.next` / `flow.previous` (`…OrWrap` to go round) with `with.flow` — any event, read before the playback actions ([Triggers](#triggers--when-it-plays)) |
+| an entry of the file | `{ "name": "flow.goTo", "with": { "flow": "button", "step": "success" }, "triggers": [{ "event": "click" }] }`; `flow.next` / `flow.previous` (`flow.nextOrEntry` — past the last, to the Entry step; `flow.previousOrLast`) with `with.flow` — any event, read before the playback actions ([Triggers](#triggers--when-it-plays)) |
 | a step's end | an entry on `flowStep.finished` — [above](#a-steps-end--flowstepfinished) |
-| page code | a flow's handle, `player.getFlow('button')` — `player.flow` is the first playing flow's: `.goTo('success')`, `.next()`, `.previous()`, `.nextOrWrap()`, `.previousOrWrap()`; `.get()` its current step's name, `.getAll()` its steps' names — [the web player](./web-player.md#the-playback-api) |
+| page code | a flow's handle, `player.getFlow('button')` — `player.flow` is the first playing flow's: `.goTo('success')`, `.next()`, `.previous()`, `.nextOrEntry()`, `.previousOrLast()`; `.get()` its current step's name, `.getAll()` its steps' names — [the web player](./web-player.md#the-playback-api) |
 | a component | the `flowSteps` prop — one pointer per flow it holds: `<SvgAnimationPlayer document={saveIcon} flowSteps={[{ flow: 'button', step: status }]} />` (React, Vue) |
 
 `onFlowStepChange(flowStep, previous, flow)` tells the page the step's name, the one it left and the flow's name — the
@@ -1326,8 +1326,8 @@ write yourself cannot drift from the four shipped ones:
   takes rules. `PX_ACTION_NAMES` lists every action an entry may
   name (a `PxActionName`), `isPlaybackAction(action)`
   tells the five playback actions from the five flow actions (`PxFlowAction`, `isFlowAction(action)`);
-  `flowStepMoveOf(action)` is a next or previous action's move (`PxFlowStepMove`: on or back, and whether it wraps)
-  and `flowStepIndexAfter(from, count, move)` the step it lands on — none past an end without wrapping. `ruleEntriesOf(rules, action)`
+  `flowStepMoveOf(action)` is a next or previous action's move (`PxFlowStepMove`: on or back, and where it goes past an end —
+  `PxFlowPastEnd`: it stays, the Entry step, the last) and `flowStepIndexAfter(from, count, move, entry)` the step it lands on. `ruleEntriesOf(rules, action)`
   gives the events of the rules that name an action, `ruleEventEntry(rule)` one rule's event as an entry (a bare word,
   or a `PxTriggerEventObject`), and `rulesOfEntries(action, entries, refs?)` turns entries back into rules —
   `PxTriggerEvents` is one entry or several, as those helpers take them.

@@ -348,8 +348,8 @@ interface PxFlowControls {
     next(options?: PxFlowMoveOptions): void; // the next step; on the last, nothing. While a change runs, counted
                                            //   from where it is heading
     previous(options?: PxFlowMoveOptions): void;       // the previous one; on the first, nothing
-    nextOrWrap(options?: PxFlowMoveOptions): void;     // as next(); after the last, the first
-    previousOrWrap(options?: PxFlowMoveOptions): void; // as previous(); before the first, the last
+    nextOrEntry(options?: PxFlowMoveOptions): void;     // as next(); after the last, the first
+    previousOrLast(options?: PxFlowMoveOptions): void; // as previous(); before the first, the last
     get(): string | undefined;             // the current step's name — none while the flow does not play
     getAll(): Array<string>;               // its steps' names, in order
 }
@@ -472,7 +472,7 @@ player.playTimelines(['save']);
 | You want | Call | Good to know |
 |---|---|---|
 | one flow's handle | `player.getFlow(name)` | `undefined` for a name the file lacks; `player.flow` is the first playing flow's |
-| to move it | `goTo(step, { transition })` · `next()` · `previous()` · `nextOrWrap()` · `previousOrWrap()` | steers a flow that plays — on one that does not, nothing, with a warning ([PX1508](../diagnostics.md#the-props-a-component-was-given)); going to the current step plays it again from its start |
+| to move it | `goTo(step, { transition })` · `next()` · `previous()` · `nextOrEntry()` · `previousOrLast()` | steers a flow that plays — on one that does not, nothing, with a warning ([PX1508](../diagnostics.md#the-props-a-component-was-given)); going to the current step plays it again from its start |
 | to know where it is | `get()` · `getAll()` · the `onFlowStepChange` callback | the flow is in the step asked for from the moment a change begins |
 | one timeline's handle | `player.getTimeline(name)` — no name: the default timeline | a `PxTimelineHandle`: every timeline control, and `playSegment` |
 | to play one segment | `playSegment(segment)` | it rests where the segment ends; a name the timeline lacks does nothing, with a warning ([PX1509](../diagnostics.md#the-props-a-component-was-given)) |
@@ -752,7 +752,7 @@ interface PxActionEntry {
     name: PxActionName;                    // timeline.start · timeline.play · timeline.stop · timeline.pause ·
                                            //   timeline.resume (DERIVED when no entry names it) ·
                                            //   timeline.playSegment · flow.goTo · flow.next · flow.previous ·
-                                           //   flow.nextOrWrap · flow.previousOrWrap
+                                           //   flow.nextOrEntry · flow.previousOrLast
     with?: PxActionArgs[PxActionName];     // its arguments, by name: { timeline } · a stop's { timeline, whenStopped,
                                            //   jumpTransition } · a play-segment's { timeline, segment } · a go-to's
                                            //   { flow, step, transition } · a next / previous's { flow, transition }

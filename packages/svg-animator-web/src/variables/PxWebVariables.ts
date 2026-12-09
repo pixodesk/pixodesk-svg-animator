@@ -23,7 +23,7 @@
 import type { PxDocument, PxNode, PxTimelineControls } from '@pixodesk/svg-animator-core';
 import { PxPredefinedVariable, type PxVariableValue } from '@pixodesk/svg-animator-core';
 import type { PxBindingSite, PxVariablesRuntime } from '@pixodesk/svg-animator-core/engine';
-import { cssVarValue, domAttributeOf, isDirectWriteSite, isShowOneChildIndexSite, nodeKeyOf, PX_VARIABLE_NODE_MARK, camelCaseToKebabWordIfNeeded } from '@pixodesk/svg-animator-core/internal';
+import { cssVarValue, domAttributeOf, isDirectWriteSite, isShowOneChildPositionSite, nodeKeyOf, PX_VARIABLE_NODE_MARK, camelCaseToKebabWordIfNeeded } from '@pixodesk/svg-animator-core/internal';
 import { webRaf } from '../shared/PxWebRaf';
 
 /** What the player gives its variables. @internal */
@@ -120,7 +120,7 @@ export class PxWebVariables {
         }
         if (changes.names.size === 0) return;
         // a bound `showOneChild` index is read live by the player (1.42) — told below (`changed`), never a rebuild
-        const sites = this.runtime.sitesReading(changes.names).filter(site => !isShowOneChildIndexSite(site));
+        const sites = this.runtime.sitesReading(changes.names).filter(site => !isShowOneChildPositionSite(site));
         if (sites.some(site => !this.canWriteDirectly(site))) {
             this.host.rebuild();
             return;

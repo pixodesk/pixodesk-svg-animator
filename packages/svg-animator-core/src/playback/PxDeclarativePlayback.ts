@@ -544,7 +544,7 @@ export const PxPlaybackWrite = {
     start: 'timeline.start()', play: 'timeline.play()', stop: 'timeline.stop()', pause: 'timeline.pause()', resume: 'timeline.resume()',
     setCurrentTime: 'timeline.setCurrentTime()', setCurrentProgress: 'timeline.setCurrentProgress()',
     setTotalTime: 'timeline.setTotalTime()', setSpeed: 'timeline.setSpeed()', setDurationAtSpeed: 'timeline.setDurationAtSpeed()',
-    flowNext: 'flow.next()', flowPrevious: 'flow.previous()', flowNextOrWrap: 'flow.nextOrWrap()', flowPreviousOrWrap: 'flow.previousOrWrap()',
+    flowNext: 'flow.next()', flowPrevious: 'flow.previous()', flowNextOrEntry: 'flow.nextOrEntry()', flowPreviousOrLast: 'flow.previousOrLast()',
     flowGoTo: 'flow.goTo()',
 } as const;
 export type PxPlaybackWrite = typeof PxPlaybackWrite[keyof typeof PxPlaybackWrite];
@@ -599,8 +599,8 @@ export function forwardFlowControls(
     return {
         "next": (options) => write(PxPlaybackWrite.flowNext, st => st.next(options)),
         "previous": (options) => write(PxPlaybackWrite.flowPrevious, st => st.previous(options)),
-        "nextOrWrap": (options) => write(PxPlaybackWrite.flowNextOrWrap, st => st.nextOrWrap(options)),
-        "previousOrWrap": (options) => write(PxPlaybackWrite.flowPreviousOrWrap, st => st.previousOrWrap(options)),
+        "nextOrEntry": (options) => write(PxPlaybackWrite.flowNextOrEntry, st => st.nextOrEntry(options)),
+        "previousOrLast": (options) => write(PxPlaybackWrite.flowPreviousOrLast, st => st.previousOrLast(options)),
         "goTo": (step, options) => write(PxPlaybackWrite.flowGoTo, st => st.goTo(step, options)),
         "get": () => target()?.get(),
         "getAll": () => target()?.getAll() ?? [],

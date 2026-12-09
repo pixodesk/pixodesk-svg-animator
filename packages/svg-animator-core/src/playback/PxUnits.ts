@@ -582,12 +582,13 @@ function stepHoldBefore(ch: PxCompiledAnimation, out: number): number | undefine
 /** How near two times (ms) count as one — a key AT a segment's out. */
 const STEP_TIME_EPS = 1e-9;
 
-/** A step goes on at its end by `then` — unless a next / previous would pass an end of the flow (no `…OrWrap`, 1.30):
+/** A step goes on at its end by `then` — unless a `flow.next` / `flow.previous` would pass an end of the flow (1.30):
  *  then it stays, finished by its own `whenFinished`. */
 function goesOnAtEnd(then: PxActionObject | undefined, stepIndex: number, count: number): boolean {
     if (then === undefined) return false;
     const move = flowStepMoveOf(then.action);
-    return !move || flowStepIndexAfter(stepIndex, count, move) !== undefined;
+    // past an end only the Entry step's index is unknown here — any step will do: it goes on or it stays
+    return !move || flowStepIndexAfter(stepIndex, count, move, 0) !== undefined;
 }
 
 const isStopping = (v: unknown): v is PxStopPlaybackBehavior => v === PxStopPlaybackBehavior.jumpToStart || v === PxStopPlaybackBehavior.animateToStart
@@ -603,7 +604,7 @@ export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArr
         const step = planned.implied && planned.step.segment === undefined ? undefined : planned.step;
         const ends = (planned.implied ? [] : atEndActionsOf(planned.id, rules)).flatMap((wf): Array<PxFlowStepEnd> => {
             const move = flowStepMoveOf(wf.action);
-            const then: PxFlowStepEnd['then'] | undefined = move ? (move.wrap ? { step: move.delta, wrap: true } : { step: move.delta })
+            const then: PxFlowStepEnd['then'] | undefined = move ? { move }
                 : wf.flowStep !== undefined && ids.includes(wf.flowStep) ? { flowStep: wf.flowStep } : undefined;
             if (then === undefined) return [];
             return [{ then, ...(wf.transition !== undefined ? { transition: wf.transition } : {}), ...(wf.condition !== undefined ? { condition: wf.condition } : {}) }];

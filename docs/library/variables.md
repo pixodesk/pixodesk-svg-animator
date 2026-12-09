@@ -311,7 +311,7 @@ an action acts:
 <!-- px-check off the two places a variable decides something, prose -->
 | Place | The variable decides | Written |
 |---|---|---|
-| a group's [`showOneChild`](../format/README.md#showonechild) effect | which one of the group's children is shown — the others are hidden | `"effects": { "showOneChild": { "when": { "index": "var(mood)" } } }` |
+| a group's [`showOneChild`](../format/README.md#showonechild) effect | which one of the group's children is shown — the others are hidden | `"effects": { "showOneChild": { "when": { "position": "var(mood)" } } }` |
 | an action's [`when.condition`](./playback-and-triggers.md#only-at-one-step--whenflowstep) | whether the entry acts on its event — and, for an entry with no triggers, the moment it acts: when the formula turns true | `"when": { "condition": "calc(var(progress) >= 1)" }` |
 
 A face with three mouths, and a button whose loading step ends when the page says so:
@@ -332,28 +332,29 @@ A face with three mouths, and a button whose loading step ends when the page say
         "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "calc(var(progress) >= 1)" } }
     ],
     "definitions": { "variables": {
-      "mood":     { "type": "number", "defaultValue": 0, "description": "0 calm · 1 happy · 2 surprised" },
+      "mood":     { "type": "number", "defaultValue": 1, "description": "1 calm · 2 happy · 3 surprised — counted from the top mouth" },
       "progress": { "type": "number", "defaultValue": 0 }
     } }
   },
   "children": [
-    { "type": "g", "id": "mouth", "effects": { "showOneChild": { "when": { "index": "var(mood)" } } },
+    { "type": "g", "id": "mouth", "effects": { "showOneChild": { "when": { "position": "var(mood)" } } },
       "children": [
-        { "type": "path", "d": "M70,140L130,140", "stroke": "#111827", "fill": "none" },
+        { "type": "circle", "cx": 100, "cy": 142, "r": 12, "fill": "#111827" },
         { "type": "path", "d": "M70,135Q100,165,130,135", "stroke": "#111827", "fill": "none" },
-        { "type": "circle", "cx": 100, "cy": 142, "r": 12, "fill": "#111827" }
+        { "type": "path", "d": "M70,140L130,140", "stroke": "#111827", "fill": "none" }
       ] }
   ]
 }
 ```
 
 ```js
-player.variables.set('mood', 1);        // the second mouth shows, the other two are hidden — at once
+player.variables.set('mood', 2);        // the second mouth from the top (happy) shows, the other two are hidden — at once
 player.variables.set('progress', 1);    // the condition turns true: the flow `button` goes on to `done`
 ```
 
-- **`index`** counts the children from `0`; a fraction is rounded down, and a value that fits no child shows none. The
-  switch is sharp — no fade between the children.
+- **`position`** counts the children as a layer list shows them — `1` the one drawn on top, the LAST in `children`; a
+  fraction is rounded down, and a value past either end shows the top or the bottom one. The switch is sharp — no fade
+  between the children.
 - **A condition is a formula that gives true or false** — `var(unlocked)`, `calc(var(progress) >= 1)`, comparisons
   joined with `and` · `or` · `not` ([formulas](../format/README.md#bindings--varname-and-calc)). Only `true` counts.
   It is checked on the next frame after a variable or the step changes.

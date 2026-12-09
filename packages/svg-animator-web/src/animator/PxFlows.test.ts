@@ -142,12 +142,25 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(contentMs()).toBeLessThan(800);
     });
 
-    // 1.30: wrapping is the `…OrWrap` calls' (it was `next` / `previous`'s until then)
-    it('nextOrWrap after the last goes to the first; previousOrWrap before the first, to the last', () => {
+    // 1.43: past the last, the flow's Entry step — the first only while the flow starts there (`…OrWrap` went to the first)
+    it('nextOrEntry after the last goes to the Entry step — where the flow starts, not its first step', () => {
+        const d = doc(THREE, []);
+        const flows = d.animator?.flows;
+        if (!d.animator || !flows) throw new Error('no flows');
+        d.animator = { ...d.animator, flows: [{ ...flows[0], initialStep: 'loop' }] };
+        const api = createSvgAnimationPlayer({ document: d, container: '#box' });
+        expect(api.flow.get()).toEqual('loop');
+        api.flow.goTo('success');
+        api.flow.nextOrEntry();
+        expect(api.flow.get()).toEqual('loop');
+    });
+
+    // 1.30: going round is the `…OrEntry` / `…OrLast` calls' (it was `next` / `previous`'s until then)
+    it('nextOrEntry after the last goes to the first; previousOrLast before the first, to the last', () => {
         const api = createSvgAnimationPlayer({ document: doc(THREE, []), container: '#box' });
-        api.flow.previousOrWrap();
+        api.flow.previousOrLast();
         expect(api.flow.get()).toEqual('success');
-        api.flow.nextOrWrap();
+        api.flow.nextOrEntry();
         expect(api.flow.get()).toEqual('intro');
     });
 
@@ -215,7 +228,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
             animator: {
                 timelines: [{ engine: 'js', outTime: 600, segments: [1, 2, 3, 4, 5, 6].map(n => ({ name: 'f' + n, inTime: (n - 1) * 100, outTime: n * 100 })) }],
                 flows: [{ name: 'dice', steps: [1, 2, 3, 4, 5, 6].map(n => ({ name: 'f' + n, segment: 'f' + n })) }],
-                actions: [{ name: 'flow.nextOrWrap', with: { flow: 'dice' }, triggers: [{ event: 'click' }] }],
+                actions: [{ name: 'flow.nextOrEntry', with: { flow: 'dice' }, triggers: [{ event: 'click' }] }],
             },
             children: [{ type: 'rect', id: 'face', width: 1, height: 1,
                 animate: { x: { keyframes: [1, 2, 3, 4, 5, 6].map(n => ({ time: (n - 1) * 100, value: n, easing: { type: 'step' as const } })) } } }],
@@ -234,8 +247,8 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
 
     it('an event on one element of the picture, and one on an element of the page', () => {
         const api = createSvgAnimationPlayer({
-            // 1.30: `flow.nextOrWrap`, so the page button is seen to move the flow from the last step
-            document: doc(THREE, [{ name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click', element: '#btn' }] }, { name: 'flow.nextOrWrap', with: { flow: 'f' }, triggers: [{ event: 'click', selector: '.next' }] }]),
+            // 1.30: `flow.nextOrEntry`, so the page button is seen to move the flow from the last step
+            document: doc(THREE, [{ name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click', element: '#btn' }] }, { name: 'flow.nextOrEntry', with: { flow: 'f' }, triggers: [{ event: 'click', selector: '.next' }] }]),
             container: '#box',
         });
         document.querySelector('rect')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -356,7 +369,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(api.flow.get()).toEqual('c');
     });
 
-    it('1.30: a `flowStep.finished` next at the last step\'s end — it stays there, finished; `flow.nextOrWrap` goes round', () => {
+    it('1.30: a `flowStep.finished` next at the last step\'s end — it stays there, finished; `flow.nextOrEntry` goes round', () => {
         const steps = { a: { inTime: 0, outTime: 500 }, b: { inTime: 500, outTime: 1000 } };
         const stays = createSvgAnimationPlayer({
             document: doc(steps, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
@@ -367,7 +380,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(stays.timeline.getState()).toBe('finished');
         stays.destroy();
         const wraps = createSvgAnimationPlayer({
-            document: doc(steps, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.nextOrWrap', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
+            document: doc(steps, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.nextOrEntry', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(1200);

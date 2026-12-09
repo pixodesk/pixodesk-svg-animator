@@ -170,30 +170,30 @@ function applyPlayerEffects_exceptRetime(node: PxNode, ctx: ApplyContext): PxNod
 function keepShowOneChild(n: PxNode, group: PxNode, showOneChild: PxShowOneChildEffect | undefined, ctx: ApplyContext): void {
     if (!showOneChild) return;
     const children = Array.isArray(group.children) ? group.children : [];
-    const index = showOneChild.when?.index ?? 0;
-    // a keyframed index (1.42, a sprite): each child's own opacity, switching at the keys — no effect left to run
-    if (typeof index === 'object') {
-        children.forEach((child, position) => showOneChildFrame(child, index, position, children.length));
+    const position = showOneChild.when?.position ?? 1;
+    // a keyframed position (1.42, a sprite): each child's own opacity, switching at the keys — no effect left to run
+    if (typeof position === 'object') {
+        children.forEach((child, at) => showOneChildFrame(child, position, at, children.length));
         return;
     }
     const options = children.map(child => {
         if (typeof child.id !== 'string') child.id = genId(ctx, 'one');
         return { element: '#' + child.id };
     });
-    n.effects = { ...(n.effects ?? {}), showOneChild: { when: { index }, options } };
+    n.effects = { ...(n.effects ?? {}), showOneChild: { when: { position }, options } };
 }
 
 /** What a child shows for an index value — its opacity and its pointer events (hidden: opacity 0, no pointer events, 1.42). */
 const frameOpacity = (shown: boolean): number => (shown ? 1 : 0);
 const framePointerEvents = (shown: boolean): string => (shown ? 'auto' : 'none');
 
-/** A keyframed `showOneChild` index (1.42) as the child at `position`'s own animation: its `opacity` and `pointerEvents`
- *  keyframes at the index's keys, each a step (a sprite's frame switches at once); its static values from the index's
- *  first. A child's own opacity is replaced — it is not played inside the group (the editor disables it). */
-function showOneChildFrame(child: PxNode, index: PxPropertyAnimation, position: number, count: number): void {
-    const shownAt = (v: unknown): boolean => typeof v === 'number' && shownOptionOf(v, count) === position;
-    const mapped = (of: (shown: boolean) => number | string): PxPropertyAnimation => mapIndexAnimation(index, v => of(shownAt(v)));
-    const first = firstIndexValue(index);
+/** A keyframed `showOneChild` position (1.42) as the child at `at` (its index in `children`)'s own animation: its `opacity`
+ *  and `pointerEvents` keyframes at the position's keys, each a step (a sprite's frame switches at once); its static values
+ *  from the first. A child's own opacity is replaced — it is not played inside the group (the editor disables it). */
+function showOneChildFrame(child: PxNode, position: PxPropertyAnimation, at: number, count: number): void {
+    const shownAt = (v: unknown): boolean => typeof v === 'number' && shownOptionOf(v, count) === at;
+    const mapped = (of: (shown: boolean) => number | string): PxPropertyAnimation => mapPositionAnimation(position, v => of(shownAt(v)));
+    const first = firstPositionValue(position);
     child.opacity = frameOpacity(shownAt(first));
     child.pointerEvents = framePointerEvents(shownAt(first));
     const own: PxAnimationDefinition = { opacity: mapped(frameOpacity), pointerEvents: mapped(framePointerEvents) };
@@ -204,8 +204,8 @@ function showOneChildFrame(child: PxNode, index: PxPropertyAnimation, position: 
 
 type Keyframes = NonNullable<PxPropertyAnimation['keyframes']>;
 
-/** The index animation with every value mapped — its keyframes steps; its loop and tracks kept. */
-function mapIndexAnimation(index: PxPropertyAnimation, map: (v: unknown) => number | string): PxPropertyAnimation {
+/** The position animation with every value mapped — its keyframes steps; its loop and tracks kept. */
+function mapPositionAnimation(index: PxPropertyAnimation, map: (v: unknown) => number | string): PxPropertyAnimation {
     const keyframes = (kfs: Keyframes | undefined): Keyframes | undefined =>
         kfs?.map(kf => ({ time: kf.time, value: map(kf.value), easing: { type: PxEasingType.step } }));
     const out: PxPropertyAnimation = { ...index };
@@ -220,10 +220,10 @@ function mapIndexAnimation(index: PxPropertyAnimation, map: (v: unknown) => numb
     return out;
 }
 
-/** The index a keyframed `showOneChild` starts at — its value, else its first keyframe (its first track's), else 0. */
-function firstIndexValue(index: PxPropertyAnimation): unknown {
-    const track = index.byTimeline?.[0];
-    return index.value ?? index.keyframes?.[0]?.value ?? track?.value ?? track?.keyframes?.[0]?.value ?? 0;
+/** The position a keyframed `showOneChild` starts at — its value, else its first keyframe (its first track's), else 1. */
+function firstPositionValue(position: PxPropertyAnimation): unknown {
+    const track = position.byTimeline?.[0];
+    return position.value ?? position.keyframes?.[0]?.value ?? track?.value ?? track?.keyframes?.[0]?.value ?? 1;
 }
 
 /** `show` (1.33; `showIn` 1.31) is the one effect kept: the flows need it at run time. It goes on the OUTERMOST node of

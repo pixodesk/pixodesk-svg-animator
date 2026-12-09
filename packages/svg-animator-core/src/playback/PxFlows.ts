@@ -11,7 +11,7 @@
 //
 // | piece | what it does |
 // |---|---|
-// | `PxFlowControls` | `player.flow` — `goTo` · `next` · `previous` · `nextOrWrap` · `previousOrWrap` · `get` · `getAll` |
+// | `PxFlowControls` | `player.flow` — `goTo` · `next` · `previous` · `nextOrEntry` · `previousOrLast` · `get` · `getAll` |
 // | the lever | a component's `flowStep` prop between the component and its player |
 // | the checks | a step id used twice (PX1115), a `flow.goTo` naming no step (PX1114) |
 //
@@ -40,9 +40,9 @@ export interface PxFlowControls {
     /** Goes to the previous step — on the first, nothing. */
     previous(options?: PxFlowMoveOptions): void;
     /** As {@link next}, and after the last step the first (1.30). */
-    nextOrWrap(options?: PxFlowMoveOptions): void;
+    nextOrEntry(options?: PxFlowMoveOptions): void;
     /** As {@link previous}, and before the first step the last (1.30). */
-    previousOrWrap(options?: PxFlowMoveOptions): void;
+    previousOrLast(options?: PxFlowMoveOptions): void;
     /** Goes to the step `step` (its name); a name the flow does not have is ignored. Going to the current one plays it
      *  again from its start. */
     goTo(step: string, options?: PxFlowMoveOptions): void;
@@ -54,15 +54,15 @@ export interface PxFlowControls {
 
 /** The controls of a flow that does not play — nothing to go to. @internal */
 export const NO_FLOW_CONTROLS: PxFlowControls = {
-    next: () => {}, previous: () => {}, nextOrWrap: () => {}, previousOrWrap: () => {}, goTo: () => {}, get: () => undefined, getAll: () => [],
+    next: () => {}, previous: () => {}, nextOrEntry: () => {}, previousOrLast: () => {}, goTo: () => {}, get: () => undefined, getAll: () => [],
 };
 
 /** One flow as its switch is moved (1.35) — the page's handle and the rules speak to it; steps by KEY ({@link flowStepKey}). @internal */
 export interface PxFlowSwitchControls {
     next(transition?: PxStepTransition): void;
     previous(transition?: PxStepTransition): void;
-    nextOrWrap(transition?: PxStepTransition): void;
-    previousOrWrap(transition?: PxStepTransition): void;
+    nextOrEntry(transition?: PxStepTransition): void;
+    previousOrLast(transition?: PxStepTransition): void;
     goTo(key: string, transition?: PxStepTransition): void;
     /** The current step's key, as a list of one. */
     get(): Array<string>;

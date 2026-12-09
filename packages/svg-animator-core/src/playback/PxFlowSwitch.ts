@@ -37,7 +37,7 @@
 import type { PxEasingOrRef, PxJumpTransition, PxPlayExecutor, PxStepTransition, PxTimelineControls } from '../format/PxAnimatorTypes';
 import {
     PxFlowAction, PxIfInterrupted, PxPlaybackState, PxStopPlaybackBehavior, PxWhenFinished,
-    flowStepIndexAfter, flowStepMoveOf, type PxSameAttribute,
+    flowStepIndexAfter, flowStepMoveOf, type PxFlowStepMove, type PxSameAttribute,
 } from '../format/PxAnimatorConstants';
 import { forwardPlaybackControls, PxPlaybackWrite } from './PxDeclarativePlayback';
 import { flowBlendMsOf, flowChangeStartOf, flowEndStartMsOf, flowEnteringRateOf, flowLeavingRateOf, flowNextStartMsOf } from './PxFlowChange';
@@ -57,8 +57,8 @@ export interface PxFlowStepPlayer {
 
 /** One way a step goes on at its end — a `flowStep.finished` entry heard at it (1.29). @internal */
 export interface PxFlowStepEnd {
-    /** Where: the next step, the previous one (`wrap`: round past an end — the `…OrWrap` actions, 1.30), or the one named. */
-    readonly then: { readonly step: 1 | -1; readonly wrap?: true } | { readonly flowStep: string };
+    /** Where: the next step or the previous one (its move — past an end: stays, the Entry step, the last; 1.43), or the one named. */
+    readonly then: { readonly move: PxFlowStepMove } | { readonly flowStep: string };
     /** The hand-over — its entry's `with.transition`. */
     readonly transition?: PxStepTransition;
     /** Its entry's `when.condition` — it goes on only while true (2026-12-04: branches at a step's end); none — always. */
@@ -199,6 +199,8 @@ interface Change {
 export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOptions<P>): PxFlowSwitch<P> {
     const n = o.steps.length;
     let index = Math.max(0, o.steps.findIndex(s => s.initial));
+    /** The Entry step — where a `flow.nextOrEntry` goes past the last (1.43). */
+    const entry = index;
     let disposed = false;
     let held = false;
     /** A speed the page set — every later step plays at it too. */
@@ -283,12 +285,12 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     };
 
     /** The way step `i` goes on at its end now — the first of its ends whose condition holds (2026-12-04); none: it stays (no
-     *  connector, none holds; the one taken a next / previous past an end of the flow with no `…OrWrap`, 1.30). */
+     *  connector, none holds; the one taken a next / previous that stays past an end of the flow, 1.30). */
     const endOf = (i: number): { to: number; tr: PxStepTransition | undefined } | undefined => {
         const end = o.steps[i].ends.find(e => e.condition === undefined || (o.conditionHolds?.(e.condition) ?? false));
         if (!end) return undefined;
         const then = end.then;
-        const to = 'flowStep' in then ? indexOf(then.flowStep) : flowStepIndexAfter(i, n, { delta: then.step, wrap: then.wrap === true });
+        const to = 'flowStep' in then ? indexOf(then.flowStep) : flowStepIndexAfter(i, n, then.move, entry);
         return to === undefined ? undefined : { to, tr: end.transition };
     };
 
@@ -440,7 +442,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     /** A next / previous: counted from the step the flow is in (1.30); past an end of the flow, nothing unless it wraps. */
     const step = (action: PxFlowAction, transition?: PxStepTransition): void => {
         const move = flowStepMoveOf(action);
-        const to = move ? flowStepIndexAfter(index, n, move) : undefined;
+        const to = move ? flowStepIndexAfter(index, n, move, entry) : undefined;
         if (to !== undefined) request(to, transition);
     };
 
@@ -532,8 +534,8 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     const controls: PxFlowSwitchControls = {
         next: transition => step(PxFlowAction.next, transition),
         previous: transition => step(PxFlowAction.previous, transition),
-        nextOrWrap: transition => step(PxFlowAction.nextOrWrap, transition),
-        previousOrWrap: transition => step(PxFlowAction.previousOrWrap, transition),
+        nextOrEntry: transition => step(PxFlowAction.nextOrEntry, transition),
+        previousOrLast: transition => step(PxFlowAction.previousOrLast, transition),
         goTo: (key, transition) => request(indexOf(key), transition),
         get: () => [o.steps[index].id],
         getAll: () => o.steps.map(s => s.id),

@@ -710,8 +710,8 @@ export interface PxActionArgs {
     'flow.goTo': PxGoToActionArgs;
     'flow.next': PxFlowStepActionArgs;
     'flow.previous': PxFlowStepActionArgs;
-    'flow.nextOrWrap': PxFlowStepActionArgs;
-    'flow.previousOrWrap': PxFlowStepActionArgs;
+    'flow.nextOrEntry': PxFlowStepActionArgs;
+    'flow.previousOrLast': PxFlowStepActionArgs;
 }
 
 /** `with` of `timeline.start` · `timeline.play` · `timeline.pause` · `timeline.resume`. @public */
@@ -747,7 +747,7 @@ export interface PxGoToActionArgs {
     transition?: PxStepTransition;
 }
 
-/** `with` of `flow.next` · `flow.previous` · `flow.nextOrWrap` · `flow.previousOrWrap`. @public */
+/** `with` of `flow.next` · `flow.previous` · `flow.nextOrEntry` · `flow.previousOrLast`. @public */
 export interface PxFlowStepActionArgs {
     /** The flow it steps through — a `name` of `animator.flows` (1.35: every flow action names its flow). */
     flow: string;
@@ -1071,8 +1071,8 @@ export const PxActionEntrySchema = implementsInterface<_PxActionEntry>()(px.clos
     entrySchemaOf(PxFlowAction.goTo, PxGoToActionArgsSchema, PX_FLOW_ACTION_EVENTS),
     entrySchemaOf(PxFlowAction.next, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
     entrySchemaOf(PxFlowAction.previous, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
-    entrySchemaOf(PxFlowAction.nextOrWrap, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
-    entrySchemaOf(PxFlowAction.previousOrWrap, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
+    entrySchemaOf(PxFlowAction.nextOrEntry, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
+    entrySchemaOf(PxFlowAction.previousOrLast, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
 ] as const));
 /** One entry of `animator.actions`. @public */
 export type PxActionEntry = PxInfer<typeof PxActionEntrySchema>;
@@ -1776,9 +1776,9 @@ export const PxShowOneChildOptionSchema = implementsInterface<_PxShowOneChildOpt
 }));
 
 /**
- * `effects.showOneChild` (1.33; `showOneOf` since 1.32) — on a group: of its children exactly ONE is shown, `when.index`
- * says which; the others are hidden — opacity 0 and no pointer events (1.42; `display: none` until then, as `show` still
- * does). A keyframed index (1.42) becomes each child's own `opacity` keyframes, switching at the index's keys — every engine
+ * `effects.showOneChild` (1.33; `showOneOf` since 1.32) — on a group: of its children exactly ONE is shown, `when.position`
+ * says which (1.44; `when.index` until then); the others are hidden — opacity 0 and no pointer events (1.42; `display: none` until then, as `show` still
+ * does). A keyframed position (1.42) becomes each child's own `opacity` keyframes, switching at its keys — every engine
  * plays it as any animation (a sprite). WHY `when`: the same shape as `show` — the test in `when`, later
  * settings beside it.
  * @public
@@ -1791,15 +1791,16 @@ export interface _PxShowOneChildEffect {
 
 /** `effects.showOneChild.when` — which child shows. @public */
 export interface _PxShowOneChildWhen {
-    /** The child shown — its position among the group's children, `0` the first (a fraction is rounded down); out of range:
-     *  the first or the last (1.42 — none until then). Static, `var(name)`, `calc(…)` or keyframes (1.42 — a sprite; each
-     *  key switches at once, as a step easing). Default `0`. */
-    index?: number | _PxPropertyAnimation;
+    /** The child shown, counted as a designer's layer list shows them (1.44): `1` the child drawn on TOP — the LAST in
+     *  `children` — `2` the one under it, … (`index` until then: `0` the first in `children`). A fraction is rounded down;
+     *  out of range: the top or the bottom one (1.42). Static, `var(name)`, `calc(…)` or keyframes (1.42 — a sprite; each
+     *  key switches at once, as a step easing). Default `1`. */
+    position?: number | _PxPropertyAnimation;
 }
 
 /** @public @advanced */
 export const PxShowOneChildWhenSchema = implementsInterface<_PxShowOneChildWhen>()(px.object({
-    index: px.union([px.number(0), PxPropertyAnimationSchema]).optional(),
+    position: px.union([px.number(1), PxPropertyAnimationSchema]).optional(),
 }));
 /** @public @advanced */
 export const PxShowOneChildEffectSchema = implementsInterface<_PxShowOneChildEffect>()(px.object({
@@ -1831,7 +1832,7 @@ export interface _PxBinding {
     animateWith: Array<string>;
     /** The element's `effects.show` (1.33; `showIn` 1.31) — a pre-rendered SVG has no nodes, so it rides here. */
     show?: _PxShowEffect;
-    /** The group's `effects.showOneChild` (1.33; `showOneOf` 1.32) — `when.index` may be written as a binding (`var(name)`)
+    /** The group's `effects.showOneChild` (1.33; `showOneOf` 1.32) — `when.position` may be written as a binding (`var(name)`)
      *  here: the pre-rendered player reads it from its variables. */
     showOneChild?: _PxShowOneChildEffect;
 }

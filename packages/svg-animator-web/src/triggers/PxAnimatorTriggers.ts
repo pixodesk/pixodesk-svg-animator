@@ -159,8 +159,8 @@ export function wireTriggers(
             case PxFlowAction.goTo: if (rule.flowStep !== undefined) moves?.controls.goTo(rule.flowStep, rule.transition); break;
             case PxFlowAction.next: moves?.controls.next(rule.transition); break;
             case PxFlowAction.previous: moves?.controls.previous(rule.transition); break;
-            case PxFlowAction.nextOrWrap: moves?.controls.nextOrWrap(rule.transition); break;
-            case PxFlowAction.previousOrWrap: moves?.controls.previousOrWrap(rule.transition); break;
+            case PxFlowAction.nextOrEntry: moves?.controls.nextOrEntry(rule.transition); break;
+            case PxFlowAction.previousOrLast: moves?.controls.previousOrLast(rule.transition); break;
             case PxTimelineAction.playSegment: if (rule.segment !== undefined) playSegment?.(rule.timeline, rule.segment); break;
             case PxTriggerList.startPlayback: gate.requestStart(false, () => executor.startPlayback()); break;
             case PxTriggerList.playPlayback: gate.requestStart(false, () => executor.playPlayback()); break;
@@ -191,8 +191,8 @@ export function wireTriggers(
                 const transition = s.transition;
                 if (s.action === PxFlowAction.next) flows.controls.next(transition);
                 else if (s.action === PxFlowAction.previous) flows.controls.previous(transition);
-                else if (s.action === PxFlowAction.nextOrWrap) flows.controls.nextOrWrap(transition);
-                else if (s.action === PxFlowAction.previousOrWrap) flows.controls.previousOrWrap(transition);
+                else if (s.action === PxFlowAction.nextOrEntry) flows.controls.nextOrEntry(transition);
+                else if (s.action === PxFlowAction.previousOrLast) flows.controls.previousOrLast(transition);
                 else if (s.flowStep !== undefined) flows.controls.goTo(s.flowStep, transition);
             }
         }

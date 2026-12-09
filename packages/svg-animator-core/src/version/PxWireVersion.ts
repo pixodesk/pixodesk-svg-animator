@@ -540,6 +540,24 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // a keyframed index becomes its first value — the sprite stands still
         down: (doc) => { downShowOneChildKeyframes(doc); },
     },
+    {
+        from: '1.42',
+        to: '1.43',
+        code: PxSchemaChangeCode.flowMoveWords,
+        kind: PxWireStepKind.converted,
+        up: (doc) => { upFlowMoveWords(doc); },
+        // exact while every flow a `nextOrEntry` steps starts at its first step — refused otherwise
+        down: (doc) => { downFlowMoveWords(doc); },
+    },
+    {
+        from: '1.43',
+        to: '1.44',
+        code: PxSchemaChangeCode.showOneChildPosition,
+        kind: PxWireStepKind.converted,
+        up: (doc) => { flipShowOneChildCount(doc, 'index', 'position'); },
+        // the same count the other way; a binding with no options listed cannot be counted — refused
+        down: (doc) => { flipShowOneChildCount(doc, 'position', 'index'); },
+    },
 ];
 
 /** The name of a file's ONLY timeline — none when it has several, none, or one with no name (1.40). */
@@ -672,6 +690,96 @@ function timelineRefHolders(doc: Record<string, unknown>): Array<Record<string, 
     };
     walk(doc['children']);
     return out;
+}
+
+/** 1.43 ⇄ 1.44 (see the step's `code`) — frozen at the words of the two versions: a Show one child's `when[from]` becomes
+ *  `when[to]`, counted from the other end of its `n` children (`n − value`; the default of `from` — `index` 0, `position` 1 —
+ *  when absent). Up, a binding that lists no options cannot be counted: its index goes; down, it is refused. @internal */
+export function flipShowOneChildCount(doc: Record<string, unknown>, from: 'index' | 'position', to: 'index' | 'position'): void {
+    const absent = from === 'index' ? 0 : 1;
+    const flipNumber = (v: number, n: number): number => n - Math.floor(v);
+    const flipText = (text: string, n: number): string => {
+        const inner = text.startsWith('calc(') && text.endsWith(')') ? '(' + text.slice(5, -1) + ')' : text;
+        return 'calc(' + n + ' - ' + inner + ')';
+    };
+    const flipValue = (v: unknown, n: number): unknown => typeof v === 'number' ? flipNumber(v, n) : typeof v === 'string' ? flipText(v, n) : v;
+    const flipKeyframes = (kfs: unknown, n: number): void => {
+        for (const kf of Array.isArray(kfs) ? kfs.filter(isWireObject) : []) if ('value' in kf) kf['value'] = flipValue(kf['value'], n);
+    };
+    const flipWhen = (when: Record<string, unknown>, n: number): void => {
+        const value = from in when ? when[from] : absent;
+        delete when[from];
+        if (isWireObject(value)) {
+            if ('value' in value) value['value'] = flipValue(value['value'], n);
+            flipKeyframes(value['keyframes'], n);
+            for (const track of Array.isArray(value['byTimeline']) ? value['byTimeline'].filter(isWireObject) : []) {
+                if ('value' in track) track['value'] = flipValue(track['value'], n);
+                flipKeyframes(track['keyframes'], n);
+            }
+            when[to] = value;
+        } else {
+            when[to] = flipValue(value, n);
+        }
+    };
+    const whenOf = (oneChild: Record<string, unknown>): Record<string, unknown> => {
+        if (!isWireObject(oneChild['when'])) oneChild['when'] = {};
+        const when = oneChild['when'];
+        return isWireObject(when) ? when : {};
+    };
+    const walk = (v: unknown): void => {
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (!isWireObject(v)) return;
+        const effects = v['effects'];
+        const oneChild = isWireObject(effects) ? effects['showOneChild'] : undefined;
+        const children = v['children'];
+        if (isWireObject(oneChild) && Array.isArray(children) && children.length) flipWhen(whenOf(oneChild), children.length);
+        walk(children);
+    };
+    walk(doc['children']);
+    const bindings = getAnimatorBlock(doc)?.['bindings'];
+    for (const binding of Array.isArray(bindings) ? bindings.filter(isWireObject) : []) {
+        const oneChild = binding['showOneChild'];
+        if (!isWireObject(oneChild)) continue;
+        const options = oneChild['options'];
+        if (Array.isArray(options) && options.length) { flipWhen(whenOf(oneChild), options.length); continue; }
+        if (to === 'index' && isWireObject(oneChild['when']) && from in oneChild['when']) throw new Error('a Show one child with no options listed cannot be counted');
+        if (isWireObject(oneChild['when'])) delete oneChild['when'][from];
+    }
+}
+
+/** 1.42 → 1.43 (see the step's `code`) — frozen at the words of the two versions. */
+const FLOW_MOVE_RENAMES_1_43: ReadonlyArray<readonly [string, string]> = [['flow.nextOrWrap', 'flow.nextOrEntry'], ['flow.previousOrWrap', 'flow.previousOrLast']];
+
+/** Renames the `name` of every entry of `animator.actions` by `renames` (`[from, to]`). */
+function renameActionEntries(doc: Record<string, unknown>, renames: ReadonlyArray<readonly [string, string]>): void {
+    const entries = getAnimatorBlock(doc)?.['actions'];
+    for (const entry of Array.isArray(entries) ? entries.filter(isWireObject) : []) {
+        const rename = renames.find(([from]) => from === entry['name']);
+        if (rename) entry['name'] = rename[1];
+    }
+}
+
+/** 1.42 → 1.43: an entry named `flow.nextOrWrap` is `flow.nextOrEntry`, `flow.previousOrWrap` is `flow.previousOrLast`. @internal */
+export function upFlowMoveWords(doc: Record<string, unknown>): void {
+    renameActionEntries(doc, FLOW_MOVE_RENAMES_1_43);
+}
+
+/** 1.43 → 1.42: the names back — refused when a `flow.nextOrEntry` steps a flow whose `initialStep` is not its first step
+ *  (1.42 went round to the first). @internal */
+export function downFlowMoveWords(doc: Record<string, unknown>): void {
+    const animator = getAnimatorBlock(doc);
+    const flows = Array.isArray(animator?.['flows']) ? animator['flows'].filter(isWireObject) : [];
+    const startsLater = (name: unknown): boolean => flows.some(f => {
+        const steps = Array.isArray(f['steps']) ? f['steps'].filter(isWireObject) : [];
+        return f['name'] === name && f['initialStep'] !== undefined && steps.length > 0 && steps[0]['name'] !== f['initialStep'];
+    });
+    for (const entry of Array.isArray(animator?.['actions']) ? animator['actions'].filter(isWireObject) : []) {
+        const args = entry['with'];
+        if (entry['name'] === 'flow.nextOrEntry' && startsLater(isWireObject(args) ? args['flow'] : undefined)) {
+            throw new Error('a next goes to the Entry step of a flow that starts after its first step');
+        }
+    }
+    renameActionEntries(doc, FLOW_MOVE_RENAMES_1_43.map(([from, to]) => [to, from] as const));
 }
 
 /** How far before the next keyframe a 1.41 step lands when written as a 1.40 hold (ms). */

@@ -1715,7 +1715,7 @@
             "when": {
               "type": "object",
               "properties": {
-                "index": {
+                "position": {
                   "anyOf": [
                     {
                       "type": "number"
@@ -5155,7 +5155,7 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "const": "flow.nextOrWrap"
+                    "const": "flow.nextOrEntry"
                   },
                   "with": {
                     "type": "object",
@@ -5357,7 +5357,7 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "const": "flow.previousOrWrap"
+                    "const": "flow.previousOrLast"
                   },
                   "with": {
                     "type": "object",
@@ -5630,7 +5630,7 @@
                   "when": {
                     "type": "object",
                     "properties": {
-                      "index": {
+                      "position": {
                         "anyOf": [
                           {
                             "type": "number"

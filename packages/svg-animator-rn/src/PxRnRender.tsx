@@ -82,9 +82,9 @@ export function renderRnNode(node: PxNode, opts: RenderRnNodeOptions = {}, key?:
     const oneOfHidden = typeof node.id === 'string' && !!opts.hiddenIds?.has(node.id);
     const oneOf = effects?.showOneChild;
     if (oneOf?.options) {
-        // a keyframed index (1.42) is the children's own opacity animation by now
-        const index = oneOf.when?.index;
-        const shown = shownOptionOf(typeof index === 'number' ? index : undefined, oneOf.options.length);
+        // a keyframed position (1.42) is the children's own opacity animation by now; 1 is the last option (1.44)
+        const position = oneOf.when?.position;
+        const shown = shownOptionOf(typeof position === 'number' ? position : undefined, oneOf.options.length);
         const hidden = new Set(opts.hiddenIds ?? []);
         oneOf.options.forEach((o, i) => { if (i !== shown) hidden.add(o.element.startsWith('#') ? o.element.slice(1) : o.element); });
         opts = { ...opts, hiddenIds: hidden };

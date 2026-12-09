@@ -418,6 +418,8 @@ export function SvgAnimationPlayer({
     const switchSteps = useMemo(() => (whole.plan ? switchStepsOf(whole.plan.units[0], whole.plan, (whole.doc ? getAnimatorConfig(whole.doc)?.actionRules : undefined) ?? []) : []), [whole]);
     const [step, setStep] = useState<{ of: Compiled; index: number }>({ of: whole, index: 0 });
     const stepIndex = step.of === whole ? step.index : Math.max(0, switchSteps.findIndex(s => s.initial));
+    /** The flow's Entry step — where `flow.nextOrEntry` goes past the last (1.43). */
+    const entryStep = Math.max(0, switchSteps.findIndex(s => s.initial));
     const compiled = useMemo(() => compileStep(whole, stepIndex), [whole, stepIndex]);
     // `show` (1.31; pointers 1.35): what holds now — the first unit's current step and the material it plays (React Native
     // plays the first unit only)
@@ -480,9 +482,9 @@ export function SvgAnimationPlayer({
         // whose `when.condition` holds, read off the variables now (2026-12-04: branches at a step's end); none — it stays
         const end = switchSteps[stepIndex]?.ends.find(e => e.condition === undefined || isConditionTrue(e.condition, name => runtime.valueOf(name)));
         const then = end?.then;
-        // a next / previous past an end of the flow (no `…OrWrap`, 1.30): it stays, finished as usual
+        // a `flow.next` / `flow.previous` past an end of the flow (1.30): it stays, finished as usual
         const to = !then ? undefined : 'flowStep' in then ? switchSteps.findIndex(s => s.id === then.flowStep)
-            : flowStepIndexAfter(stepIndex, switchSteps.length, { delta: then.step, wrap: then.wrap === true });
+            : flowStepIndexAfter(stepIndex, switchSteps.length, then.move, entryStep);
         if (to !== undefined) {
             goToStep(to);
             return;
@@ -605,17 +607,17 @@ export function SvgAnimationPlayer({
     replayStep.current = () => player.timeline.start();
     // the flow's controls (2026-11-22): one flow; a change is a cut (no `transition` on React Native)
     if (switchSteps.length) {
-        // past an end: nothing for `next` / `previous`, round for the `…OrWrap` twins (1.30)
+        // past an end: nothing for `next` / `previous`; the Entry step for `nextOrEntry`, the last for `previousOrLast` (1.43)
         const step = (action: PxFlowAction): void => {
             const move = flowStepMoveOf(action);
-            const to = move ? flowStepIndexAfter(stepIndex, switchSteps.length, move) : undefined;
+            const to = move ? flowStepIndexAfter(stepIndex, switchSteps.length, move, entryStep) : undefined;
             if (to !== undefined) goToStep(to);
         };
         player.flow = {
             next: () => step(PxFlowAction.next),
             previous: () => step(PxFlowAction.previous),
-            nextOrWrap: () => step(PxFlowAction.nextOrWrap),
-            previousOrWrap: () => step(PxFlowAction.previousOrWrap),
+            nextOrEntry: () => step(PxFlowAction.nextOrEntry),
+            previousOrLast: () => step(PxFlowAction.previousOrLast),
             // the page says a step's name; the flow's steps are known by their keys (1.35)
             goTo: name => goToStep(switchSteps.findIndex(s => flowStepOfKey(s.id)?.step === name)),
             get: () => flowStepOfKey(switchSteps[stepIndex].id)?.step,

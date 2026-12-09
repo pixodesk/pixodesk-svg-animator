@@ -157,7 +157,7 @@ in-transition and an out-transition, and two steps may overlap while they hand o
 | `{ "id": "hover", "timeline": "grow", "timelineOptions": { "whenLeaving": "animateToStart" } }` | `{ "id": "hover", "segment": { "timeline": "grow", "whenLeaving": "animateToStart" } }` — the same keys, `timeline` among them |
 | a step that names no `timeline` | a `segment` that names none — the default timeline, as before |
 | (new) | `"inTransitionSegment": { "inTime": 0, "outTime": 600 }` · `"outTransitionSegment": { … }` — played once on the way in and on the way out |
-| (new) | `"with": { "flowStep": "done", "transition": { "overlap": 200 } }` on `flow.goTo`, `flow.next`, `flow.previous` and the `…OrWrap` actions · `"flows": [{ "id": "menu", "transition": { … } }]` — the default of every change in a flow · `player.flow.goTo({ flowStep: 'done', transition: { overlap: 200 } })` |
+| (new) | `"with": { "flowStep": "done", "transition": { "overlap": 200 } }` on `flow.goTo`, `flow.next`, `flow.previous`, `flow.nextOrEntry` and `flow.previousOrLast` · `"flows": [{ "id": "menu", "transition": { … } }]` — the default of every change in a flow · `player.flow.goTo({ flowStep: 'done', transition: { overlap: 200 } })` |
 | `PxFlowStepTimelineOptions` · `PxFlowStepTimelineOptionsSchema` | `PxFlowStepSegment` · `PxFlowStepSegmentSchema`; new: `PxTransitionSegment`, `PxStepTransition` and their schemas, `PxTransitionMix`, `PxLeavingStep` |
 
 Stamped 1.33 files are converted on read; there is no way back to 1.33 — it cannot say a transition.
@@ -191,7 +191,7 @@ Stamped 1.32 files are converted on read, one entry per old rule; there is no wa
 
 **Next no longer goes round from the last step; Previous does nothing on the first.** Changed in 1.30
 (2026-11-23): `flow.next` / `flow.previous` stop at the ends of a flow. For a carousel or a toggle that goes round, use
-`flow.nextOrWrap` / `flow.previousOrWrap` — `player.flow.nextOrWrap()` from code. A file stamped before 1.30 is
+`flow.nextOrEntry` / `flow.previousOrLast` — `player.flow.nextOrEntry()` from code. A file stamped before 1.30 is
 converted on read and keeps going round.
 
 **`actionTriggers` or `disableActionTriggers` is not an option or prop; the `actions` prop rejects an object; a
@@ -204,7 +204,7 @@ says what happens on an event, and a timeline's own keys say what it does by its
 | `"animator": { "actionTriggers": [ … ] }` | `"animator": { "actions": [ … ] }` — the same rules |
 | a timeline's `"actions": { "timeline.stop": "animateToStart" }` | `"whenStopped": "animateToStart"` on the timeline |
 | a timeline's `"actions": { "outOfView": "continue" }` | `"whenOutOfView": "continue"` on the timeline |
-| a step's `"whenFinished": { "action": "flow.next" }` | an entry `{ "name": "flow.nextOrWrap", "with": { "flow": "‹the flow›" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "‹the flow›", "step": "‹the step›" } } }` (`flow.next` since 1.30 stops on the last step) — the step's `whenFinished` takes only the picture words |
+| a step's `"whenFinished": { "action": "flow.next" }` | an entry `{ "name": "flow.nextOrEntry", "with": { "flow": "‹the flow›" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "‹the flow›", "step": "‹the step›" } } }` (`flow.next` since 1.30 stops on the last step) — the step's `whenFinished` takes only the picture words |
 | the `actionTriggers` prop / option · `disableActionTriggers` | `actions` · `disableActions` |
 | the `actions` prop `{ 'timeline.stop': 'animateToEnd' }` | `timelineOptions={{ whenStopped: 'animateToEnd' }}` — merged, like the rest of the timing |
 | the `actions` prop `{ outOfView: 'continue' }` | `timelineOptions={{ whenOutOfView: 'continue' }}` |
@@ -227,9 +227,9 @@ and 2026-11-22 (schema 1.28, amended): a file can hold several timelines, flows 
 | `"timeline": { … }` | `"timelines": [ { … } ]` — the one with no `id` is the default |
 | `timeline.segments: [{ "name": "intro", … }]` | `"flowSteps": [{ "id": "intro", … }]` beside `timelines` — the `id` is the handle and the name |
 | `"actionTriggers": { "timeline.start": "load" }` | `"actions": [{ "name": "timeline.start", "triggers": [{ "event": "load" }] }]` (1.33) |
-| `"timeline.segment.goTo(intro)"` · `"timeline.segment.next"` · `.previous` | `{ "name": "flow.goTo", "with": { "flowStep": "intro" } }` · `{ "name": "flow.nextOrWrap" }` · `flow.previousOrWrap` (they went round; `flow.next` since 1.30 stops at the ends) |
-| a segment's `"whenFinished": "timeline.segment.next"` | an entry `{ "name": "flow.nextOrWrap", "triggers": [{ "event": "flowStep.finished" }], "when": { "flowSteps": ["‹the step›"] } }` |
-| `player.timeline.segment.goTo()` · `.next()` · `.get()` | `player.flow.goTo({ flowStep })` · `.nextOrWrap()` · `.get()` — `get()` is a list, one id per flow |
+| `"timeline.segment.goTo(intro)"` · `"timeline.segment.next"` · `.previous` | `{ "name": "flow.goTo", "with": { "flowStep": "intro" } }` · `{ "name": "flow.nextOrEntry" }` · `flow.previousOrLast` (they went round; `flow.next` since 1.30 stops at the ends) |
+| a segment's `"whenFinished": "timeline.segment.next"` | an entry `{ "name": "flow.nextOrEntry", "triggers": [{ "event": "flowStep.finished" }], "when": { "flowSteps": ["‹the step›"] } }` |
+| `player.timeline.segment.goTo()` · `.next()` · `.get()` | `player.flow.goTo({ flowStep })` · `.nextOrEntry()` · `.get()` — `get()` is a list, one id per flow |
 | the `segment` prop · `onSegmentChange` · Vue `segmentChange` | the `flowStep` prop · `onFlowStepChange` · Vue `flowStepChange` |
 | a `"timeline.resume"` key with an empty list | not possible any more: with no `timeline.resume` entry, the resume is derived |
 | `"states"` · `"stateMachines"` · a rule's `"state"` / `"stateMachine"` · `state.goTo` (2026-11-20) | `"flowSteps"` · `"flows"` · `with.flowStep` / `with.flow` · `flow.goTo` |
@@ -407,7 +407,7 @@ same event as `timeline.pause`, or on its counterpart, collides, and so does `ti
 be one of that flow's ([PX1114](../diagnostics.md#what-the-document-says)). A flow's handle steers a flow that
 **plays** — a `parked` one, or one left out of the `flows` list, does nothing and warns
 ([PX1508](../diagnostics.md#the-props-a-component-was-given)); `player.playFlows(['menu'])` plays it. And `flow.next`
-on the last step does nothing since 1.30 — `flow.nextOrWrap` goes round. While the `flowSteps` prop holds a flow, the
+on the last step does nothing since 1.30 — `flow.nextOrEntry` goes round. While the `flowSteps` prop holds a flow, the
 file's entries for that flow rest.
 
 **With several timelines, some keyframes do not play.** With several timelines every one has a `name`, and an
@@ -425,8 +425,8 @@ timeline only.
 **An element with `show` never appears — or a `showOneChild` group is empty.** `show` shows an element only while one
 of its pointers holds: a flow at that step (`{ "flow": "deck", "step": "intro" }` — both names), or that segment or
 timeline playing. A flow that does not play is at no step, and a step the file lacks is never current
-([PX1114](../diagnostics.md#what-the-document-says)). `showOneChild` shows the child at `when.index`, counted from
-`0` — an index that fits no child shows none ([`show`](../format/README.md#show),
+([PX1114](../diagnostics.md#what-the-document-says)). `showOneChild` shows the child at `when.position`, counted from
+the top (`1` the last in `children`) — a position past either end shows the top or the bottom one ([`show`](../format/README.md#show),
 [`showOneChild`](../format/README.md#showonechild)).
 
 **A step changes with a cut — I wanted a blend.** How one step hands over to the next is said where the change is

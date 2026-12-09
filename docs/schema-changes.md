@@ -173,3 +173,11 @@ Timeline first, flows on top (2026-11-28, docs/library/playback-and-triggers.md)
 ## <a id="pxs41"></a>PXS41 · 1.41 → 1.42
 
 1.41 → 1.42 (2026-12-09): `effects.showOneChild.when.index` can be keyframed (`{ keyframes }`, on the timelines as any attribute) — a sprite: each key switches at once (a step). An index out of range shows the first or the last child (none until now). The other children are hidden with `opacity: 0` and no pointer events (`display: none` until now) — a child's own opacity is replaced inside the group. Down to 1.41: a keyframed index becomes its first value.
+
+## <a id="pxs42"></a>PXS42 · 1.42 → 1.43
+
+1.42 → 1.43 (2026-12-09): the moves that go on past an end of a flow say where — `flow.nextOrEntry` (past the last: to the flow's Entry step, its `initialStep`) and `flow.previousOrLast` (past the first: to the last); `flow.nextOrWrap` / `flow.previousOrWrap` until now, "wrap" being an unclear word. The page calls follow: `player.flow.nextOrEntry()`, `previousOrLast()`. A 1.42 file converts on read; a `nextOrWrap` now goes to the Entry step — the first step, unless the flow starts elsewhere.
+
+## <a id="pxs43"></a>PXS43 · 1.43 → 1.44
+
+1.43 → 1.44 (2026-12-09): Show one child counts its children as a designer's layer list shows them — `effects.showOneChild.when.position`: `1` the child drawn on top (the LAST in `children`), `2` the one under it, …; default `1`. `when.index` until now: `0` the first in `children` — the bottom of the list. A 1.43 file converts on read: with `n` children, `position = n − index` (a number, every keyframe's value; a binding as `calc(n - …)`; no index — `n`). A pre-rendered binding that lists no options cannot be counted: its index goes. Down to 1.43: the same the other way.

@@ -402,6 +402,22 @@ export enum PxSchemaChangeCode {
      * now) — a child's own opacity is replaced inside the group. Down to 1.41: a keyframed index becomes its first value.
      */
     showOneChildKeyframes = 41,
+    /**
+     * 1.42 → 1.43 (2026-12-09): the moves that go on past an end of a flow say where — `flow.nextOrEntry` (past the last: to
+     * the flow's Entry step, its `initialStep`) and `flow.previousOrLast` (past the first: to the last); `flow.nextOrWrap` /
+     * `flow.previousOrWrap` until now, "wrap" being an unclear word. The page calls follow: `player.flow.nextOrEntry()`,
+     * `previousOrLast()`. A 1.42 file converts on read; a `nextOrWrap` now goes to the Entry step — the first step, unless
+     * the flow starts elsewhere.
+     */
+    flowMoveWords = 42,
+    /**
+     * 1.43 → 1.44 (2026-12-09): Show one child counts its children as a designer's layer list shows them —
+     * `effects.showOneChild.when.position`: `1` the child drawn on top (the LAST in `children`), `2` the one under it, …;
+     * default `1`. `when.index` until now: `0` the first in `children` — the bottom of the list. A 1.43 file converts on read:
+     * with `n` children, `position = n − index` (a number, every keyframe's value; a binding as `calc(n - …)`; no index — `n`). A
+     * pre-rendered binding that lists no options cannot be counted: its index goes. Down to 1.43: the same the other way.
+     */
+    showOneChildPosition = 43,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

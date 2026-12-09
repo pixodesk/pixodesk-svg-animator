@@ -87,34 +87,36 @@ describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule',
 });
 
 describe('effects.showOneChild (1.32; `showOneOf` until 1.33) — the rule and the lowering', () => {
-    // 1.42: out of range clamps to the first / the last (none until then)
-    it('a position, rounded down; out of range — the first or the last; absent or no options — none (an absent `when.index` is read as 0 before)', () => {
-        expect(shownOptionOf(1, 3)).toBe(1);
-        expect(shownOptionOf(2.9, 3)).toBe(2);
-        expect(shownOptionOf(3, 3)).toBe(2);
-        expect(shownOptionOf(-1, 3)).toBe(0);
+    // 1.42: out of range clamps to the top / the bottom one (none until then); 1.44: counted from the LAST child, from 1
+    it('a position counts from the last child (the top of a layer list), from 1, rounded down; out of range — the top or the bottom one; absent or no options — none', () => {
+        expect(shownOptionOf(1, 3)).toBe(2);
+        expect(shownOptionOf(2.9, 3)).toBe(1);
+        expect(shownOptionOf(3, 3)).toBe(0);
+        expect(shownOptionOf(5, 3)).toBe(0);
+        expect(shownOptionOf(-1, 3)).toBe(2);
         expect(shownOptionOf(undefined, 3)).toBeUndefined();
         expect(shownOptionOf(1, 0)).toBeUndefined();
     });
 
     it('the lowering keeps it on the group with its children as options — each child given an id', () => {
         const doc: PxDocument = { type: 'svg', children: [
-            { type: 'g', id: 'g', effects: { showOneChild: { when: { index: 1 } } }, children: [{ type: 'rect', id: 'a' }, { type: 'rect' }] },
+            { type: 'g', id: 'g', effects: { showOneChild: { when: { position: 1 } } }, children: [{ type: 'rect', id: 'a' }, { type: 'rect' }] },
         ] };
         const out = materializeNodeEffects(doc).root;
         const g = (out.children ?? [])[0];
         const options = g.effects?.showOneChild?.options ?? [];
-        expect(g.effects?.showOneChild?.when?.index).toBe(1);
+        expect(g.effects?.showOneChild?.when?.position).toBe(1);
         expect(options[0]).toEqual({ element: '#a' });
         expect(options[1].element).toBe('#' + String((g.children ?? [])[1].id));
         expect(showOneOfTargetsOf(out as PxDocument)).toEqual([{ which: 1, options: ['a', String((g.children ?? [])[1].id)] }]);
     });
 
-    // 1.42: a keyframed index — a sprite — is each child's own opacity, switching at the keys; nothing left for a script to switch
-    it('a keyframed index: each child gets step `opacity` and `pointerEvents` keyframes and its starting values; the effect goes', () => {
+    // 1.42: a keyframed position — a sprite — is each child's own opacity, switching at the keys; nothing left for a script to switch
+    it('a keyframed position: each child gets step `opacity` and `pointerEvents` keyframes and its starting values; the effect goes', () => {
         const group: PxNode = {
             type: 'g', id: 'faces',
-            effects: { showOneChild: { when: { index: { keyframes: [{ time: 0, value: 0 }, { time: 100, value: 2 }, { time: 200, value: 7 }] } } } },
+            // positions 3 (the first child — the bottom one), 1 (the last — the top), then out of range: the top one again
+            effects: { showOneChild: { when: { position: { keyframes: [{ time: 0, value: 3 }, { time: 100, value: 1 }, { time: 200, value: -2 }] } } } },
             children: [{ type: 'rect', id: 'a', width: 1, height: 1 }, { type: 'rect', id: 'b', width: 1, height: 1 }, { type: 'rect', id: 'c', width: 1, height: 1 }],
         };
         const doc: PxDocument = { type: 'svg', viewBox: '0 0 10 10', animator: { timelines: [{ outTime: 300 }] }, children: [group] };
@@ -126,7 +128,7 @@ describe('effects.showOneChild (1.32; `showOneOf` until 1.33) — the rule and t
             const own = anim && typeof anim === 'object' && !Array.isArray(anim) ? anim.opacity : undefined;
             return own && typeof own === 'object' && 'keyframes' in own ? own.keyframes?.map(kf => [kf.time, kf.value]) : undefined;
         };
-        // the last key (7) is out of range: the last child
+        // the last key (-2) is out of range: the top child — the last
         expect(kids.map(opacityOf)).toEqual([[[0, 1], [100, 0], [200, 0]], [[0, 0], [100, 0], [200, 0]], [[0, 0], [100, 1], [200, 1]]]);
         expect(kids.map(kid => [kid.opacity, kid.pointerEvents])).toEqual([[1, 'auto'], [0, 'none'], [0, 'none']]);
         const first = kids[0]?.animate;

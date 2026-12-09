@@ -25,7 +25,7 @@
 import type { PxDocument, PxNode, PxShowEffect } from '../format/PxAnimatorTypes';
 import { flowStepKeysOf, getBindings, materialKey, PX_DEFAULT_TIMELINE } from '../format/PxAnimatorConstants';
 import type { PxUnit, PxUnitPlan } from './PxUnits';
-import { PX_SHOW_ONE_CHILD_INDEX_MARK } from '../variables/PxVariableBindings';
+import { PX_SHOW_ONE_CHILD_POSITION_MARK } from '../variables/PxVariableBindings';
 
 /** One element shown only while some pointers hold — its id (bare, as rendered), the steps (KEYS) and the material
  *  (`materialKey`s). @internal */
@@ -87,7 +87,7 @@ const bareId = (ref: string): string => ref.startsWith('#') ? ref.slice(1) : ref
 /** The binding text of a bound index the web player's live mode kept on the group (1.42) — read again as variables change. */
 function boundIndexTextOf(node: PxNode): string | undefined {
     const meta = node.meta;
-    const text: unknown = typeof meta === 'object' && meta !== null ? Reflect.get(meta, PX_SHOW_ONE_CHILD_INDEX_MARK) : undefined;
+    const text: unknown = typeof meta === 'object' && meta !== null ? Reflect.get(meta, PX_SHOW_ONE_CHILD_POSITION_MARK) : undefined;
     return typeof text === 'string' ? text : undefined;
 }
 
@@ -97,24 +97,25 @@ export function showOneOfTargetsOf(doc: PxDocument): Array<PxShowOneOfTarget> {
     const walk = (node: PxNode): void => {
         const fx = node.effects?.showOneChild;
         // a keyframed index (1.42) is the children's own opacity animation by now — nothing to switch here
-        const which = fx?.when?.index;
+        const which = fx?.when?.position;
         if (fx?.options && typeof which !== 'object') out.push({ which: boundIndexTextOf(node) ?? which, options: fx.options.map(o => bareId(o.element)) });
         if (Array.isArray(node.children)) node.children.forEach(walk);
     };
     walk(doc);
     for (const binding of getBindings(doc) ?? []) {
         const fx = binding.showOneChild;
-        const which = fx?.when?.index;
+        const which = fx?.when?.position;
         if (fx && typeof which !== 'object') out.push(fx.options ? { which, options: fx.options.map(o => bareId(o.element)) } : { which, group: bareId(binding.element) });
     }
     return out;
 }
 
-/** The option shown: `which` rounded down, clamped to the first and the last (1.42 — out of range showed none until then);
- *  none: no options, or no number (no default here — an absent `which` was read as `0` by then). @internal */
-export function shownOptionOf(which: number | undefined, count: number): number | undefined {
-    if (which === undefined || !Number.isFinite(which) || count <= 0) return undefined;
-    return Math.min(count - 1, Math.max(0, Math.floor(which)));
+/** The option shown for `position` (1.44): `1` the LAST of `count` (the one drawn on top), `2` the one before it, … — rounded
+ *  down, clamped to the top and the bottom one (1.42); returned as an index into the options (0 the first). None: no options,
+ *  or no number (an absent `position` was read as `1` by then). @internal */
+export function shownOptionOf(position: number | undefined, count: number): number | undefined {
+    if (position === undefined || !Number.isFinite(position) || count <= 0) return undefined;
+    return count - Math.min(count, Math.max(1, Math.floor(position)));
 }
 
 /** The rule: shown while any pointer holds — a listed step current, listed material playing; none listed — always. @internal */

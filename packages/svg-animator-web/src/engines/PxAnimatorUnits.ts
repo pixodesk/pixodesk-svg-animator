@@ -146,8 +146,8 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
         return {
             "next": (o) => moving('next', c => c.next(o?.transition)),
             "previous": (o) => moving('previous', c => c.previous(o?.transition)),
-            "nextOrWrap": (o) => moving('nextOrWrap', c => c.nextOrWrap(o?.transition)),
-            "previousOrWrap": (o) => moving('previousOrWrap', c => c.previousOrWrap(o?.transition)),
+            "nextOrEntry": (o) => moving('nextOrEntry', c => c.nextOrEntry(o?.transition)),
+            "previousOrLast": (o) => moving('previousOrLast', c => c.previousOrLast(o?.transition)),
             "goTo": (step, o) => moving('goTo', c => c.goTo(flowStepKey(name, step), o?.transition)),
             "get": () => {
                 const key = current.flowControls(name)?.get()[0];
@@ -175,8 +175,8 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
         "flow": {
             "next": (o) => { const f = current.flows[0]; if (f) flowHandle(f).next(o); },
             "previous": (o) => { const f = current.flows[0]; if (f) flowHandle(f).previous(o); },
-            "nextOrWrap": (o) => { const f = current.flows[0]; if (f) flowHandle(f).nextOrWrap(o); },
-            "previousOrWrap": (o) => { const f = current.flows[0]; if (f) flowHandle(f).previousOrWrap(o); },
+            "nextOrEntry": (o) => { const f = current.flows[0]; if (f) flowHandle(f).nextOrEntry(o); },
+            "previousOrLast": (o) => { const f = current.flows[0]; if (f) flowHandle(f).previousOrLast(o); },
             "goTo": (step, o) => { const f = current.flows[0]; if (f) flowHandle(f).goTo(step, o); },
             "get": () => { const f = current.flows[0]; return f ? flowHandle(f).get() : undefined; },
             "getAll": () => { const f = current.flows[0]; return f ? flowHandle(f).getAll() : []; },

@@ -135,32 +135,42 @@ export type PxPointerType = typeof PxPointerType[keyof typeof PxPointerType];
  *  | action | past the last step (the first, going back) |
  *  |---|---|
  *  | `flow.next` · `flow.previous` | nothing — it stays (1.30) |
- *  | `flow.nextOrWrap` · `flow.previousOrWrap` | round to the first (the last) — what `flow.next` did until 1.30 |
+ *  | `flow.nextOrEntry` | to the flow's Entry step — its `initialStep` (1.43; `flow.nextOrWrap`, to the first, until then) |
+ *  | `flow.previousOrLast` | to the last step (1.43; `flow.previousOrWrap` until then) |
  *  @public */
 export const PxFlowAction = {
     goTo:           'flow.goTo',
     next:           'flow.next',
     previous:       'flow.previous',
-    nextOrWrap:     'flow.nextOrWrap',
-    previousOrWrap: 'flow.previousOrWrap',
+    nextOrEntry:     'flow.nextOrEntry',
+    previousOrLast: 'flow.previousOrLast',
 } as const;
 export type PxFlowAction = typeof PxFlowAction[keyof typeof PxFlowAction];
 
-/** How a stepping flow action moves (1.30): `delta` 1 — on, -1 — back; `wrap` — past an end round to the other.
+/** Where a stepping move goes past an end of the flow (1.43): it stays · to the flow's Entry step · to the last step.
+ *  @public @advanced */
+export const PxFlowPastEnd = {
+    stay:  'stay',
+    entry: 'entry',
+    last:  'last',
+} as const;
+export type PxFlowPastEnd = typeof PxFlowPastEnd[keyof typeof PxFlowPastEnd];
+
+/** How a stepping flow action moves (1.30): `delta` 1 — on, -1 — back; `pastEnd` — where it goes past an end (1.43).
  *  @public @advanced */
 export interface PxFlowStepMove {
     readonly delta: 1 | -1;
-    readonly wrap: boolean;
+    readonly pastEnd: PxFlowPastEnd;
 }
 
-/** The move of `flow.next` / `flow.previous` and their `…OrWrap` twins — none for `flow.goTo` and the playback
- *  actions. @public @advanced */
+/** The move of `flow.next` / `flow.previous`, `flow.nextOrEntry` / `flow.previousOrLast` — none for `flow.goTo` and the
+ *  playback actions. @public @advanced */
 export function flowStepMoveOf(action: string): PxFlowStepMove | undefined {
     switch (action) {
-        case PxFlowAction.next: return { delta: 1, wrap: false };
-        case PxFlowAction.previous: return { delta: -1, wrap: false };
-        case PxFlowAction.nextOrWrap: return { delta: 1, wrap: true };
-        case PxFlowAction.previousOrWrap: return { delta: -1, wrap: true };
+        case PxFlowAction.next: return { delta: 1, pastEnd: PxFlowPastEnd.stay };
+        case PxFlowAction.previous: return { delta: -1, pastEnd: PxFlowPastEnd.stay };
+        case PxFlowAction.nextOrEntry: return { delta: 1, pastEnd: PxFlowPastEnd.entry };
+        case PxFlowAction.previousOrLast: return { delta: -1, pastEnd: PxFlowPastEnd.last };
         default: return undefined;
     }
 }
@@ -230,11 +240,17 @@ export function flowStepRefsOf(keys: ReadonlyArray<string>): Array<{ flow: strin
     return out;
 }
 
-/** The step a move lands on from step `from` of `count` — none past an end without `wrap` (1.30). @public @advanced */
-export function flowStepIndexAfter(from: number, count: number, move: PxFlowStepMove): number | undefined {
+/** The step a move lands on from step `from` of `count` — past an end: the Entry step `entry` (its index; the first when it
+ *  is none of them), the last, or none when it stays (1.43). @public @advanced */
+export function flowStepIndexAfter(from: number, count: number, move: PxFlowStepMove, entry: number): number | undefined {
     const to = from + move.delta;
     if (to >= 0 && to < count) return to;
-    return move.wrap && count > 0 ? (to + count) % count : undefined;
+    if (count <= 0) return undefined;
+    switch (move.pastEnd) {
+        case PxFlowPastEnd.entry: return entry >= 0 && entry < count ? entry : 0;
+        case PxFlowPastEnd.last: return count - 1;
+        default: return undefined;
+    }
 }
 
 // THE WORDS OF A CONNECTOR'S `transition` (1.37, kf app/docs/app-design/flow-step-transitions.schema.2026-12-02.md) — how
@@ -310,7 +326,7 @@ export type PxActionName = PxTriggerList | PxTimelineAction | PxFlowAction;
 /** The action names, in their order — the schema's list. @public @advanced */
 export const PX_ACTION_NAMES: ReadonlyArray<PxActionName> = [PxTriggerList.startPlayback, PxTriggerList.playPlayback,
     PxTriggerList.stopPlayback, PxTriggerList.pausePlayback, PxTriggerList.resumePlayback, PxTimelineAction.playSegment,
-    PxFlowAction.goTo, PxFlowAction.next, PxFlowAction.previous, PxFlowAction.nextOrWrap, PxFlowAction.previousOrWrap];
+    PxFlowAction.goTo, PxFlowAction.next, PxFlowAction.previous, PxFlowAction.nextOrEntry, PxFlowAction.previousOrLast];
 
 /** True for the five playback actions. @public @advanced */
 export function isPlaybackAction(action: PxActionName): action is PxTriggerList {
@@ -1208,8 +1224,8 @@ export function actionTargetOf(entry: PxActionEntry): PxRuleTarget {
         case PxTimelineAction.playSegment: return { timeline: entry.with?.timeline, segment: entry.with?.segment };
         case PxFlowAction.next:
         case PxFlowAction.previous:
-        case PxFlowAction.nextOrWrap:
-        case PxFlowAction.previousOrWrap: return { flow: entry.with?.flow, transition: entry.with?.transition };
+        case PxFlowAction.nextOrEntry:
+        case PxFlowAction.previousOrLast: return { flow: entry.with?.flow, transition: entry.with?.transition };
         case PxTriggerList.stopPlayback: return { timeline: entry.with?.timeline, behavior: entry.with?.whenStopped, jumpTransition: entry.with?.jumpTransition };
         default: return { timeline: entry.with?.timeline };
     }
@@ -1297,8 +1313,8 @@ export function actionEntryOf(rule: PxActionRule): PxActionEntry {
         }
         case PxFlowAction.next:
         case PxFlowAction.previous:
-        case PxFlowAction.nextOrWrap:
-        case PxFlowAction.previousOrWrap:
+        case PxFlowAction.nextOrEntry:
+        case PxFlowAction.previousOrLast:
             return { name: rule.action, with: { flow: rule.flow ?? '', ...(rule.transition !== undefined ? { transition: rule.transition } : {}) }, ...rest };
         case PxTimelineAction.playSegment:
             return { name: rule.action, with: { segment: rule.segment ?? '', ...(rule.timeline !== undefined ? { timeline: rule.timeline } : {}) }, ...rest };

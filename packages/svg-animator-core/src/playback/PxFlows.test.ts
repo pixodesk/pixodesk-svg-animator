@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { PxActionsSchema, PxTimelineSegmentSchema, type PxActionObject, type PxActionRule, type PxDocument, type PxFlowStep, type PxTimelineSegment } from '../format/PxAnimatorTypes';
-import { PxFlowAction, PxStepEvent, PxTriggerList, PxWhenFinished, actionEntryOf, actionRulesOf, flowStepKey as k, flowStepViewsOf } from '../format/PxAnimatorConstants';
+import { PxFlowAction, PxFlowPastEnd, PxStepEvent, PxTriggerList, PxWhenFinished, actionEntryOf, actionRulesOf, flowStepKey as k, flowStepViewsOf } from '../format/PxAnimatorConstants';
 import { atEndActionOf, duplicateFlowStepIds, flowStepReferenceIssues } from './PxFlows';
 import { planUnits, switchStepsOf } from './PxUnits';
 
@@ -44,7 +44,8 @@ describe('flows — the steps as a flow plays them', () => {
         expect(steps.map(s => s.id)).toEqual([k('f', 'late'), k('f', 'early')]);   // `next` from `late` goes to `early`
         expect(unit?.steps.map(s => s.step.inTime)).toEqual([2000, 0]);
         expect(steps[0]).toMatchObject({ initial: false, endless: false });
-        expect(steps[1]).toMatchObject({ ends: [{ then: { step: 1 } }], endless: true });
+        // its `flow.next` as a move (1.43 — `{ step: 1 }` until then): on by one, it stays past the last
+        expect(steps[1]).toMatchObject({ ends: [{ then: { move: { delta: 1, pastEnd: PxFlowPastEnd.stay } } }], endless: true });
     });
 
     it('a name used twice in a flow: the first wins, the later is reported (PX1115) — the same name in two flows is two steps', () => {
@@ -63,7 +64,7 @@ describe('flows — the steps as a flow plays them', () => {
         // 2026-12-04: a step's ways on at its end are a list (branches on a condition) — here one each, or none
         expect(a.ends.map(e => e.then)).toEqual([{ flowStep: k('f', 'b') }]);
         expect(b.ends).toEqual([]);
-        expect(c.ends.map(e => e.then)).toEqual([{ step: -1 }]);
+        expect(c.ends.map(e => e.then)).toEqual([{ move: { delta: -1, pastEnd: PxFlowPastEnd.stay } }]);   // 1.43: the move (`{ step: -1 }` until then)
     });
 
     it('a scroll timeline: a part of it is no step; the whole of it is one (2026-11-22)', () => {
