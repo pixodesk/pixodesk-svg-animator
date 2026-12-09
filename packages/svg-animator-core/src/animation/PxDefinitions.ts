@@ -260,8 +260,9 @@ export function isStepEasing(easing: PxEasing | undefined): boolean {
     return !!easing && !Array.isArray(easing) && easing.type === PxEasingType.step;
 }
 
-/** How far before the next keyframe a step jumps — "at once" for every engine (frames, WAAPI, CSS, native tracks). */
-const STEP_JUMP_MS = 0.001;
+/** How far before the next keyframe a step jumps — "at once" for every engine (frames, WAAPI, CSS, native tracks); a segment
+ *  ending on that keyframe rests before it (`PxUnits.stepDocumentOf`). @internal */
+export const STEP_JUMP_MS = 0.001;
 
 /**
  * A step segment (1.41) as ordinary keyframes: the keyframe itself, linear, and one a hair before the next holding its value —

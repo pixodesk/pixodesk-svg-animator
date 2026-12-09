@@ -953,7 +953,8 @@ A keyframe with no `easing` gets linear movement: the value changes at a constan
 all the way to the next keyframe.
 
 Or make it a step (1.41): the value holds until the next keyframe, then jumps to it — no
-movement in between. Every property can step; `PxEasingType` lists the kinds. The type of an easing is `PxEasing`
+movement in between; a segment that ends on that next keyframe rests on the value before it. Every property can step;
+`PxEasingType` lists the kinds. The type of an easing is `PxEasing`
 (`PxEasingSchema`) — a curve, or a `PxStepEasing` (`PxStepEasingSchema`).
 
 ```json

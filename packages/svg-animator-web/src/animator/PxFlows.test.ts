@@ -208,6 +208,30 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect([api.flow.get(), changes]).toEqual(['b', ['c', 'a', 'b']]);
     });
 
+    // 2026-12-09: segments touching a sprite's step keys (0–100, 100–200 …) rested on the NEXT key — one face too far
+    it('a segment that ends where the next step key starts rests on its own value — the one just before its out', () => {
+        const faces: PxDocument = {
+            type: 'svg', viewBox: '0 0 10 10',
+            animator: {
+                timelines: [{ engine: 'js', outTime: 600, segments: [1, 2, 3, 4, 5, 6].map(n => ({ name: 'f' + n, inTime: (n - 1) * 100, outTime: n * 100 })) }],
+                flows: [{ name: 'dice', steps: [1, 2, 3, 4, 5, 6].map(n => ({ name: 'f' + n, segment: 'f' + n })) }],
+                actions: [{ name: 'flow.nextOrWrap', with: { flow: 'dice' }, triggers: [{ event: 'click' }] }],
+            },
+            children: [{ type: 'rect', id: 'face', width: 1, height: 1,
+                animate: { x: { keyframes: [1, 2, 3, 4, 5, 6].map(n => ({ time: (n - 1) * 100, value: n, easing: { type: 'step' as const } })) } } }],
+        };
+        createSvgAnimationPlayer({ document: faces, container: '#box' });
+        vi.advanceTimersByTime(300);
+        const face = (): number => Number(document.querySelector('rect')?.getAttribute('x'));
+        const shown: Array<number> = [];
+        for (let i = 0; i < 6; i++) {
+            document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            vi.advanceTimersByTime(300);   // each step 100 ms — finished and resting
+            shown.push(face());
+        }
+        expect(shown).toEqual([2, 3, 4, 5, 6, 1]);
+    });
+
     it('an event on one element of the picture, and one on an element of the page', () => {
         const api = createSvgAnimationPlayer({
             // 1.30: `flow.nextOrWrap`, so the page button is seen to move the flow from the last step

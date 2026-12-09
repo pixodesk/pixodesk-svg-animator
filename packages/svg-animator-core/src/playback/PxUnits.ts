@@ -46,7 +46,7 @@ import type { PxFlowStepEnd, PxFlowSwitchStep } from './PxFlowSwitch';
 import { timelinesOf, timelineWindowsOf, type PxTimelineInfo } from './PxTimelineWindows';
 import { animatorOf } from '../format/PxDocStage';
 import { timelineTrackOf } from '../animation/PxRuntimeChannel';
-import { compileAnimationDefinition, type PxCompileContext } from '../animation/PxDefinitions';
+import { compileAnimationDefinition, STEP_JUMP_MS, type PxCompileContext } from '../animation/PxDefinitions';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -550,13 +550,37 @@ export function stepDocumentOf(doc: PxDocument, plan: PxUnitPlan, unitIndex: num
     // the file's only timeline with a name (1.40): its plain keyframes — or, in a file written by hand, a track naming it
     const ownTrackOf = (ch: PxCompiledAnimation): PxCompiledAnimation | undefined =>
         timelineTrackOf(ch, trackId) ?? (t.isDefault && t.id !== undefined ? timelineTrackOf(ch, t.id) : undefined);
-    const promote = (ch: PxCompiledAnimation, node: PxNode | undefined, prop: string, element?: string): PxCompiledAnimation | undefined =>
-        owns(node, prop, element) ? ownTrackOf(ch) : undefined;
+    // a step key's jump exactly at a segment's out (1.41): where the step must end to rest on the value before it
+    const segmentOut = planned.step.segment !== undefined && typeof timeline.outTime === 'number' ? timeline.outTime : undefined;
+    let restAt: number | undefined;
+    const promote = (ch: PxCompiledAnimation, node: PxNode | undefined, prop: string, element?: string): PxCompiledAnimation | undefined => {
+        const kept = owns(node, prop, element) ? ownTrackOf(ch) : undefined;
+        const hold = kept && segmentOut !== undefined ? stepHoldBefore(kept, segmentOut) : undefined;
+        if (hold !== undefined) restAt = restAt === undefined ? hold : Math.min(restAt, hold);
+        return kept;
+    };
     const tree = projectTree(doc as PxNode, promote);
     const definitions = projectDefinitions(doc, base, plan, promote);
     if (definitions) base.definitions = definitions;
+    // a segment rests on its value just BEFORE its out (2026-12-09: segments touching a sprite's keys rested one face too far)
+    if (restAt !== undefined) timeline.outTime = restAt;
     return { ...tree, animator: base } as PxDocument;
 }
+
+/** Where a step key's jump AT `out` starts — its hold point, `STEP_JUMP_MS` (or less) before it (`expandStepEasings`); none: no
+ *  step jumps there. A segment ending at `out` ends there instead, so it rests on the value before the jump. */
+function stepHoldBefore(ch: PxCompiledAnimation, out: number): number | undefined {
+    const kfs = ch.keyframes;
+    for (let i = 1; i < kfs.length; i++) {
+        const at = kfs[i].time;
+        const hold = kfs[i - 1].time;
+        if (Math.abs(at - out) < STEP_TIME_EPS && hold < at && at - hold <= STEP_JUMP_MS + STEP_TIME_EPS) return hold;
+    }
+    return undefined;
+}
+
+/** How near two times (ms) count as one — a key AT a segment's out. */
+const STEP_TIME_EPS = 1e-9;
 
 /** A step goes on at its end by `then` — unless a next / previous would pass an end of the flow (no `…OrWrap`, 1.30):
  *  then it stays, finished by its own `whenFinished`. */
