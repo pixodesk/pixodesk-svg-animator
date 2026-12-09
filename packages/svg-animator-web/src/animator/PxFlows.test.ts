@@ -189,6 +189,25 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         }
     });
 
+    // 2026-12-09: Shift + click matched both entries from A (the one with `shiftKey` first) — both moved the flow, the last won
+    it('two entries from one step heard on one event — the first that holds moves the flow, once (a step takes one move per event)', () => {
+        const THREE = { a: { inTime: 0, outTime: 1000 }, b: { inTime: 1000, outTime: 2000 }, c: { inTime: 2000, outTime: 3000 } };
+        const toC: PxActionEntry = { name: 'flow.goTo', with: { flow: 'f', step: 'c' }, triggers: [{ event: 'click', with: { shiftKey: true } }], when: { flowStep: { flow: 'f', step: 'a' } } };
+        const toB: PxActionEntry = { name: 'flow.goTo', with: { flow: 'f', step: 'b' }, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'a' } } };
+        const toA: PxActionEntry = { name: 'flow.goTo', with: { flow: 'f', step: 'a' }, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'c' } } };
+        const click = (shiftKey: boolean): void => { document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey })); };
+        const changes: Array<string | undefined> = [];
+        const api = createSvgAnimationPlayer({ document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, toC, toB, toA]), container: '#box', onFlowStepChange: s => changes.push(s) });
+        vi.advanceTimersByTime(100);
+        changes.length = 0;
+        click(true);
+        expect([api.flow.get(), changes]).toEqual(['c', ['c']]);
+        click(false);   // from c back to a — the entries from a wait for the next click
+        expect([api.flow.get(), changes]).toEqual(['a', ['c', 'a']]);
+        click(false);
+        expect([api.flow.get(), changes]).toEqual(['b', ['c', 'a', 'b']]);
+    });
+
     it('an event on one element of the picture, and one on an element of the page', () => {
         const api = createSvgAnimationPlayer({
             // 1.30: `flow.nextOrWrap`, so the page button is seen to move the flow from the last step

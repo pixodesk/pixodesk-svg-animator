@@ -141,10 +141,13 @@ export function wireTriggers(
      *  (`load`): now. */
     let seenEvent: Event | undefined;
     let seenSteps: ReadonlyArray<string> = [];
+    /** The steps an entry already moved a flow from during `seenEvent` — a step takes ONE move per event, the first entry from
+     *  it that holds, in the file's order (2026-12-09: Shift + key up matched both entries from `charge`; both moved it). */
+    let movedFrom = new Set<string>();
     const stepsWhen = (e: Event | undefined): ReadonlyArray<string> => {
         if (!flows) return [];
         if (e === undefined) return flows.controls.get();
-        if (e !== seenEvent) { seenEvent = e; seenSteps = [...flows.controls.get()]; }
+        if (e !== seenEvent) { seenEvent = e; seenSteps = [...flows.controls.get()]; movedFrom = new Set(); }
         return seenSteps;
     };
     /** A watched entry's `when` now: the flow at its step (none named: any), and its condition true. */
@@ -175,9 +178,11 @@ export function wireTriggers(
         const spec = trigger.specs.get(event);
         // an entry limited to a step (`when.flowStep`, 1.38) holds only while a flow is at it — as it was when the event came
         const steps = stepsWhen(domEvent);
-        if (spec?.from !== undefined && !steps.includes(spec.from)) return;
+        if (spec?.from !== undefined && (!steps.includes(spec.from) || movedFrom.has(spec.from))) return;
         // and only while its `when.condition` is true (1.33)
         if (spec?.condition !== undefined && !isConditionTrue(spec.condition, read)) return;
+        // it moves a flow from its step: no other entry from that step moves it on this event
+        if (domEvent && spec?.from !== undefined && trigger.flows.some(s => s.keys.includes(event))) movedFrom.add(spec.from);
         // the flow actions first — unless a component holds the step (its `flowStep` prop)
         if (flows && !flows.isHeld()) {
             for (const s of trigger.flows) {
