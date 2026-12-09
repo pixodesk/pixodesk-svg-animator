@@ -276,6 +276,7 @@
  "animator.definitions",
  "animator.definitions.animations",
  "animator.definitions.easings",
+ "animator.definitions.easings{*}|1.type",
  "animator.definitions.fonts",
  "animator.definitions.fonts{*}.ascent",
  "animator.definitions.fonts{*}.fontFamily",

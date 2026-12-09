@@ -14,7 +14,7 @@ import {
     parseWireVersion, PX_WIRE_STEPS, PX_WIRE_VERSION, readWireVersion, wireVersionAdvice,
     PxWireStepKind, PxWireVersionRelation, type PxWireVersionStep, upFlowWords, upActionsList, downActionsList, downFlowEnds, downShowIn,
     upActionsAndFlowsShape, upStepSegments, upTimelineFirstFlows, upTimelineLeftOut, downTimelineLeftOut, upLeavingAndStopping, downLocalValue,
-    upOnlyTimeline, downOnlyTimeline,
+    upOnlyTimeline, downOnlyTimeline, downStepEasing, downShowOneChildKeyframes,
 } from './PxWireVersion';
 import { isRecord, PxValidationFindingKind } from '../schema/PxSchema';
 import { validateDocument } from '../format/PxAnimatorTypes';
@@ -637,7 +637,7 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.40.0',
+                version: '1.42.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -759,7 +759,7 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.40.0',
+                version: '1.42.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },
@@ -1015,5 +1015,63 @@ describe('1.40 (2026-12-08) — a file with one timeline needs no names to point
         const before = JSON.stringify(d);
         downOnlyTimeline(d);
         expect(JSON.stringify(d)).toBe(before);
+    });
+});
+
+describe('1.41 (2026-12-09) — the step easing `{ "type": "step" }`', () => {
+    const at141 = (): Record<string, unknown> => ({
+        type: 'svg', animator: { version: '1.41.0', timelines: [{ outTime: 1000 }], definitions: { easings: { snap: { type: 'step' }, soft: [0.4, 0, 0.6, 1] } } },
+        children: [{ type: 'rect', id: 'r', animate: {
+            x: { keyframes: [{ time: 0, value: 0, easing: { type: 'step' } }, { time: 500, value: 10, easing: 'snap' }, { time: 1000, value: 20 }] },
+            y: { keyframes: [{ time: 0, value: 0, easing: 'soft' }, { time: 1000, value: 5 }] },
+        } }],
+    });
+    const animateOf = (doc: Record<string, unknown>): unknown => {
+        const children = doc['children'];
+        return Array.isArray(children) && isRecord(children[0]) ? children[0]['animate'] : undefined;
+    };
+
+    it('it is in the schema — inline and as a named entry, with no finding', () => {
+        expect(validateDocument(at141()).errors).toEqual([]);
+    });
+
+    it('down to 1.40: a step keyframe holds its value to a hair before the next; the step entries go, curves stay', () => {
+        const doc = at141();
+        downStepEasing(doc);
+        expect(animateOf(doc)).toEqual({
+            x: { keyframes: [{ time: 0, value: 0 }, { time: 499.999, value: 0 }, { time: 500, value: 10 }, { time: 999.999, value: 10 }, { time: 1000, value: 20 }] },
+            y: { keyframes: [{ time: 0, value: 0, easing: 'soft' }, { time: 1000, value: 5 }] },
+        });
+        expect(rawAnimator(doc).definitions).toEqual({ easings: { soft: [0.4, 0, 0.6, 1] } });
+    });
+});
+
+describe('1.42 (2026-12-09) — a keyframed `showOneChild` index', () => {
+    const at142 = (index: unknown): Record<string, unknown> => ({
+        type: 'svg', animator: { version: '1.42.0', timelines: [{ outTime: 1000 }] },
+        children: [{ type: 'g', effects: { showOneChild: { when: { index } } }, children: [{ type: 'rect' }, { type: 'rect' }] }],
+    });
+    const whenOf = (doc: Record<string, unknown>): unknown => {
+        const children = doc['children'];
+        const g = Array.isArray(children) && isRecord(children[0]) ? children[0] : {};
+        const effects = g['effects'];
+        const oneChild = isRecord(effects) ? effects['showOneChild'] : undefined;
+        return isRecord(oneChild) ? oneChild['when'] : undefined;
+    };
+
+    it('it is in the schema — keyframes as any attribute, with no finding', () => {
+        expect(validateDocument(at142({ keyframes: [{ time: 0, value: 0 }, { time: 500, value: 1, easing: { type: 'step' } }] })).errors).toEqual([]);
+    });
+
+    it('down to 1.41: a keyframed index becomes its first value; none — left out; a plain number stays', () => {
+        const keyed = at142({ keyframes: [{ time: 0, value: 1 }, { time: 500, value: 0 }] });
+        downShowOneChildKeyframes(keyed);
+        expect(whenOf(keyed)).toEqual({ index: 1 });
+        const empty = at142({ keyframes: [] });
+        downShowOneChildKeyframes(empty);
+        expect(whenOf(empty)).toEqual({});
+        const plain = at142(1);
+        downShowOneChildKeyframes(plain);
+        expect(whenOf(plain)).toEqual({ index: 1 });
     });
 });

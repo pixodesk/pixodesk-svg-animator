@@ -1662,6 +1662,19 @@ export function triggerActionFor(triggers: PxResolvedTriggers, state: PxPlayback
 // ONLY where SVG itself is open-ended (`gradientTransform`, `viewBox`, `path` d,
 // ids/refs).
 
+/** WIRE an easing object's `type` (1.41) — an easing is a cubic bezier `[x1, y1, x2, y2]` or one of these objects (or the
+ *  name of one in `definitions.easings`). A new kind is a new `type`, with its own settings beside it.
+ *
+ *  | `type` | The value between this keyframe and the next |
+ *  |---|---|
+ *  | `step` | holds this keyframe's value, then jumps to the next one's at its time — Lottie's hold, CSS `steps(1, end)` |
+ *  @public */
+export const PxEasingType = {
+    step: 'step',
+} as const;
+/** @public */
+export type PxEasingType = typeof PxEasingType[keyof typeof PxEasingType];
+
 /** `loop.repeatAt` — WHICH END of the keyframe sequence the repeated segment is taken
  *  from, and therefore which side of the timeline the repetition fills. A named
  *  two-way selector (not a boolean) so a third value stays possible. * @public

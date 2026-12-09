@@ -165,3 +165,11 @@ Timeline first, flows on top (2026-11-28, docs/library/playback-and-triggers.md)
 ## <a id="pxs39"></a>PXS39 · 1.39 → 1.40
 
 1.39 → 1.40 (2026-12-08): a file with ONE timeline needs no names to point at it — its plain `keyframes` and every left-out `timeline` (a step, a `timelineSegments` pointer, an action) are that timeline's, whether it has a `name` or not; `getTimeline()` and `getTimeline(name)` both find it. `byTimeline` is for files with several timelines. A 1.39 file converts on read: with one named timeline, its `byTimeline` tracks become plain `keyframes` (a local value — one keyframe at time 0) and the references naming it leave it out. Down to 1.39: plain keyframes become its tracks again and the steps and pointers name it.
+
+## <a id="pxs40"></a>PXS40 · 1.40 → 1.41
+
+1.40 → 1.41 (2026-12-09): an easing is a curve `[x1, y1, x2, y2]` or a kind — `{ "type": "step" }`: the value holds until the next keyframe, then jumps (a keyframe's `easing`, a `definitions.easings` entry). Down to 1.40: a step keyframe becomes a hold — the value again a hair before the next keyframe; step entries of `definitions.easings` go.
+
+## <a id="pxs41"></a>PXS41 · 1.41 → 1.42
+
+1.41 → 1.42 (2026-12-09): `effects.showOneChild.when.index` can be keyframed (`{ keyframes }`, on the timelines as any attribute) — a sprite: each key switches at once (a step). An index out of range shows the first or the last child (none until now). The other children are hidden with `opacity: 0` and no pointer events (`display: none` until now) — a child's own opacity is replaced inside the group. Down to 1.41: a keyframed index becomes its first value.

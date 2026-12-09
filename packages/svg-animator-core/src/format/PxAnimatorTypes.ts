@@ -9,7 +9,7 @@ import { implementsInterface, px, PxValidationFindingKind, reportValidationError
 // Constants live in their own module so importing one does not pull the schema engine
 // in; re-exported here so this module's public surface is unchanged. See there.
 export * from './PxAnimatorConstants';
-import { getAnimatorConfig, INTERNAL_ATTRS, isPxDocument, PX_DEFAULT_DURATION_MS, PX_DEFAULT_ITERATIONS, PX_DEFAULT_UNITS_PER_EM, PX_TRANSFORM_PART_KEYS, PX_PLAYBACK_DEFAULTS, PxTimelineEngineSetting, PxCloneOmit, PxPathOverflow, PxGradientSpreadMethod, PxGradientType, PxLengthAdjust, PxLoopRepeatAt, PxLoopDirection, PxMaskType, PxTextPathMethod, PxTextPathSpacing, PxStrokeTrimSubPaths, PxUnits,
+import { getAnimatorConfig, INTERNAL_ATTRS, isPxDocument, PX_DEFAULT_DURATION_MS, PX_DEFAULT_ITERATIONS, PX_DEFAULT_UNITS_PER_EM, PX_TRANSFORM_PART_KEYS, PX_PLAYBACK_DEFAULTS, PxTimelineEngineSetting, PxCloneOmit, PxPathOverflow, PxGradientSpreadMethod, PxGradientType, PxLengthAdjust, PxEasingType, PxLoopRepeatAt, PxLoopDirection, PxMaskType, PxTextPathMethod, PxTextPathSpacing, PxStrokeTrimSubPaths, PxUnits,
     followsElement, PX_SCROLL_MOMENT_ORDER,
     // Wire enums named in review §2.7 — used as VALUES by the schemas below.
     PxAlongPathMode, PxFillMode, PxStopPlaybackBehavior, PxWhenFinished, PxOutOfViewBehavior, PxWhenIdle, PxHoldAt, PxPlaybackDirection,
@@ -35,18 +35,39 @@ import type { PxDiagnosticKind, PxDiagnosticsConfig } from '../playback/PxDiagno
 // EASING
 // ============================================================================
 
+/** A step easing (1.41) — the value holds until the next keyframe, then jumps to it (`{ "type": "step" }`). @public */
+export interface _PxStepEasing {
+    type: typeof PxEasingType.step;
+}
+
+/** @public @advanced */
+export const PxStepEasingSchema = implementsInterface<_PxStepEasing>()(px.object({
+    type: px.literal(PxEasingType.step),
+}));
+/** @public */
+export type PxStepEasing = PxInfer<typeof PxStepEasingSchema>;
+
+/** An easing itself — a cubic bezier `[x1, y1, x2, y2]` or an easing object ({@link PxEasingType}, 1.41). @public @advanced */
+export const PxEasingSchema = px.union([
+    px.tuple([px.number(), px.number(), px.number(), px.number()] as const),
+    PxStepEasingSchema,
+]);
+/** @public */
+export type PxEasing = PxInfer<typeof PxEasingSchema>;
+
 /**
  * Easing function definition.
- * Can be a named reference to a predefined easing or a cubic-bezier array [x1, y1, x2, y2].
+ * Can be a named reference to a predefined easing, a cubic-bezier array [x1, y1, x2, y2] or an easing object (1.41).
  *
- * @example "ease-in" | [0.68, -0.55, 0.265, 1.55]
+ * @example "ease-in" | [0.68, -0.55, 0.265, 1.55] | { "type": "step" }
  *
- * `string | [x1, y1, x2, y2]`
+ * `string | [x1, y1, x2, y2] | { type: 'step' }`
  * @public @advanced
  */
 export const PxEasingOrRefSchema = px.union([
     px.string(),
     px.tuple([px.number(), px.number(), px.number(), px.number()] as const),
+    PxStepEasingSchema,
 ]);
 
 /**
@@ -1183,8 +1204,8 @@ const _ck_PxVariableDefinition: KeysMatch<PxVariableDefinition, _PxVariableDefin
  */
 export interface _PxDefs {
 
-    /** Named cubic-bezier easing functions */
-    easings?: { [name: string]: [number, number, number, number]; };
+    /** Named easings — a cubic bezier, or an easing object (1.41) */
+    easings?: { [name: string]: PxEasing; };
 
     /** Named animation definitions that can be referenced by elements */
     animations?: { [name: string]: PxAnimationDefinition; };
@@ -1204,7 +1225,7 @@ export interface _PxDefs {
 // `{ easings?:Record<name,[x1,y1,x2,y2]>, animations?:Record<name,AnimationDefinition>, fonts?:Record<fontName,PxGlyphFont> }`
 /** @public @advanced */
 export const PxDefinitionsSchema = implementsInterface<_PxDefs>()(px.object({
-    easings: px.record(px.tuple([px.number(), px.number(), px.number(), px.number()] as const)).optional(),
+    easings: px.record(PxEasingSchema).optional(),
     animations: px.record(PxAnimationDefinitionSchema).optional(),
     fonts: px.record(PxGlyphFontSchema).optional(),
     variables: px.record(PxVariableDefinitionSchema).optional(),
@@ -1756,8 +1777,9 @@ export const PxShowOneChildOptionSchema = implementsInterface<_PxShowOneChildOpt
 
 /**
  * `effects.showOneChild` (1.33; `showOneOf` since 1.32) — on a group: of its children exactly ONE is shown, `when.index`
- * says which; the others are hidden (`display: none`), at once. HIDDEN THE SAME WAY AS `show`
- * ({@link _PxShowEffect}) — change both together. WHY `when`: the same shape as `show` — the test in `when`, later
+ * says which; the others are hidden — opacity 0 and no pointer events (1.42; `display: none` until then, as `show` still
+ * does). A keyframed index (1.42) becomes each child's own `opacity` keyframes, switching at the index's keys — every engine
+ * plays it as any animation (a sprite). WHY `when`: the same shape as `show` — the test in `when`, later
  * settings beside it.
  * @public
  */
@@ -1769,14 +1791,15 @@ export interface _PxShowOneChildEffect {
 
 /** `effects.showOneChild.when` — which child shows. @public */
 export interface _PxShowOneChildWhen {
-    /** The child shown — its position among the group's children, `0` the first (a fraction is rounded down); a value
-     *  that fits no child shows none. Static, `var(name)` or `calc(…)`. Default `0`. */
-    index?: number;
+    /** The child shown — its position among the group's children, `0` the first (a fraction is rounded down); out of range:
+     *  the first or the last (1.42 — none until then). Static, `var(name)`, `calc(…)` or keyframes (1.42 — a sprite; each
+     *  key switches at once, as a step easing). Default `0`. */
+    index?: number | _PxPropertyAnimation;
 }
 
 /** @public @advanced */
 export const PxShowOneChildWhenSchema = implementsInterface<_PxShowOneChildWhen>()(px.object({
-    index: px.number(0).optional(),
+    index: px.union([px.number(0), PxPropertyAnimationSchema]).optional(),
 }));
 /** @public @advanced */
 export const PxShowOneChildEffectSchema = implementsInterface<_PxShowOneChildEffect>()(px.object({

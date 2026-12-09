@@ -19,7 +19,8 @@ export interface RenderRnNodeOptions {
     /** The flow steps current now — an element whose `effects.show` (1.33) names none of them is not drawn. Absent:
      *  every element is drawn. */
     currentFlowSteps?: PxShowNow;
-    /** Ids hidden by a `showOneChild` group above (1.33) — the same hide as `show`'s: not drawn. */
+    /** Ids hidden by a `showOneChild` group above (1.33) — drawn with opacity 0 and no pointer events (1.42: not drawn until
+     *  then — a change of the index unmounted and mounted views). */
     hiddenIds?: ReadonlySet<string>;
     /** `definitions` from the document, used to resolve named `style` presets. */
     defs?: PxDefinitions;
@@ -73,14 +74,17 @@ export function renderRnNode(node: PxNode, opts: RenderRnNodeOptions = {}, key?:
 
     const { type, children, style, animate, meta, effects, ...props } = node;
     const tag = String(type || 'g');
-    // `show` (1.33): not drawn while none of its steps is current — the web's `display: none`; `showOneChild` the same
+    // `show` (1.33): not drawn while none of its steps is current — the web's `display: none` (`showOneChild` hides by opacity, below)
     if (effects?.show && opts.currentFlowSteps && !isShownIn({ flowSteps: flowStepKeysOf(effects.show.when.flowSteps),
         // a pointer that leaves its timeline out: the timeline with no name (1.36)
         materials: (effects.show.when.timelineSegments ?? []).map(r => materialKey(r.timeline ?? PX_DEFAULT_TIMELINE, r.segment)) }, opts.currentFlowSteps)) return null;
-    if (typeof node.id === 'string' && opts.hiddenIds?.has(node.id)) return null;
+    // a `showOneChild` group's hidden child (1.42): drawn, transparent and not hit — switching it is a prop change, no mount
+    const oneOfHidden = typeof node.id === 'string' && !!opts.hiddenIds?.has(node.id);
     const oneOf = effects?.showOneChild;
     if (oneOf?.options) {
-        const shown = shownOptionOf(oneOf.when?.index, oneOf.options.length);
+        // a keyframed index (1.42) is the children's own opacity animation by now
+        const index = oneOf.when?.index;
+        const shown = shownOptionOf(typeof index === 'number' ? index : undefined, oneOf.options.length);
         const hidden = new Set(opts.hiddenIds ?? []);
         oneOf.options.forEach((o, i) => { if (i !== shown) hidden.add(o.element.startsWith('#') ? o.element.slice(1) : o.element); });
         opts = { ...opts, hiddenIds: hidden };
@@ -107,6 +111,10 @@ export function renderRnNode(node: PxNode, opts: RenderRnNodeOptions = {}, key?:
     // NB: `key` is never written into this object — see `decorate` above.
     const rnProps = toRnProps(props, opts.warnings, tag);
     if (domType !== undefined) rnProps.type = domType;
+    if (oneOfHidden) {
+        rnProps.opacity = 0;
+        rnProps.pointerEvents = 'none';
+    }
 
     // `node.style` — an inline record of declarations. react-native-svg has no CSS, so
     // they are applied as ordinary props (the same names, e.g. `fill`, `strokeWidth`).

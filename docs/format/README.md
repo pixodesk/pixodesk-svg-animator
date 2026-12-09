@@ -162,12 +162,14 @@ write or transform documents in TypeScript rather than by hand:
 | `PxVariableDefinition` · `PxVariableType` · `PxVariableValue` | one entry of `animator.definitions.variables`, its `type`, and the value a variable holds — [Variables](#variables) |
 | `PxEffects` | a node's `effects` bucket |
 | `PxTransformParts` | a transform written in parts; `PxTransformValue` is one such value and `PxVec2` an `[x, y]` pair |
+| `PxEasing` · `PxStepEasing` | a keyframe's `easing` once a name is resolved: a curve `[x1, y1, x2, y2]` or a kind — `PxStepEasing` is `{ "type": "step" }` (1.41) |
 | `PxBezierPath` | a path outline as bezier segments |
 | `PxScrollMomentWire` · `PxHoldOnScreen` | one of a scroll timeline's two moments, `firstFrameWhen` / `lastFrameWhen` — a word, an exact place `{ domElement, screen }` or `{ scrolled }` — and its `holdOnScreen` object |
 | `PxTimelineEngineSetting` · `PxTimelineEngine` · `PxPlaybackDirection` | the timeline's `engine` (as written: `auto` · `native` · `js`; as resolved: `native` · `js`) and `iterationDirection`. Every two-or-more-way wire selector is a named constant like these — a const namespace AND the string type of the same name, so `PxTriggerEvent.click` and `event: PxTriggerEvent` come from one import |
 | `PxTriggerEvent` · `PxFlowAction` · `PxTransitionStart` · `PxSameAttribute` · `PxTransitionStepState` · `PxNextStepStart` · `PxIfInterrupted` · `PxStopPlaybackBehavior` · `PxOutOfViewBehavior` · `PxWhenFinished` · `PxWhenIdle` | the triggers' events, the five flow actions, a flow action's `transition` words (`starts`, `sameAttribute`, `previousStep` / `nextStep`, `nextStepStartsAt`, `ifInterrupted`), the timeline's `whenStopped` (and a stop's own in `with`) and `whenOutOfView`, and its `whenFinished` and `whenIdle` — [Playback settings & triggers](../library/playback-and-triggers.md#requests-and-moments) |
 | `PxScrollFollows` · `PxScrollMoment` · `PxScrollLine` · `PxScrollAxis` · `PxHoldAt` | a scroll timeline's `follows`, the seven moment words, the lines of an exact place (`top` · `center` · `bottom` · `left` · `right`), its `axis`, and `holdOnScreen.at` — [Following the scroll](../library/playback-and-triggers.md#following-the-scroll) |
 | `PxAlongPathMode` · `PxLoopRepeatAt` · `PxLoopDirection` | a property animation's `alongPathMode`, and its `loop.repeatAt` / `loop.direction` |
+| `PxEasingType` | the kinds an easing object names in its `type` (`step`, 1.41) |
 | `PxStrokeTrimSubPaths` · `PxCloneOmit` · `PxMaskType` · `PxUnits` · `PxGradientType` · `PxGradientSpreadMethod` · `PxPathOverflow` · `PxLengthAdjust` · `PxTextPathMethod` · `PxTextPathSpacing` | the effects' selectors: `strokeTrim.subPaths`, `clone.omit`, `maskedBy.maskType`, the mask and gradient units, a gradient's `type` and `spreadMethod`, and `textPath`'s `pathOverflow` / `lengthAdjust` / `method` / `spacing` |
 
 <!-- px-check schema-block SVG_JSON=PxDocumentSchema NODE=PxNodeSchema ANIMATE=PxPropertyAnimationSchema EFFECTS=PxEffectsSchema GRADIENT=PxFillGradientEffectSchema TRIGGER=PxTriggerEventObjectSchema WHEN=PxActionWhenSchema TRANSITION=PxStepTransitionSchema JUMP_TRANSITION=PxJumpTransitionSchema -->
@@ -390,7 +392,7 @@ interface SVG_JSON extends NODE {
         // handing the document to a player without them. `fonts` is the one in everyday use;
         // easings / animations are supported but rarely used.
         definitions?: {
-            easings?: Record<string, [number, number, number, number]>; // name → [x1,y1,x2,y2]   (rarely used)
+            easings?: Record<string, [number, number, number, number] | { type: 'step' }>; // name → [x1,y1,x2,y2] or a kind (1.41)   (rarely used)
             animations?: Record<string, Record<string, ANIMATE>>;       // name → { propName: ANIMATE }   (rarely used)
             // embedded fonts for glyph-mode text (effects.text.useGlyphs) — renders without
             // shipping a font file. The KEY is the FACE name, i.e. exactly the node's
@@ -433,7 +435,8 @@ interface SVG_JSON extends NODE {
             } };
             showOneChild?: { when?: { index?: number | string }, options?: Array<{ element: '#id' }> };  // a group's
                                                 // `showOneChild` (1.33; `showOneOf` 1.32); `index` may stay binding text here —
-                                                // the player reads its variables
+                                                // the player reads its variables (a keyframed index is the children's own
+                                                // opacity keyframes by then, 1.42)
         }>;
     };
 
@@ -546,8 +549,10 @@ interface EFFECTS {
                                     timelineSegments?: Array<{ timeline?: string, segment?: string }> } };  // or this material plays (timeline none: the one with no name)
                                                      // (1.33; `showIn` 1.31; pointers 1.35) — kept by the lowering; a
                                                      // pre-rendered SVG has it on the binding
-    showOneChild?:    { when?: { index?: number },   // on a group: only the child at this position is shown (1.33;
-                        options?: Array<{ element: '#id' }> };  // `showOneOf` 1.32) — var(name) or calc(…) too;
+    showOneChild?:    { when?: { index?: number | ANIMATE },   // on a group: only the child at this position is shown (1.33;
+                        options?: Array<{ element: '#id' }> };  // `showOneOf` 1.32) — var(name) or calc(…) too; keyframes
+                                                     // (1.42): a sprite, each key a step; out of range — the first or
+                                                     // the last; the others: opacity 0, no pointer events;
                                                      // `options`: listed by the lowering
 }
 
@@ -569,7 +574,7 @@ interface ANIMATE {
     keyframes?: Array<{
         time?: number;                        // ms offset from the start of the document timeline
         value?: any;                          // see "Keyframe values" below
-        easing?: string | [number, number, number, number]; // named ref or cubic-bezier
+        easing?: string | [number, number, number, number] | { type: 'step' }; // named ref, cubic-bezier or a kind (1.41)
         tangentOut?: [number, number];        // motion-path delta tangent at this kf
         tangentIn?:  [number, number];        // motion-path delta tangent at this kf
     }>;
@@ -902,7 +907,7 @@ shorthand forms, all built on **named animations** — animations defined once i
 |---|---|---|
 | `time` | ms | offset from the start of the document timeline |
 | `value` | depends on the property — [Keyframe values](#keyframe-values) | the property's value at this time |
-| `easing` | `[x1, y1, x2, y2]` or a name | how the value moves **from this keyframe to the next one**: a cubic-bezier curve, or the name of a curve defined in `definitions.easings` |
+| `easing` | `[x1, y1, x2, y2]`, `{ "type": "step" }` or a name | how the value moves **from this keyframe to the next one**: a cubic-bezier curve, a step (holds, then jumps), or the name of one defined in `definitions.easings` |
 | `tangentOut` · `tangentIn` | `[dx, dy]` | spatial tangents for motion along a path (translate only), relative to this keyframe's position | <!-- px names=tangentOut,tangentIn -->
 
 Every keyframe key has exactly one spelling — there are no short aliases such as `t` / `v`.
@@ -946,6 +951,14 @@ of the same document:
 
 A keyframe with no `easing` gets linear movement: the value changes at a constant, even pace
 all the way to the next keyframe.
+
+Or make it a step (1.41): the value holds until the next keyframe, then jumps to it — no
+movement in between. Every property can step; `PxEasingType` lists the kinds. The type of an easing is `PxEasing`
+(`PxEasingSchema`) — a curve, or a `PxStepEasing` (`PxStepEasingSchema`).
+
+```json
+{ "time": 0, "value": 0, "easing": { "type": "step" } }
+```
 
 ##### Per-property loops
 
@@ -1107,7 +1120,7 @@ every element that needs it:
 <!-- px-check schema PxDefinitionsSchema -->
 | Field | What it holds | How an element uses it |
 |---|---|---|
-| `easings` | named easing curves | a keyframe writes the name instead of the curve: `"easing": "smooth"` |
+| `easings` | named easings — curves, or a kind such as `{ "type": "step" }` | a keyframe writes the name instead of the curve: `"easing": "smooth"` |
 | `animations` | named animations | a node writes the name instead of the keyframes: `"animate": "fadeIn"` (a bind-by-id document names them in its `bindings`) |
 | `fonts` | embedded fonts: for each FACE, the outline of every letter used, stored under that face's name (`"Roboto-Light"` — the same string the node's `fontFamily` carries). Each entry's own `glyphs` map holds the outlines | a `<text>` node with `effects.text.useGlyphs: true` is drawn from these outlines — its `fontFamily` names the face to use. `fontWeight` / `fontStyle` are styling on top of that face, not a way to select another one. No font file is needed on the viewer's machine |
 | `variables` | named, typed values with a default — [Variables](#variables) | a static value names one instead of holding the value: `"fill": "var(bg)"` |
@@ -1377,7 +1390,7 @@ each property has one fixed unit that is always understood:
 | every `scale` | a multiplier: `1` = unchanged, `2` = double, `0.5` = half |
 | `retime.stretch` | a multiplier of duration: `2` = twice as long (half speed), `0.5` = half as long (double speed) |
 | `frameRate` | frames per second |
-| easing | cubic-bezier `[x1, y1, x2, y2]` |
+| easing | cubic-bezier `[x1, y1, x2, y2]`, or a kind: `{ "type": "step" }` |
 
 ### What the player does with an invalid document
 
@@ -1889,15 +1902,24 @@ hidden, at once (1.32; `"showOneOf": { "which": … }` until 1.33).
 | Field | Means |
 |---|---|
 | `when` | which child shows — the same word as `show`'s `when`: the test in one object |
-| `when.index` | the position of the child shown — a fraction is rounded down; a value that fits no child shows none. A number, `var(name)` or `calc(…)`. Default `0` |
+| `when.index` | the position of the child shown — a fraction is rounded down; out of range — the first or the last (1.42). A number, `var(name)`, `calc(…)` or keyframes (1.42). Default `0` |
 | `options` | the children, as the lowering lists them (`{ "element": "#id" }` each) — written by the player's pipeline and by a pre-rendered SVG; leave it out |
 
 Its type is `PxShowOneChildEffect` (`PxShowOneChildEffectSchema`, its `when` `PxShowOneChildWhenSchema`).
 
-- Hidden the same way as [`show`](#show): the child's own `display: none` — not drawn, no clicks; its own attributes
-  and animations untouched. A child hidden by either is hidden.
-- With a variable, the page picks the child: `<SvgAnimationPlayer document={face} variables={{ mood: 2 }} />`.
-- No transition and no keyframes on `when.index` yet: the switch is sharp.
+- Hidden with `opacity: 0` and no pointer events (1.42; `display: none` until then) — still laid out, no clicks; the
+  child's own opacity is replaced inside the group. A child hidden by [`show`](#show) too is hidden.
+- With a variable, the page picks the child: `<SvgAnimationPlayer document={face} variables={{ mood: 2 }} />` — a change
+  switches the opacity in place, nothing is rebuilt.
+- With keyframes, a sprite (1.42): each key switches at once — every key is a step, whatever its `easing`. The player
+  turns them into each child's own `opacity` keyframes, so CSS, WAAPI and React Native play them as any animation.
+
+```json
+{ "type": "g", "id": "walk",
+  "effects": { "showOneChild": { "when": { "index": { "keyframes": [
+    { "time": 0, "value": 0 }, { "time": 100, "value": 1 }, { "time": 200, "value": 2 } ] } } } },
+  "children": [ { "type": "path", "d": "…" }, { "type": "path", "d": "…" }, { "type": "path", "d": "…" } ] }
+```
 
 ## Editor meta and applied effects
 
@@ -2430,11 +2452,11 @@ adapter. You need it only to build a player; everything else is on the main entr
 <!-- px-check exports @pixodesk/svg-animator-core -->
 | Group | Identifiers | Audience · what it is for |
 |---|---|---|
-| Wire types | `PxDocument`, `PxDocumentJson` (the shape a JSON import has; PxDocumentInput until 1.21), `toPxDocument(doc)` (○), `PxNode`, `PxSvgNode`, `PxAnimatorConfig`, `PxTimeline`, `PxActions`, `PxTriggerEvents`, `PxElementAnimation`, `PxPropertyAnimation`, `PxKeyframe`, `PxLoop`, `PxBinding`, `PxDefinitions`, `PxEffects`, `PxTransformParts`, `PxBezierPath`, `PxGlyph`, `PxGlyphFont`, `PxAnimationDefinition`, `PxScrollMomentWire`, `PxHoldOnScreen`, `PxVec2`, `PxTransformValue` | ● the shapes in [Schema at a glance](#schema-at-a-glance) |
+| Wire types | `PxDocument`, `PxDocumentJson` (the shape a JSON import has; PxDocumentInput until 1.21), `toPxDocument(doc)` (○), `PxNode`, `PxSvgNode`, `PxAnimatorConfig`, `PxTimeline`, `PxActions`, `PxTriggerEvents`, `PxElementAnimation`, `PxPropertyAnimation`, `PxKeyframe`, `PxLoop`, `PxBinding`, `PxDefinitions`, `PxEffects`, `PxTransformParts`, `PxBezierPath`, `PxGlyph`, `PxGlyphFont`, `PxAnimationDefinition`, `PxScrollMomentWire`, `PxHoldOnScreen`, `PxVec2`, `PxTransformValue`, `PxEasing`, `PxStepEasing` | ● the shapes in [Schema at a glance](#schema-at-a-glance) |
 | Player API types | `PxAnimationPlayerApi<TRoot>`, `PxTimelineControls`, `PxEngineAnimationPlayerApi<TRoot>` (○), `PxEngineCallbacks`, `PxPlatformAdapter` | ● platform-neutral; the web fixes `TRoot` to `Element`; `PxTimelineControls` is `player.timeline` — everything a page does to the animation. **`/engine`**: `PxEngineAnimationPlayerApi`, `PxPlatformAdapter`. `PxEngineCallbacks` is what an engine takes — the lifecycle on top of `PxDiagnosticsConfig` |
 | Variables | `PxVariableType`, `PxVariableDefinition`, `PxVariableValue`, `PxPredefinedVariable`, `PxVariablesApi`, `PxVariablesOptions`, `isBindingText(raw)`, `isVariableName(name)`, `variableValueFits(type, value)` | ● declared variables and their values (schema 1.27) — [Variables](#variables). `PxVariablesApi` is `player.variables` and the handle's `variables`; `PxVariablesOptions` the `variables` · `variant` · `cssVariables` options and props — [Variables guide](../library/variables.md); the three checks — [Variables in a tool of your own](#variables-in-a-tool-of-your-own) |
 | Variable engine | `PxVariablesRuntime`, `PxVariableChanges`, `applyVariablesProp(api, prev, next)`, `PxVariableBinding`, `PxVariableBindingParseResult`, `PxVariableReader`, `PxFormulaNode`, `PxFormulaNumber`, `PxFormulaVariable`, `PxFormulaNegate`, `PxFormulaBinary`, `PxFormulaOperator`, `renameInBinding(text, from, to)`, `isVariableReadName(name)`, `isPredefinedVariableName(name)`, `collectBindingSites(root)`, `PxBindingSite` | ○ **`/engine`** · one player's values and the binding grammar — [Variables in a tool of your own](#variables-in-a-tool-of-your-own), [For player authors](../library/variables.md#for-player-authors) |
-| Variable plumbing | `resolveVariableBindings`, `PxResolveBindingsOptions`, `PX_VARIABLE_NODE_MARK`, `PX_CSS_DELIVERABLE_PROPERTIES`, `PX_PREDEFINED_VARIABLES`, `PX_PREDEFINED_PREFIX`, `PxPredefinedDefinition`, `predefinedVariableOf`, `viewBoxCenterOf`, `nodeKeyOf`, `nodeAtPath`, `isDirectWriteSite`, `cssDeliverableKey`, `cssVarValue`, `firstKeyframeValue`, `isAnimatedVariableValue`, `isVariableValue`, `variableDefaultFits`, `domAttributeOf` | ▪ what the players and the editor share to write a binding's value in, deliver it as CSS, and write it straight to a rendered element |
+| Variable plumbing | `resolveVariableBindings`, `PxResolveBindingsOptions`, `PX_VARIABLE_NODE_MARK`, `PX_SHOW_ONE_CHILD_INDEX_MARK`, `isShowOneChildIndexSite`, `PX_CSS_DELIVERABLE_PROPERTIES`, `PX_PREDEFINED_VARIABLES`, `PX_PREDEFINED_PREFIX`, `PxPredefinedDefinition`, `predefinedVariableOf`, `viewBoxCenterOf`, `nodeKeyOf`, `nodeAtPath`, `isDirectWriteSite`, `cssDeliverableKey`, `cssVarValue`, `firstKeyframeValue`, `isAnimatedVariableValue`, `isVariableValue`, `variableDefaultFits`, `domAttributeOf` | ▪ what the players and the editor share to write a binding's value in, deliver it as CSS, and write it straight to a rendered element |
 | Component contract | `PxAnimationPlayerHandle`, `PxAnimationPlayerCallbacks`, `PxPlaybackListeners` (○), `PxCommonControlProps`, `PxControlProps`, `PxPlayback`, `PxControlMode`, `PxResolvedControlMode`, `resolveControlMode(props)`, `controlModeTakesOverTrigger(mode)`, `resolveDeclarativePlayback(args)` (○), `PxDeclarativeAction` (○), `PxDeclarativeProps` (○), `PxDeclarativeArgs` (○), `PxDeclarativeTarget` (○), `applyDeclarativeAction(api, action)` (○), `resolvePlaybackWorld(iterations)` (○), `PxPlaybackWorld` (○), `prepareDocumentForRender(doc)` (▪), `renderPxTree(node, factory)` (▪), `PxElementFactory` (▪), `PxElementSpec` (▪) | ● what the React / Vue / React Native components share: the imperative handle (`timeline.start()`, `timeline.stop()`, `timeline.pause()`, `timeline.resume()` …), the callback set (`PxPlaybackListeners` is its playback subset — the buttons' events and the finish, what the executor tells), the props that pick a mode and the one rule that picks it — [the API at a glance](../library/README.md#the-api-at-a-glance). `PxCommonControlProps` is the three control options EVERY player takes — `showAsStatic` · `disableActions` · `actions` (none of them: the file's own triggers drive); `PxControlProps` is a union — ONE driver family at a time compiles (`showAsStatic` · `showAtProgress` · `showAtTime` · `playback` · `disableActions` · `actions`); `resolveControlMode` reads `PxAnyControlProps` — every control prop in any mix — so a JavaScript caller still gets its PX1501 warning, and answers a `PxResolvedControlMode` (the `PxControlMode` — `static` · `fixedTime` · `playback` · `manual` · `actions` — and the warnings). `PxPlayback` is what the `playback` prop accepts (`off` · `on` · `paused` — the positions a host can ask for; `PxPlaybackState` is what the player reports); `resolveDeclarativePlayback` turns a change of position into the buttons to press (`PxDeclarativeAction`) — `playStateToLevels` / `PxPlayStateRequest` until 1.23. **`/engine`**: `PxControlProps`, `PxControlMode`, `PxResolvedControlMode`, `resolveControlMode`, `controlModeTakesOverTrigger` and the ○ names. `renderPxTree` is THE renderer of every DOM player: it makes each decision about a document — tags, attribute names and values, sanitization, styles, text — and a player supplies only a `PxElementFactory`, "create an element from this finished `PxElementSpec`" (a DOM node, a React element, a Vue vnode). `prepareDocumentForRender` is the document it is given: materialized, then fresh ids |
 | Engine rules | `resolveTimelineEngine(engine)`, `isNativeForced(engine)`, `mayUseNativeScrollTimeline(engine)` | ○ **`/engine`** · how a `timeline.engine` resolves to an engine / to the browser's ScrollTimeline — the players' own decision helpers |
 | Playback defaults | `PX_PLAYBACK_DEFAULTS`, `resolveTriggers(triggers)`, `PxResolvedTriggers`, `triggerEventList(events)`, `resolveActions(view, whenFinished)`, `PxResolvedActions`, `resolveGate(view)`, `PxResolvedGate` | ○ what an absent key means (`stopPlaybackBehavior` `jumpToStart` · `whenFinished` `hold` · `outOfViewBehavior` `pause`, `whenIdle` 'static', threshold 0.5, debounce 150 ms — and no `timeline.start`: an absent trigger block names no event) — the one table every player reads. `resolveTriggers` groups the rules by playback action, each an array of the events it may name (`triggerEventList` normalises one entry or several), derives `timeline.resume` unless a rule names it (`derivedResume`), lists the state rules, and reads an absent list and an empty one both as nothing; `resolveActions` defaults `whenStopped`, `whenOutOfView` and `whenFinished` (`{ stopPlayback, outOfView, whenFinished }`); `resolveGate` defaults the gate (`whenOutOfView`, threshold, debounce). **`/engine`**: `resolveTriggers`, `PxResolvedTriggers`, `triggerEventList`, `resolveActions`, `PxResolvedActions`, `resolveGate`, `PxResolvedGate` |
@@ -2443,7 +2465,7 @@ adapter. You need it only to build a player; everything else is on the main entr
 | Play executor | `PxPlayExecutor`, `createPlayExecutor(api, cfg, raf)`, `ensurePlayExecutor(api, cfg, raf)`, `executorConfigOf(view)`, `PxPlayTarget`, `PxPlayExecutorConfig`, `composeApiExtras(api, cfg, raf)`, `PxApiExtrasConfig`, `PxApiExtrasTarget`, `PxApiExtras`, `fillModeOf(whenIdle, whenFinished)` | ○ the ONE performer of every button — the triggers, the `playback` prop, the visibility gate and the api's `timeline.start()` / `timeline.play()` / `timeline.stop()` / `timeline.pause()` / `timeline.resume()` all call it — and the composed api members built on it; `fillModeOf` is the `animation-fill-mode` the two wire settings spell, for CSS and the WAAPI engine — see the signature block above. **`/engine`**: all but `PxPlayExecutor` |
 | Time contract | `seekCeilingMs`, `progressSpanMs`, `clampSeekMs`, `timeToProgress`, `progressToTimeMs`, `isValidPlaybackRate`, `PX_RATE_REJECTED`, `createRunClock` + | ○ **`/engine`** · the one meaning of time, seeking and rate that every engine implements — see `PxAnimationPlayerApi` |
 | Diagnostics | `createDiagnostics(config?, prefix?)` (▪) → `PxDiagnostics`, `PxDiagnosticCode`, `PxDiagnosticKind` + `PxDiagnostic`, `PxDiagnosticsConfig` | ● the one channel every player reports through: `onWarning` / `onError` with a `code` saying what happened and a `kind` saying who can act, falling back to the console — see `PxEngineCallbacks`. The text is not shipped: `PxDiagnosticCode` is a number, described on the [codes page](../diagnostics.md) |
-| Enum values | `PxTimelineEngineSetting`, `PxTimelineEngine`, `PxGradientType`, `PxUnits`, `PxGradientSpreadMethod`, `PxLoopRepeatAt`, `PxLoopDirection`, `PxStrokeTrimSubPaths`, `PxCloneOmit` (`clone.omit` → `'translate'`), `PxMaskType`, `PxPathOverflow`, `PxLengthAdjust`, `PxTextPathMethod`, `PxTextPathSpacing`, `PxPlaybackDirection`, `PxTriggerEvent`, `PxStopPlaybackBehavior`, `PxWhenFinished`, `PxOutOfViewBehavior`, `PxWhenIdle`, `PxFillMode`, `PxScrollFollows`, `PxScrollMoment`, `PxScrollLine`, `PxScrollAxis`, `PxHoldAt`, `PxAlongPathMode`, `PX_TRANSFORM_PART_KEYS` | ● named values instead of bare strings — each is a const namespace AND the type derived from it, so `PxTriggerEvent.click` and `event: PxTriggerEvent` come from one import. `PxFillMode` is the one that is not a wire key: the engines' `animation-fill-mode`, derived from `whenIdle` and `whenFinished` by `fillModeOf` |
+| Enum values | `PxEasingType`, `PxTimelineEngineSetting`, `PxTimelineEngine`, `PxGradientType`, `PxUnits`, `PxGradientSpreadMethod`, `PxLoopRepeatAt`, `PxLoopDirection`, `PxStrokeTrimSubPaths`, `PxCloneOmit` (`clone.omit` → `'translate'`), `PxMaskType`, `PxPathOverflow`, `PxLengthAdjust`, `PxTextPathMethod`, `PxTextPathSpacing`, `PxPlaybackDirection`, `PxTriggerEvent`, `PxStopPlaybackBehavior`, `PxWhenFinished`, `PxOutOfViewBehavior`, `PxWhenIdle`, `PxFillMode`, `PxScrollFollows`, `PxScrollMoment`, `PxScrollLine`, `PxScrollAxis`, `PxHoldAt`, `PxAlongPathMode`, `PX_TRANSFORM_PART_KEYS` | ● named values instead of bare strings — each is a const namespace AND the type derived from it, so `PxTriggerEvent.click` and `event: PxTriggerEvent` come from one import. `PxFillMode` is the one that is not a wire key: the engines' `animation-fill-mode`, derived from `whenIdle` and `whenFinished` by `fillModeOf` |
 | Scroll words | `PX_SCROLL_MOMENT_ORDER`, `followsElement(follows)`, `scrollLineShare(line, fallback)` | ○ the seven moment words in scroll order (two words in the wrong order are a validation warning); whether a `follows` word follows an element (the `…Element` words) or a scrolled amount (the `…Scroll` words); a line of an exact place as a share from the start edge (`top` / `left` 0, `center` 0.5, `bottom` / `right` 1) — [Following the scroll](../library/playback-and-triggers.md#following-the-scroll) |
 | Browser spelling | `cssPlaybackDirection(direction)`, `cssRangeOfMoment(moment, fallback)`, `PxCssPlaybackDirection`, `PxCssRangeName` | ▪ a camelCase format value spelled the way CSS / Web Animations take it (`alternateReverse` → `'alternate-reverse'`; a moment as a view-timeline range, `fullyIn` → `entry 100%`, or none when the browser cannot say it), where a player or the editor's CSS export hands it to the browser |
 | Schema version | `PX_WIRE_VERSION`, `PX_WIRE_BASELINE_VERSION`, `PX_WIRE_STEPS`, `PX_WIRE_VERSION_KEY`, `PxWireVersionRelation`, `parseWireVersion`, `formatWireVersion`, `readWireVersion`, `compareWireVersion`, `wireVersionAdvice`, `convertWireDocument`, `downgradeWireDocument`, `applyWireSteps`, `schemaChangeRef`, + `PxWireVersion`, `PxWireVersionStep`, `PxWireConversionResult`, `PxWireStepKind`, `PxSchemaChangeCode`, `PxWireConversionOptions` | ○ read, compare and convert a document's `animator.version` — [Versioning](#versioning). `PX_WIRE_SCHEMA_VERSION` (▪) is the bump-site string behind `PX_WIRE_VERSION`, moved to `/internal` (review §16); `upTimelineAndElementWords` (▪ `/internal`) brings a document stamped 1.28 in its first spelling over to the amended one, for a writer's own files |
@@ -2460,7 +2482,7 @@ adapter. You need it only to build a player; everything else is on the main entr
 | Playback override | `PxPlaybackOverride`, `PxTimelineOptions`, `PxTimelineTiming`, `PxRecursivePartial`, `PxAnimatorConfigPatch`, `PxAnimatorConfigMergeResult` | ● the `timelineOptions` and `actions` overrides as every player takes them — `PxTimelineOptions`, a `PxRecursivePartial` (every key optional at every depth, arrays replaced whole, no delete) of `PxTimelineTiming` (the timeline's keys, `whenStopped` and `whenOutOfView` among them), merged over the file's (until 1.29 `PxActionsInput` was the timeline's `actions` block, set instead of the file's) — and the companion types of the two merge functions above (`PxPatch` · `PxTimelinePatch` · `PxActionsPatch` until 1.22; `PxActionsOptions`, a merged partial, until 1.25) — [Overriding from a player](../library/playback-and-triggers.md#overriding-from-a-player) |
 | Override plumbing | `applyPlaybackOverride(doc, override)`, `PxPlaybackOverrideInput`, `PxPlaybackOverrideResult`, `withActions(doc, actions)`, `PxActionsInput` (the list a player takes instead of the file's: the same entries as the file, the resume derived when no entry names it), `takeFollowedOut(options, isFollowed)` (▪), `PxFollowedTakenOut` (▪) | ○ **`/engine`** · the one implementation of `{ timelineOptions, actions }` every player calls — the timing merged, then the `actions` list SET as a whole when given — and the SET itself, which an empty list and a replacement need and a merge cannot say (`withActionTriggers` until 1.29; `PxActionsInput` was `PxActionTriggersInput` until 1.33). `takeFollowedOut` (on `/internal`) takes what page code handed over in a scroll timeline's `timelineOptions.follows` (an element, a ref) out before the merge — documents stay JSON, `follows: 'pageDomElement'` stands in its place — and answers a `PxFollowedTakenOut` |
 | Control-mode patches | `withControlMode(doc, mode)`, `withoutTriggerDriver(doc)`, `withStaticPicture(doc)` | ○ **`/engine`** · the document as a control mode plays it, applied after the override so nothing re-arms what the mode switched off: `withControlMode` picks — `static` → `withStaticPicture` (the triggers emptied and `whenIdle: 'static'`, the picture as drawn; a scroll-driven document as it is), the other modes that take the triggers over → `withoutTriggerDriver` (an EMPTY block — nothing starts it; a scroll-driven document is spared), `actions` → the document as it is. The web player and the pre-rendered builds call `withControlMode`; the components apply their own pose rules beside it |
-| Compiled animation | `PxCompiledAnimation`, `PxCompiledKeyframe`, `PxAnyPropertyAnimation`, `isCompiledAnimation(entry)`, `PxCompiledAnimationSchema`, `PxAnyPropertyAnimationSchema`, `PxRgba`, `PxRgbaSchema`, `PxCubicBezier`, `PxCubicBezierSchema`, `PxPathValue` | ○ the format's low layer — [Compiled animation](#compiled-animation--the-low-layer). `compileAnimation`, `compileAnimationDefinition`, `compileAnimationsInTree`, `PxCompileContext` (▪) lower authored entries to it; `toAuthoredAnimation`, `authorCompiledAnimations` (▪) read it back as the authored form (the editor's read path); `anyPropertyAnimationSchemaOf` (▪) builds the entry union around a widened authored schema (the editor's); `PxNormalizedPathValueSchema` (▪) casts a compiled `d` value (`{paths}`) |
+| Compiled animation | `PxCompiledAnimation`, `PxCompiledKeyframe`, `PxAnyPropertyAnimation`, `isCompiledAnimation(entry)`, `PxCompiledAnimationSchema`, `PxAnyPropertyAnimationSchema`, `PxRgba`, `PxRgbaSchema`, `PxCubicBezier`, `PxCubicBezierSchema`, `PxEasingSchema`, `PxStepEasingSchema`, `PxPathValue` | ○ the format's low layer — [Compiled animation](#compiled-animation--the-low-layer). `compileAnimation`, `compileAnimationDefinition`, `compileAnimationsInTree`, `PxCompileContext` (▪) lower authored entries to it; `toAuthoredAnimation`, `authorCompiledAnimations` (▪) read it back as the authored form (the editor's read path); `anyPropertyAnimationSchemaOf` (▪) builds the entry union around a widened authored schema (the editor's); `PxNormalizedPathValueSchema` (▪) casts a compiled `d` value (`{paths}`) |
 | Runtime channels | `PxNormalizedBinding`, `PxRuntimeAnimation`, `PxValueKind` | ○ **`/engine`** · what `normalizeBindings` hands the engines: compiled animations in window ms — see [Materializing a document](#materializing-a-document). `channelKindOf` (▪) is the one place a property's value kind is decided; `mapChannelKeyframes` (▪) runs keyframe work with the blend of the channel's kind (`PxChannelLerp` ▪); `movesAlongPath` (▪) says whether a compiled `transform` is a motion path the frame loop evaluates |
 | Schema toolkit | `px`, `schemaKeys`, `describeSchema` — plus one schema value per wire type: `PxDocumentSchema`, `PxNodeSchema`, `PxNodeBaseSchema`, `PxSvgNodeRootSchema`, `PxAnimatorConfigSchema`, `PxTimelineSchema`, `PxTimeTimelineSchema`, `PxActionsSchema` (the actions list), `PxWhenFinishedSchema` (the timeline's when-finished enum), `PxElementAnimationSchema`, `PxPropertyAnimationSchema`, `PxKeyframeSchema`, `PxKeyframeValueSchema`, `PxAttrValueSchema`, `PxTransformPartsSchema`, `PxBezierPathSchema`, `PxLoopSchema`, `PxDefinitionsSchema`, `PxVariableDefinitionSchema`, `PxEffectsSchema`, `PxClipPathEffectSchema`, `PxCloneEffectSchema`, `PxRepeaterEffectSchema`, `PxRetimeEffectSchema`, `PxMaskedByEffectSchema`, `PxTransformByEffectSchema`, `PxTextEffectSchema`, `PxShowEffectSchema`, `PxShowWhenSchema`, `PxShowOneChildEffectSchema`, `PxShowOneChildWhenSchema`, `PxBindingSchema` (a pre-rendered file's binding), `PxTextPathEffectSchema`, `PxStrokeTrimEffectSchema`, `PxFillGradientEffectSchema`, `PxGradientStopSchema`, `PxScrollTimelineSchema` (the scroll member), `PxScrollMomentSchema`, `PxScrollPlaceSchema`, `PxScrollScrolledSchema`, `PxScrollLineSchema`, `PxHoldOnScreenSchema`, `PxTransformValueSchema` | ○ the validator the format is written in |
 | Pipeline stages | `normalizeBindings` (○), `calcAnimationValues` (○), `materializeMotionPathInPropAnim`, `mergeStaticTransformIntoAnimDef` | ▪ stages of `materializeAllInTree`; call the pipeline instead. **`/engine`**: `normalizeBindings`, `calcAnimationValues`. `calcAnimationValues(channels, ms, segments?)` takes an optional motion-path segment table (`createMotionPathSegments`, `MotionPathSegments` ▪) that its owner — an animator, one pass — keeps, so each curve segment is built once; there is no module-level cache |

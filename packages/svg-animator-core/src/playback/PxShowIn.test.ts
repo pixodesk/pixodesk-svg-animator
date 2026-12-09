@@ -87,12 +87,14 @@ describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule',
 });
 
 describe('effects.showOneChild (1.32; `showOneOf` until 1.33) — the rule and the lowering', () => {
-    it('a position, rounded down; out of range or absent — none (an absent `when.index` is read as 0 before)', () => {
+    // 1.42: out of range clamps to the first / the last (none until then)
+    it('a position, rounded down; out of range — the first or the last; absent or no options — none (an absent `when.index` is read as 0 before)', () => {
         expect(shownOptionOf(1, 3)).toBe(1);
         expect(shownOptionOf(2.9, 3)).toBe(2);
-        expect(shownOptionOf(3, 3)).toBeUndefined();
-        expect(shownOptionOf(-1, 3)).toBeUndefined();
+        expect(shownOptionOf(3, 3)).toBe(2);
+        expect(shownOptionOf(-1, 3)).toBe(0);
         expect(shownOptionOf(undefined, 3)).toBeUndefined();
+        expect(shownOptionOf(1, 0)).toBeUndefined();
     });
 
     it('the lowering keeps it on the group with its children as options — each child given an id', () => {
@@ -107,4 +109,29 @@ describe('effects.showOneChild (1.32; `showOneOf` until 1.33) — the rule and t
         expect(options[1].element).toBe('#' + String((g.children ?? [])[1].id));
         expect(showOneOfTargetsOf(out as PxDocument)).toEqual([{ which: 1, options: ['a', String((g.children ?? [])[1].id)] }]);
     });
+
+    // 1.42: a keyframed index — a sprite — is each child's own opacity, switching at the keys; nothing left for a script to switch
+    it('a keyframed index: each child gets step `opacity` and `pointerEvents` keyframes and its starting values; the effect goes', () => {
+        const group: PxNode = {
+            type: 'g', id: 'faces',
+            effects: { showOneChild: { when: { index: { keyframes: [{ time: 0, value: 0 }, { time: 100, value: 2 }, { time: 200, value: 7 }] } } } },
+            children: [{ type: 'rect', id: 'a', width: 1, height: 1 }, { type: 'rect', id: 'b', width: 1, height: 1 }, { type: 'rect', id: 'c', width: 1, height: 1 }],
+        };
+        const doc: PxDocument = { type: 'svg', viewBox: '0 0 10 10', animator: { timelines: [{ outTime: 300 }] }, children: [group] };
+        const out = materializeNodeEffects(doc).root;
+        expect(showOneOfTargetsOf(out as PxDocument)).toEqual([]);
+        const kids = out.children?.[0]?.children ?? [];
+        const opacityOf = (kid: PxNode | undefined): unknown => {
+            const anim = kid?.animate;
+            const own = anim && typeof anim === 'object' && !Array.isArray(anim) ? anim.opacity : undefined;
+            return own && typeof own === 'object' && 'keyframes' in own ? own.keyframes?.map(kf => [kf.time, kf.value]) : undefined;
+        };
+        // the last key (7) is out of range: the last child
+        expect(kids.map(opacityOf)).toEqual([[[0, 1], [100, 0], [200, 0]], [[0, 0], [100, 0], [200, 0]], [[0, 0], [100, 1], [200, 1]]]);
+        expect(kids.map(kid => [kid.opacity, kid.pointerEvents])).toEqual([[1, 'auto'], [0, 'none'], [0, 'none']]);
+        const first = kids[0]?.animate;
+        const step = first && typeof first === 'object' && !Array.isArray(first) ? first.opacity : undefined;
+        expect(step && typeof step === 'object' && 'keyframes' in step ? step.keyframes?.[0]?.easing : undefined).toEqual({ type: 'step' });
+    });
 });
+

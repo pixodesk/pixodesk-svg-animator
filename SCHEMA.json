@@ -233,6 +233,18 @@
               ],
               "minItems": 4,
               "maxItems": 4
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "step"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": false
             }
           ]
         },
@@ -1704,7 +1716,14 @@
               "type": "object",
               "properties": {
                 "index": {
-                  "type": "number"
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "$ref": "#/$defs/PropertyAnimation"
+                    }
+                  ]
                 }
               },
               "additionalProperties": false
@@ -3219,6 +3238,18 @@
                             ],
                             "minItems": 4,
                             "maxItems": 4
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "type": {
+                                "const": "step"
+                              }
+                            },
+                            "required": [
+                              "type"
+                            ],
+                            "additionalProperties": false
                           }
                         ]
                       }
@@ -3315,6 +3346,18 @@
                       ],
                       "minItems": 4,
                       "maxItems": 4
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "type": {
+                          "const": "step"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "additionalProperties": false
                     }
                   ]
                 }
@@ -3577,23 +3620,39 @@
         "easings": {
           "type": "object",
           "additionalProperties": {
-            "type": "array",
-            "prefixItems": [
+            "anyOf": [
               {
-                "type": "number"
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "minItems": 4,
+                "maxItems": 4
               },
               {
-                "type": "number"
-              },
-              {
-                "type": "number"
-              },
-              {
-                "type": "number"
+                "type": "object",
+                "properties": {
+                  "type": {
+                    "const": "step"
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "additionalProperties": false
               }
-            ],
-            "minItems": 4,
-            "maxItems": 4
+            ]
           }
         },
         "animations": {
@@ -4022,6 +4081,18 @@
                                 ],
                                 "minItems": 4,
                                 "maxItems": 4
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "const": "step"
+                                  }
+                                },
+                                "required": [
+                                  "type"
+                                ],
+                                "additionalProperties": false
                               }
                             ]
                           }
@@ -4521,6 +4592,18 @@
                                 ],
                                 "minItems": 4,
                                 "maxItems": 4
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "const": "step"
+                                  }
+                                },
+                                "required": [
+                                  "type"
+                                ],
+                                "additionalProperties": false
                               }
                             ]
                           },
@@ -4712,6 +4795,18 @@
                                 ],
                                 "minItems": 4,
                                 "maxItems": 4
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "const": "step"
+                                  }
+                                },
+                                "required": [
+                                  "type"
+                                ],
+                                "additionalProperties": false
                               }
                             ]
                           },
@@ -4902,6 +4997,18 @@
                                 ],
                                 "minItems": 4,
                                 "maxItems": 4
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "const": "step"
+                                  }
+                                },
+                                "required": [
+                                  "type"
+                                ],
+                                "additionalProperties": false
                               }
                             ]
                           },
@@ -5092,6 +5199,18 @@
                                 ],
                                 "minItems": 4,
                                 "maxItems": 4
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "const": "step"
+                                  }
+                                },
+                                "required": [
+                                  "type"
+                                ],
+                                "additionalProperties": false
                               }
                             ]
                           },
@@ -5282,6 +5401,18 @@
                                 ],
                                 "minItems": 4,
                                 "maxItems": 4
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "type": {
+                                    "const": "step"
+                                  }
+                                },
+                                "required": [
+                                  "type"
+                                ],
+                                "additionalProperties": false
                               }
                             ]
                           },
@@ -5500,7 +5631,14 @@
                     "type": "object",
                     "properties": {
                       "index": {
-                        "type": "number"
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "$ref": "#/$defs/PropertyAnimation"
+                          }
+                        ]
                       }
                     },
                     "additionalProperties": false

@@ -5,9 +5,9 @@
  *---------------------------------------------------------------------------------------*/
 
 // SHOW ONE OF ON THE WEB (1.32) — `effects.showOneOf`, core's rule (`shownOptionOf`) on the rendered picture: of a group's
-// children one is shown, the others hidden by the shared hider (`PxHideWeb.ts` — the same way as `showIn`). `which` is a
-// number in the full player's document (its variables are written in before rendering; a change rebuilds the player); in
-// a pre-rendered binding it may be binding text, read from the player's variables — `update()` again on a change.
+// children one is shown, the others hidden by the shared hider (`PxHideWeb.ts` — opacity 0 + no pointer events, 1.42).
+// `which` is a number, or binding text — a pre-rendered binding, or the full player's live mode (1.42, the text kept on the
+// group) — read from the player's variables, `update()` again on a change: no rebuild.
 
 import type { PxDocument } from '@pixodesk/svg-animator-core';
 import { isBindingText } from '@pixodesk/svg-animator-core';

@@ -4,9 +4,9 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-// HIDING ON THE WEB — the ONE way `showIn` (1.31) and `showOneOf` (1.32) hide an element: its own inline `display: none`,
-// no wrapper. An element hidden for either reason is hidden. Change the way here and both follow (they must stay in sync).
-// One hider per player — it remembers why each element is hidden.
+// HIDING ON THE WEB — `showIn` (1.31) hides an element by its own inline `display: none`; `showOneOf` (1.32) by opacity 0 and no
+// pointer events (1.42 — the same as its keyframed index, which animates the children's opacity: a sprite's frames stay in the
+// layout and in any engine's hands). No wrapper. One hider per player — it remembers why each element is hidden.
 
 /** Why an element is hidden. */
 export enum PxHideReason {
@@ -14,8 +14,10 @@ export enum PxHideReason {
     showOneOf = 'showOneOf',
 }
 
-/** What hides the element: its own inline style. */
+/** What hides the element for `showIn`: its own inline style. */
 const HIDDEN = 'none';
+/** What hides a `showOneOf` child (1.42). */
+const TRANSPARENT = '0';
 
 /** One player's hider. */
 export interface PxHider {
@@ -31,7 +33,10 @@ export function createHider(): PxHider {
             const mine = reasons.get(el) ?? new Set<PxHideReason>();
             if (hidden) mine.add(reason); else mine.delete(reason);
             if (mine.size) reasons.set(el, mine); else reasons.delete(el);
-            el.style.display = mine.size ? HIDDEN : '';
+            el.style.display = mine.has(PxHideReason.showIn) ? HIDDEN : '';
+            const oneOf = mine.has(PxHideReason.showOneOf);
+            el.style.opacity = oneOf ? TRANSPARENT : '';
+            el.style.pointerEvents = oneOf ? HIDDEN : '';
         },
     };
 }

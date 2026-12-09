@@ -389,6 +389,19 @@ export enum PxSchemaChangeCode {
      * tracks again and the steps and pointers name it.
      */
     onlyTimeline = 39,
+    /**
+     * 1.40 → 1.41 (2026-12-09): an easing is a curve `[x1, y1, x2, y2]` or a kind — `{ "type": "step" }`: the value holds
+     * until the next keyframe, then jumps (a keyframe's `easing`, a `definitions.easings` entry). Down to 1.40: a step
+     * keyframe becomes a hold — the value again a hair before the next keyframe; step entries of `definitions.easings` go.
+     */
+    stepEasing = 40,
+    /**
+     * 1.41 → 1.42 (2026-12-09): `effects.showOneChild.when.index` can be keyframed (`{ keyframes }`, on the timelines as
+     * any attribute) — a sprite: each key switches at once (a step). An index out of range shows the first or the last
+     * child (none until now). The other children are hidden with `opacity: 0` and no pointer events (`display: none` until
+     * now) — a child's own opacity is replaced inside the group. Down to 1.41: a keyframed index becomes its first value.
+     */
+    showOneChildKeyframes = 41,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

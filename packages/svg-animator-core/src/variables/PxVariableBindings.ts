@@ -15,7 +15,7 @@
  */
 
 import { PxVariableType } from '../format/PxAnimatorConstants';
-import { PxEffectsSchema, type PxDocument, type PxNode, type PxVariableDefinition } from '../format/PxAnimatorTypes';
+import { PxEffectsSchema, PxShowOneChildEffectSchema, PxShowOneChildWhenSchema, type PxDocument, type PxNode, type PxVariableDefinition } from '../format/PxAnimatorTypes';
 import { schemaKeys } from '../schema/PxSchema';
 import { isBindingText, PxFormulaResultType, PxVariableBinding, type PxVariableReader, type PxVariableValue } from './PxFormula';
 
@@ -33,6 +33,10 @@ const CHILDREN_KEY = 'children';
 /** The `meta` key the player marks a node with when its bound values are written straight to its element (§7) —
  *  in memory only, never written to a file. @internal */
 export const PX_VARIABLE_NODE_MARK = 'pxVariableNode';
+
+/** The `meta` key a group's bound `showOneChild` index keeps its binding text under in the web player's live mode (1.42) —
+ *  the index itself is resolved (the document validates), the text read again as the variables change; in memory only. @internal */
+export const PX_SHOW_ONE_CHILD_INDEX_MARK = 'pxShowOneChildIndex';
 
 /** CSS properties a variable can be delivered to as a CSS custom property (§8): presentation properties whose value is
  *  one whole value. camelCase, as the node's keys. @internal */
@@ -58,6 +62,15 @@ export interface PxBindingSite {
  *  `show`, 1.33 — it changes no geometry), outside `effects`. Everything else is rebuilt (§7). @internal */
 export function isDirectWriteSite(site: PxBindingSite, node: { readonly effects?: unknown }): boolean {
     return (node.effects === undefined || hasOnlyShow(node.effects)) && site.keyPath[0] !== EFFECTS_KEY;
+}
+
+/** A `showOneChild` index bound to a variable (`effects.showOneChild.when.index`) — the web player reads it live: a change
+ *  switches the children's opacity, no rebuild (1.42; {@link PX_SHOW_ONE_CHILD_INDEX_MARK}). The keys are read at call time
+ *  (see `hasOnlyShow`). @internal */
+export function isShowOneChildIndexSite(site: PxBindingSite): boolean {
+    const path = site.keyPath;
+    return path.length === 4 && path[0] === EFFECTS_KEY && path[1] === schemaKeys(PxEffectsSchema).showOneChild
+        && path[2] === schemaKeys(PxShowOneChildEffectSchema).when && path[3] === schemaKeys(PxShowOneChildWhenSchema).index;
 }
 
 /** An effects bucket that holds `show` alone. The key is read at call time: this module loads inside the format's
@@ -121,7 +134,8 @@ export interface PxResolveBindingsOptions {
     /** The animated default of a variable when that is its current value (§5) — `{ keyframes, … }`. */
     readonly animatedValueOf?: (name: string) => Record<string, unknown> | undefined;
     /** Mark the nodes whose bound values are written straight to their element: an `id` (when absent) and
-     *  `meta.pxVariableNode` — so the player finds the rendered element after materialization (§7). */
+     *  `meta.pxVariableNode` — so the player finds the rendered element after materialization (§7). The web player's live
+     *  mode: a bound `showOneChild` index keeps its text too (1.42, `meta.pxShowOneChildIndex` — read as it changes). */
     readonly markDirectWriteNodes?: boolean;
 }
 
@@ -154,7 +168,6 @@ export function resolveVariableBindings(doc: PxDocument, sites: ReadonlyArray<Px
             copy.setAt(node, site.keyPath, animated);
             continue;
         }
-
         const value = site.binding?.evaluate(options.read);
 
         // CSS delivery: `fill: var(--bg, value)` in the style, the attribute itself dropped
@@ -171,6 +184,13 @@ export function resolveVariableBindings(doc: PxDocument, sites: ReadonlyArray<Px
         if (value === undefined) copy.deleteAt(node, site.keyPath);
         else copy.setAt(node, site.keyPath, value);
 
+        // the web player's live mode: a bound `showOneChild` index keeps its text — read again as it changes (1.42)
+        if (options.markDirectWriteNodes && isShowOneChildIndexSite(site)) {
+            const meta = copy.own(isRecord(node[META_KEY]) ? node[META_KEY] : {});
+            meta[PX_SHOW_ONE_CHILD_INDEX_MARK] = site.text;
+            node[META_KEY] = meta;
+            continue;
+        }
         if (options.markDirectWriteNodes && isDirectWriteSite(site, node)) {
             if (typeof node[ID_KEY] !== 'string' || !node[ID_KEY]) node[ID_KEY] = 'pxv-' + (nodeKeyOf(site.nodePath).replace(/\//g, '-') || 'root');
             const meta = copy.own(isRecord(node[META_KEY]) ? node[META_KEY] : {});

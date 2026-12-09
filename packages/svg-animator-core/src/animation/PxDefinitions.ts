@@ -4,8 +4,8 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-import { isCompiledAnimation, PxKeyframeValueSchema, PxNormalizedPathValueSchema, PxPathDataValueSchema, PxTransformPartsSchema, type PxDocument, type PxAnimationDefinition, type PxBezierPath, type PxCompiledAnimation, type PxCompiledKeyframe, type PxCubicBezier, type PxDefinitions, type PxElementAnimation, type PxKeyframe, type PxLoop, type PxNode, type PxPathValue, type PxPropertyAnimation, type PxRgba, type PxTransformParts } from '../format/PxAnimatorTypes';
-import { getBindings, getDefinitions, PxAlongPathMode, PxValueKind, TRANSFORM_ATTR } from '../format/PxAnimatorConstants';
+import { isCompiledAnimation, PxKeyframeValueSchema, PxNormalizedPathValueSchema, PxPathDataValueSchema, PxTransformPartsSchema, type PxDocument, type PxAnimationDefinition, type PxEasing, type PxEasingOrRef, type PxBezierPath, type PxCompiledAnimation, type PxCompiledKeyframe, type PxCubicBezier, type PxDefinitions, type PxElementAnimation, type PxKeyframe, type PxLoop, type PxNode, type PxPathValue, type PxPropertyAnimation, type PxRgba, type PxTransformParts } from '../format/PxAnimatorTypes';
+import { getBindings, getDefinitions, PxAlongPathMode, PxEasingType, PxValueKind, TRANSFORM_ATTR } from '../format/PxAnimatorConstants';
 import { getAnimatorConfig, localValueKeyframe, PxTimelineEngine, PxLoopDirection, PxLoopRepeatAt } from '../format/PxAnimatorConstants';
 import { bezierToSvgPath, camelCaseToKebabWordIfNeeded, clamp, composeTransformParts, cubicBezier, interpolateBeziers, interpolateColor, interpolateNum, interpolateVec, isCamelCaseWord, parseColor, parseTransformParts, remap, reverseEasing, splitEasing, toRGBA } from '../util/PxAnimatorUtil';
 import { evaluateMotionPathSegment, sampleMotionPathKeyframes, type MotionPathMaterializationOptions, type MotionPathSegments } from '../materialize/PxMotionPath';
@@ -237,23 +237,52 @@ function normalizePathValue(value: unknown): PxPathValue | undefined {
  * @internal
  */
 export function resolveEasing(
-    easing: string | [number, number, number, number] | undefined,
+    easing: PxEasingOrRef | undefined,
     defs?: PxDefinitions
 ): [number, number, number, number] | undefined {
+    const resolved = easingOf(easing, defs);
+    // an easing object (a step, 1.41) has no curve — `compileAnimation` expanded it into keyframes already
+    return Array.isArray(resolved) ? resolved : undefined;
+}
+
+/** The easing `easing` names — a curve or an easing object; none: linear (an unknown name warns). @internal */
+export function easingOf(easing: PxEasingOrRef | undefined, defs?: PxDefinitions): PxEasing | undefined {
     if (!easing) return undefined;
-
-    if (Array.isArray(easing)) {
-        return easing;
-    }
-
-    // Look up named easing in defs
-    if (defs?.easings?.[easing]) {
-        return defs.easings[easing];
-    }
-
-    // Unknown easing name - return undefined
+    if (typeof easing !== 'string') return easing;
+    const named = defs?.easings?.[easing];
+    if (named) return named;
     console.warn('Unknown easing name: ' + easing);
     return undefined;
+}
+
+/** A step easing (1.41): holds, then jumps at the next keyframe. @internal */
+export function isStepEasing(easing: PxEasing | undefined): boolean {
+    return !!easing && !Array.isArray(easing) && easing.type === PxEasingType.step;
+}
+
+/** How far before the next keyframe a step jumps — "at once" for every engine (frames, WAAPI, CSS, native tracks). */
+const STEP_JUMP_MS = 0.001;
+
+/**
+ * A step segment (1.41) as ordinary keyframes: the keyframe itself, linear, and one a hair before the next holding its value —
+ * every engine plays a hold and an instant jump with nothing new to learn. Sorted by time. @internal
+ */
+export function expandStepEasings(keyframes: ReadonlyArray<PxKeyframe>, defs: PxDefinitions | undefined): Array<PxKeyframe> {
+    const timeOf = (kf: PxKeyframe): number => kf.time ?? 0;
+    const sorted = [...keyframes].sort((a, b) => timeOf(a) - timeOf(b));
+    if (!sorted.some(kf => kf.easing !== undefined && isStepEasing(easingOf(kf.easing, defs)))) return sorted;
+    const out: Array<PxKeyframe> = [];
+    sorted.forEach((kf, i) => {
+        const next = sorted[i + 1];
+        if (kf.easing === undefined || !isStepEasing(easingOf(kf.easing, defs))) { out.push(kf); return; }
+        // the step's own keyframe: linear, no tangent out of it (the segment holds)
+        const { easing: _step, tangentOut: _out, ...own } = kf;
+        out.push(own);
+        if (!next) return;
+        const at = timeOf(next) - Math.min(STEP_JUMP_MS, (timeOf(next) - timeOf(kf)) / 2);
+        if (at > timeOf(kf)) out.push({ time: at, value: kf.value });
+    });
+    return out;
 }
 
 /**
@@ -710,7 +739,8 @@ const withoutTangents = <V>(kf: PxCompiledKeyframe<V>): PxCompiledKeyframe<V> =>
  * @internal
  */
 export function compileAnimation(propName: string, anim: PxPropertyAnimation, ctx: PxCompileContext): PxCompiledAnimation {
-    const converted = toCompiledChannel(propName, anim.keyframes || [], kf => resolveEasing(kf.easing, ctx.defs));
+    // a step segment as a hold and an instant jump (1.41) — before anything reads the keyframes
+    const converted = toCompiledChannel(propName, expandStepEasings(anim.keyframes || [], ctx.defs), kf => resolveEasing(kf.easing, ctx.defs));
     const sorted = mapChannelKeyframes(converted, keyframes => [...keyframes].sort((a, b) => a.time - b.time));
     const loop = loopOf(anim.loop);
     const ch = loop ? expandChannelLoop(sorted, loop, ctx) : sorted;

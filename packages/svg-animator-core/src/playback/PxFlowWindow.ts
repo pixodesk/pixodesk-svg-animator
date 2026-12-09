@@ -29,7 +29,7 @@
 import type { PxCompiledAnimation, PxCubicBezier, PxDocument, PxEasingOrRef } from '../format/PxAnimatorTypes';
 import { getAnimatorConfig, getDefinitions, PX_DEFAULT_ITERATIONS, PxPlaybackDirection, PxSameAttribute, PxTimelineEngine, PxWhenFinished, PxWhenIdle } from '../format/PxAnimatorConstants';
 import { PxTimeTimelineSchema } from '../format/PxAnimatorTypes';
-import { normalizeBindings, resolveEasing } from '../animation/PxDefinitions';
+import { easingOf, isStepEasing, normalizeBindings, resolveEasing } from '../animation/PxDefinitions';
 import { windowChannel, type PxWindowPiece } from '../animation/PxRuntimeChannel';
 import { isShownIn, showInTargetsOf, type PxShowNow } from './PxShowIn';
 import { compileStaticChannel } from '../animation/PxDefinitions';
@@ -127,6 +127,8 @@ function layoutOf(sources: ReadonlyArray<PxWindowSource>, durationMs: number): S
 
 /** The blend's weight of B at a window ms — the easing's curve over the window; linear when none. */
 function weightOf(doc: PxDocument, durationMs: number, easing: PxEasingOrRef | undefined): (w: number) => number {
+    // a step (1.41): all A until the window's end, then B
+    if (easing !== undefined && isStepEasing(easingOf(easing, getDefinitions(doc)))) return w => (w >= durationMs ? 1 : 0);
     return windowWeightOf(durationMs, easing === undefined ? undefined : resolveEasing(easing, getDefinitions(doc)));
 }
 

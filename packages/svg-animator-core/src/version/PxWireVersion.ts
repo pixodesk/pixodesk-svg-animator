@@ -524,6 +524,22 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         up: (doc) => { upOnlyTimeline(doc); },
         down: (doc) => { downOnlyTimeline(doc); },   // a spelling: the one timeline's tracks and names again
     },
+    {
+        from: '1.40',
+        to: '1.41',
+        code: PxSchemaChangeCode.stepEasing,
+        kind: PxWireStepKind.additive,
+        // the same picture to a hair: a step is a hold keyframe and a jump
+        down: (doc) => { downStepEasing(doc); },
+    },
+    {
+        from: '1.41',
+        to: '1.42',
+        code: PxSchemaChangeCode.showOneChildKeyframes,
+        kind: PxWireStepKind.additive,
+        // a keyframed index becomes its first value — the sprite stands still
+        down: (doc) => { downShowOneChildKeyframes(doc); },
+    },
 ];
 
 /** The name of a file's ONLY timeline — none when it has several, none, or one with no name (1.40). */
@@ -656,6 +672,67 @@ function timelineRefHolders(doc: Record<string, unknown>): Array<Record<string, 
     };
     walk(doc['children']);
     return out;
+}
+
+/** How far before the next keyframe a 1.41 step lands when written as a 1.40 hold (ms). */
+const STEP_HOLD_GAP_1_40 = 0.001;
+
+/** 1.41 → 1.40 (see the step's `code`) — frozen at the words of the two versions: a keyframe whose `easing` is
+ *  `{ "type": "step" }` (or names a step entry of `definitions.easings`) loses it and gets a copy of its value a hair
+ *  before the next keyframe; the step entries go. @internal */
+export function downStepEasing(doc: Record<string, unknown>): void {
+    const definitions = getAnimatorBlock(doc)?.['definitions'];
+    const easings = isWireObject(definitions) ? definitions['easings'] : undefined;
+    const isStep = (v: unknown): boolean => isWireObject(v) && v['type'] === 'step';
+    const stepNames = new Set<string>();
+    if (isWireObject(easings)) {
+        for (const [name, easing] of Object.entries(easings)) if (isStep(easing)) stepNames.add(name);
+        for (const name of stepNames) delete easings[name];
+    }
+    const isStepKeyframe = (kf: Record<string, unknown>): boolean => isStep(kf['easing']) || (typeof kf['easing'] === 'string' && stepNames.has(kf['easing']));
+    const timeOf = (kf: Record<string, unknown>): number => typeof kf['time'] === 'number' ? kf['time'] : 0;
+    const walk = (v: unknown): void => {
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (!isWireObject(v)) return;
+        const keyframes = v['keyframes'];
+        if (Array.isArray(keyframes) && keyframes.some(kf => isWireObject(kf) && isStepKeyframe(kf))) {
+            const out: Array<unknown> = [];
+            keyframes.forEach((kf, i) => {
+                out.push(kf);
+                if (!isWireObject(kf) || !isStepKeyframe(kf)) return;
+                delete kf['easing'];
+                const next: unknown = keyframes[i + 1];
+                if (!isWireObject(next)) return;
+                const gap = timeOf(next) - timeOf(kf);
+                if (gap > 0) out.push({ time: timeOf(next) - Math.min(STEP_HOLD_GAP_1_40, gap / 2), value: kf['value'] });
+            });
+            v['keyframes'] = out;
+        }
+        for (const child of Object.values(v)) walk(child);
+    };
+    walk(doc);
+}
+
+/** 1.42 → 1.41 (see the step's `code`) — frozen at the words of the two versions: a keyframed
+ *  `effects.showOneChild.when.index` becomes its first keyframe's value (left out when it has none). @internal */
+export function downShowOneChildKeyframes(doc: Record<string, unknown>): void {
+    const walk = (v: unknown): void => {
+        if (Array.isArray(v)) { v.forEach(walk); return; }
+        if (!isWireObject(v)) return;
+        const effects = v['effects'];
+        const oneChild = isWireObject(effects) ? effects['showOneChild'] : undefined;
+        const when = isWireObject(oneChild) ? oneChild['when'] : undefined;
+        const index = isWireObject(when) ? when['index'] : undefined;
+        if (isWireObject(when) && isWireObject(index)) {
+            const keyframes = index['keyframes'];
+            const first: unknown = Array.isArray(keyframes) ? keyframes[0] : undefined;
+            const value = isWireObject(first) ? first['value'] : index['value'];
+            if (typeof value === 'number') when['index'] = value;
+            else delete when['index'];
+        }
+        for (const child of Object.values(v)) walk(child);
+    };
+    walk(doc);
 }
 
 /** 1.39 → 1.38 (see the step's `code`) — frozen at the words of the two versions: a `byTimeline` entry's local `value`

@@ -95,7 +95,10 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
 
     let current = build(run);
     lastRoot = current.getRootElement() ?? lastRoot;
-    const showOneOf = watchShowOneOf(doc, () => current.getRootElement() ?? lastRoot, hider, variables);
+    // the full player's variables come as the conditions' sources: a bound index read live, switched on a change (1.42)
+    const sources = callbacks?.conditionSources;
+    const live: PxPrerenderedVariables | undefined = variables ?? (sources ? { read: name => sources.read(name), onChange: listener => sources.onChange(listener) } : undefined);
+    const showOneOf = watchShowOneOf(doc, () => current.getRootElement() ?? lastRoot, hider, live);
 
     /** A play request: what `lists` name plays — whatever played before stops. */
     const replace = (lists: PxRunLists): void => {

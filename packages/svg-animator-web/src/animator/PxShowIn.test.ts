@@ -4,7 +4,8 @@
  *---------------------------------------------------------------------------------------*/
 
 // `effects.show` (1.33; `showIn` 1.31) — an element shown only while one of its flow steps is current, in any flow; hidden
-// with its own inline `display: none`, at once. The full player (a tree) and the pre-rendered one (a binding) alike.
+// with its own inline `display: none`, at once; `effects.showOneChild` hides the other children with inline `opacity: 0` +
+// `pointer-events: none` (1.42). The full player (a tree) and the pre-rendered one (a binding) alike.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PxDocument, PxDocumentJson } from '@pixodesk/svg-animator-core';
@@ -34,6 +35,9 @@ const shownOf = (root: Element | null, selector: string): boolean => {
     if (!(el instanceof SVGElement)) throw new Error('no ' + selector);
     return el.style.display !== 'none';
 };
+
+/** Visible: neither `show`'s `display: none` nor `showOneChild`'s `opacity: 0` (1.42). */
+const visibleEl = (el: Element | null): boolean => el instanceof SVGElement && el.style.display !== 'none' && el.style.opacity !== '0';
 
 describe('effects.show (1.33; showIn 1.31)', () => {
     let api: PxAnimationPlayerApi | undefined;
@@ -163,9 +167,9 @@ describe('effects.showOneChild (1.33; showOneOf 1.32)', () => {
             ] },
         ],
     });
-    const mouths = (): Array<boolean> => Array.from(document.querySelectorAll('#box g rect')).map(r => r instanceof SVGElement && r.style.display !== 'none');
+    const mouths = (): Array<boolean> => Array.from(document.querySelectorAll('#box g rect')).map(visibleEl);
 
-    it('a position: the second child only; a fraction is rounded down; out of range — none', () => {
+    it('a position: the second child only; a fraction is rounded down; out of range — clamped (1.42)', () => {
         api = createSvgAnimationPlayer({ container: '#box', document: face(1) });
         expect(mouths()).toEqual([false, true, false]);
         api.destroy();
@@ -173,7 +177,10 @@ describe('effects.showOneChild (1.33; showOneOf 1.32)', () => {
         expect(mouths()).toEqual([false, false, true]);
         api.destroy();
         api = createSvgAnimationPlayer({ container: '#box', document: face(5) });
-        expect(mouths()).toEqual([false, false, false]);
+        expect(mouths()).toEqual([false, false, true]);
+        api.destroy();
+        api = createSvgAnimationPlayer({ container: '#box', document: face(-2) });
+        expect(mouths()).toEqual([true, false, false]);
     });
 
     it('a variable: picked by the page, again when it changes', () => {
@@ -214,7 +221,7 @@ describe('effects.showOneChild (1.33; showOneOf 1.32)', () => {
             },
         };
         api = createPrerenderedAnimator({ document: pre });
-        const shown = (): Array<boolean> => ['m0', 'm1'].map(id => (document.getElementById(id) as SVGElement | null)?.style.display !== 'none');
+        const shown = (): Array<boolean> => ['m0', 'm1'].map(id => visibleEl(document.getElementById(id)));
         expect(shown()).toEqual([false, true]);
         api.variables.set('mood', 0);
         vi.advanceTimersByTime(50);
@@ -228,6 +235,40 @@ describe('effects.showOneChild (1.33; showOneOf 1.32)', () => {
             animator: { timelines: [{ engine: 'js', outTime: 1000 }], bindings: [{ element: '#grp', animateWith: [], showOneChild: { when: { index: 2 } } }] },
         };
         api = createPrerenderedAnimator({ document: pre });
-        expect(Array.from(document.querySelectorAll('#grp rect')).map(r => r instanceof SVGElement && r.style.display !== 'none')).toEqual([false, false, true]);
+        expect(Array.from(document.querySelectorAll('#grp rect')).map(visibleEl)).toEqual([false, false, true]);
+    });
+
+    it('a variable: switched in place — the same elements, no rebuild (1.42)', () => {
+        api = createSvgAnimationPlayer({ container: '#box', document: face('var(mood)'), variables: { mood: 0 } });
+        const before = Array.from(document.querySelectorAll('#box g rect'));
+        api.variables.set('mood', 2);
+        vi.advanceTimersByTime(50);
+        expect(mouths()).toEqual([false, false, true]);
+        const after = Array.from(document.querySelectorAll('#box g rect'));
+        expect(after.length === before.length && after.every((el, i) => el === before[i])).toBe(true);
+    });
+
+    it('keyframes: a sprite — each child\'s own opacity steps with the index, nothing switched by script (1.42)', () => {
+        const sprite: PxDocument = {
+            type: 'svg', viewBox: '0 0 10 10',
+            animator: { timelines: [{ engine: 'js', outTime: 1000 }] },
+            children: [
+                { type: 'g', effects: { showOneChild: { when: { index: { keyframes: [{ time: 0, value: 0 }, { time: 400, value: 1 }, { time: 700, value: 9 }] } } } }, children: [
+                    { type: 'rect', width: 1, height: 1 }, { type: 'rect', width: 2, height: 2 }, { type: 'rect', width: 3, height: 3 },
+                ] },
+            ],
+        };
+        api = createSvgAnimationPlayer({ container: '#box', document: sprite });
+        const player = api;
+        const frameAt = (ms: number): Array<boolean> => {
+            player.timeline.setCurrentTime(ms);
+            return Array.from(document.querySelectorAll('#box g rect')).map(r => r.getAttribute('opacity') !== '0' && r.getAttribute('pointer-events') !== 'none');
+        };
+        expect(frameAt(0)).toEqual([true, false, false]);
+        expect(frameAt(390)).toEqual([true, false, false]);    // a step: no blend on the way
+        expect(frameAt(450)).toEqual([false, true, false]);
+        expect(frameAt(900)).toEqual([false, false, true]);    // 9 — clamped to the last
+        // the hider stays out of it: no inline style
+        expect(Array.from(document.querySelectorAll('#box g rect')).every(r => r instanceof SVGElement && r.style.opacity === '')).toBe(true);
     });
 });
