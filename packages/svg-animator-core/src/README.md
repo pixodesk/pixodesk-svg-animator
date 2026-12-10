@@ -10,7 +10,7 @@ the sibling packages. The folders are internal organization only.
 | `internal.ts` | `@pixodesk/svg-animator-core/internal` — `@internal` helpers for the editor and the sibling player packages; no compatibility promise |
 | `schema/` | the `px` schema toolkit: `px.object`, unions, strict validation, `describeSchema`. Knows nothing about our format |
 | `format/` | **the document format** — types + runtime schemas (`PxAnimatorTypes`), wire constants and schema-free helpers (`PxAnimatorConstants`), the entry diagnostic, and the tests that guard wire spelling |
-| `version/` | **schema versioning** — `PX_WIRE_SCHEMA_VERSION` (alone in `PxSchemaVersion.ts`), the step table and conversion engine (`PxWireVersion`), the field inventory and its snapshot, the release rule and its log. See `dev-docs/versioning.md` |
+| `version/` | **schema versioning** — `PX_WIRE_SCHEMA_VERSION` (alone in `PxSchemaVersion.ts`), the step table and conversion engine (`PxWireVersion`), the field inventory and its snapshot, the release rule and its log |
 | `animation/` | the per-frame value engine (`PxDefinitions`): binding normalization, keyframe interpolation, internal loops, and `compileAnimationsInTree` — every `animate` entry lowered to its compiled form (`{ kind, keyframes }`) |
 | `playback/` | runtime timing: the frame loop, the one time contract (`PxPlaybackTime`), declarative playback, scroll-timeline progress math, per-instance config overrides, the diagnostics channel |
 | `pipeline/` | `prepareDocument` — the staged lowering `current` → `checked` → `resolved` → `plain`, each result stamped so a later call trusts it |
@@ -24,7 +24,7 @@ Conventions:
 - Tests sit beside the code they test, as `*.test.ts`.
 - `format/PxAnimatorConstants.ts` must never import a **value** from `PxAnimatorTypes` (type-only
   imports are fine). A value import drags the whole schema engine into the pre-rendered player
-  builds — see `dev-docs/plans/prerendered-player-builds.md`. `version/PxSchemaVersion.ts` stays import-free for the
+  builds. `version/PxSchemaVersion.ts` stays import-free for the
   same reason.
 - No `any` (ESLint `no-explicit-any`; `anyBudget.test.ts` holds the budget at 0) and no module-level caches
   (`noGlobalCaches.test.ts`) — a cache belongs to the thing that owns the data.

@@ -28,7 +28,7 @@ What is shown after the end was decided in two places (first-use review §13): `
 
 ## <a id="pxs5"></a>PXS5 · 1.5 → 1.6
 
-An `animate` entry may be COMPILED — `{ kind, keyframes }` with explicit values typed by `kind`, no `loop`, no named easing — the low layer the player lowers a document to before playing it (dev-docs/plans/compiled-animation-layer.md). Authored entries are unchanged.
+An `animate` entry may be COMPILED — `{ kind, keyframes }` with explicit values typed by `kind`, no `loop`, no named easing — the low layer the player lowers a document to before playing it. Authored entries are unchanged.
 
 ## <a id="pxs6"></a>PXS6 · 1.6 → 1.7
 
@@ -40,75 +40,75 @@ Every value the format defines is camelCase (first-use review §25): `timeline.d
 
 ## <a id="pxs8"></a>PXS8 · 1.8 → 1.9
 
-The trigger says only WHEN (dev-docs/plans/component-api.md D5): `start` / `hoverEnd` become the event lists `playStart` / `playStop` / `pauseStart` / `pauseStop`; HOW is the timeline's own — `fillMode` + `finish` become `playFinishAction` (+ `showFirstFrameBeforePlayStart`), `direction` becomes `iterationDirection`, the gate keys move up (`outOfView` → `outOfViewAction`), and `playStartAction` / `playStopAction` / `completeIterationOnPlayStop` are new.
+The trigger says only WHEN: `start` / `hoverEnd` become the event lists `playStart` / `playStop` / `pauseStart` / `pauseStop`; HOW is the timeline's own — `fillMode` + `finish` become `playFinishAction` (+ `showFirstFrameBeforePlayStart`), `direction` becomes `iterationDirection`, the gate keys move up (`outOfView` → `outOfViewAction`), and `playStartAction` / `playStopAction` / `completeIterationOnPlayStop` are new.
 
 ## <a id="pxs9"></a>PXS9 · 1.9 → 1.10
 
-Triggers and actions (dev-docs/plans/playback-layers.md, layers 0–1): `trigger` becomes `triggers` with the lists `start` / `stop` / `pause` / `resume` (+ the new `togglePlay`; each list names only the events it can use, and `resume` is derived for the built-in events); the play keys become one `actions` block — `start` / `stop` / `finish` / `suspend`, each `{ transition }` (`resume` → `continue`, `jumpToEnd` → `jumpToFinished`, `outOfViewAction` → `suspend`, `completeIterationOnPlayStop` → `stop.completeIteration`) — and `showFirstFrameBeforePlayStart: true` becomes `beforeStart: 'firstFrame'`.
+Triggers and actions: `trigger` becomes `triggers` with the lists `start` / `stop` / `pause` / `resume` (+ the new `togglePlay`; each list names only the events it can use, and `resume` is derived for the built-in events); the play keys become one `actions` block — `start` / `stop` / `finish` / `suspend`, each `{ transition }` (`resume` → `continue`, `jumpToEnd` → `jumpToFinished`, `outOfViewAction` → `suspend`, `completeIterationOnPlayStop` → `stop.completeIteration`) — and `showFirstFrameBeforePlayStart: true` becomes `beforeStart: 'firstFrame'`.
 
 ## <a id="pxs10"></a>PXS10 · 1.10 → 1.11
 
-The names say the link (dev-docs/reviews/react-props-review.md): `timeline.triggers` becomes `actionTriggers` — a key names the action it fires, the same key in `actions` says how that action looks — and an action's `transition` becomes `do`, written as the word itself when it is the only setting (`stop: 'rewind'`).
+The names say the link: `timeline.triggers` becomes `actionTriggers` — a key names the action it fires, the same key in `actions` says how that action looks — and an action's `transition` becomes `do`, written as the word itself when it is the only setting (`stop: 'rewind'`).
 
 ## <a id="pxs11"></a>PXS11 · 1.11 → 1.12
 
-`actionTriggers.togglePlay` is gone (dev-docs/reviews/schema-and-props-review-fix-plan.md §2.3): it only ever meant `click` under both `start` and `stop`, and read as a play/pause toggle to everyone — the two lists say it as it is.
+`actionTriggers.togglePlay` is gone: it only ever meant `click` under both `start` and `stop`, and read as a play/pause toggle to everyone — the two lists say it as it is.
 
 ## <a id="pxs12"></a>PXS12 · 1.12 → 1.13
 
-`actions.suspend` becomes `actions.outOfView` (dev-docs/reviews/schema-and-props-review-fix-plan.md §2.4): the key names the condition — none of it on screen — in the words `inViewThreshold` / `inViewDebounce` already use; `suspend` made readers ask "suspended by what?".
+`actions.suspend` becomes `actions.outOfView`: the key names the condition — none of it on screen — in the words `inViewThreshold` / `inViewDebounce` already use; `suspend` made readers ask "suspended by what?".
 
 ## <a id="pxs13"></a>PXS13 · 1.13 → 1.14
 
-An action's `do` becomes `behavior` (dev-docs/reviews/schema-and-props-review-fix-plan.md §2.6): "stop behavior: rewind" says what kind of thing the value is, `do` did not. The word form (`stop: 'rewind'`) is unchanged.
+An action's `do` becomes `behavior`: "stop behavior: rewind" says what kind of thing the value is, `do` did not. The word form (`stop: 'rewind'`) is unchanged.
 
 ## <a id="pxs14"></a>PXS14 · 1.14 → 1.15
 
-`timeline.beforeStart` becomes `timeline.showWhenStopped` (dev-docs/reviews/schema-and-props-review-fix-plan.md §3.1): the key governs the whole STOPPED state — after a reset or a rewind too, not only before the first start — and takes the `show…` verb of the components' `showAtProgress` / `showAtTime`. The values `static` / `firstFrame` are unchanged.
+`timeline.beforeStart` becomes `timeline.showWhenStopped`: the key governs the whole STOPPED state — after a reset or a rewind too, not only before the first start — and takes the `show…` verb of the components' `showAtProgress` / `showAtTime`. The values `static` / `firstFrame` are unchanged.
 
 ## <a id="pxs15"></a>PXS15 · 1.15 → 1.16
 
-`timeline.playDuration` (wall ms of one pass) becomes `timeline.playSpeed` (a factor, 1 = content ms pass as real ms; dev-docs/reviews/schema-and-props--manual-review.md A2): every player spells speed as a factor, a factor needs no knowledge of the content's length, and with it no key on the API is wall time. `playSpeed = (outTime − inTime) / playDuration`; a file without `outTime` gets it written (the derived max keyframe time) so the conversion is exact.
+`timeline.playDuration` (wall ms of one pass) becomes `timeline.playSpeed` (a factor, 1 = content ms pass as real ms): every player spells speed as a factor, a factor needs no knowledge of the content's length, and with it no key on the API is wall time. `playSpeed = (outTime − inTime) / playDuration`; a file without `outTime` gets it written (the derived max keyframe time) so the conversion is exact.
 
 ## <a id="pxs16"></a>PXS16 · 1.16 → 1.17
 
-An absent `actionTriggers` block no longer means `start: 'load'` — absent and `{}` are the same, nothing starts it (dev-docs/reviews/schema-and-props--manual-review.md B2): a default nobody wrote is a guess, and two spellings with two meanings trapped merge patches and hand edits. A time timeline without the block gets `{ start: 'load' }` written, so every file keeps playing as it did.
+An absent `actionTriggers` block no longer means `start: 'load'` — absent and `{}` are the same, nothing starts it: a default nobody wrote is a guess, and two spellings with two meanings trapped merge patches and hand edits. A time timeline without the block gets `{ start: 'load' }` written, so every file keeps playing as it did.
 
 ## <a id="pxs17"></a>PXS17 · 1.17 → 1.18
 
-`actions.start: 'jumpToFinished'` becomes `'jumpToEnd'` (dev-docs/reviews/schema-and-props--manual-review.md A4): its siblings name positions and motion (`restart`, `rewind`, `reset`), while `finished` is a state.
+`actions.start: 'jumpToFinished'` becomes `'jumpToEnd'`: its siblings name positions and motion (`restart`, `rewind`, `reset`), while `finished` is a state.
 
 ## <a id="pxs18"></a>PXS18 · 1.18 → 1.19
 
-`timeline.showWhenStopped` becomes `timeline.whenIdle` (dev-docs/reviews/schema-and-props--manual-review.md B3): `idle` is WAAPI's word for the state it governs and carries no VCR reading — "stopped" read as played-then-stopped. The values `static` / `firstFrame` are unchanged.
+`timeline.showWhenStopped` becomes `timeline.whenIdle`: `idle` is WAAPI's word for the state it governs and carries no VCR reading — "stopped" read as played-then-stopped. The values `static` / `firstFrame` are unchanged.
 
 ## <a id="pxs19"></a>PXS19 · 1.19 → 1.20
 
-`effects.clone.without` becomes `effects.clone.omit` (dev-docs/reviews/schema-and-props--manual-review.md B4): TypeScript's `Omit<T, K>` and lodash's `_.omit` mean exactly this, a copy without these keys. The value `translate` is unchanged.
+`effects.clone.without` becomes `effects.clone.omit`: TypeScript's `Omit<T, K>` and lodash's `_.omit` mean exactly this, a copy without these keys. The value `translate` is unchanged.
 
 ## <a id="pxs20"></a>PXS20 · 1.20 → 1.21
 
-`effects.clone.retime` spells its window like the timeline does (dev-docs/reviews/schema-and-props--manual-review.md B5): `timeCrop: [a, b]` becomes `inTime: a, outTime: b` (Lottie's own `ip` / `op`; tuples are for vectors and points, a window is two named points everywhere else), and `start` becomes `offset` (`start` is a trigger list and an action elsewhere). `stretch` is unchanged.
+`effects.clone.retime` spells its window like the timeline does: `timeCrop: [a, b]` becomes `inTime: a, outTime: b` (Lottie's own `ip` / `op`; tuples are for vectors and points, a window is two named points everywhere else), and `start` becomes `offset` (`start` is a trigger list and an action elsewhere). `stretch` is unchanged.
 
 ## <a id="pxs21"></a>PXS21 · 1.21 → 1.22
 
-`timeline.playSpeed` becomes `timeline.playbackSpeed` (dev-docs/reviews/schema-and-props--improvements.md §0): "playback speed" is how media players say it, and the handle's family reads the same (`getPlaybackSpeed()`, `getPlaybackDuration()`, `getCurrentPlaybackTime()`). The value is unchanged.
+`timeline.playSpeed` becomes `timeline.playbackSpeed`: "playback speed" is how media players say it, and the handle's family reads the same (`getPlaybackSpeed()`, `getPlaybackDuration()`, `getCurrentPlaybackTime()`). The value is unchanged.
 
 ## <a id="pxs22"></a>PXS22 · 1.22 → 1.23
 
-The action words name WHERE a move goes and HOW (dev-docs/reviews/schema-and-props--improvements.md §0): `reset` → `jumpToStart`, `rewind` → `animateToStart`, `actions.start: 'restart'` → `'jumpToStart'`; `actions.stop` gains `jumpToEnd` / `animateToEnd`, and arriving at the end runs `finish` — so `stop.completeIteration: true` becomes `stop: 'animateToEnd'` (an endless timeline takes the old stop word as its `finish`, which only a stop could reach; a finite one keeps its `finish`).
+The action words name WHERE a move goes and HOW: `reset` → `jumpToStart`, `rewind` → `animateToStart`, `actions.start: 'restart'` → `'jumpToStart'`; `actions.stop` gains `jumpToEnd` / `animateToEnd`, and arriving at the end runs `finish` — so `stop.completeIteration: true` becomes `stop: 'animateToEnd'` (an endless timeline takes the old stop word as its `finish`, which only a stop could reach; a finite one keeps its `finish`).
 
 ## <a id="pxs23"></a>PXS23 · 1.23 → 1.24
 
-The run model (dev-docs/plans/animation-state.brainstorm.md §0): the four buttons of the player box name the trigger lists and the actions — `start` → `startRun`, `stop` → `stopRun`, `pause` → `pauseRun`, `resume` → `resumeRun` (the handle's methods and the `playRun` prop's edges say the same) — and `actions.finish` moves beside `whenIdle` as `timeline.atEnd`: the clock's rule, not a button's. Every value is unchanged.
+The run model: the four buttons of the player box name the trigger lists and the actions — `start` → `startRun`, `stop` → `stopRun`, `pause` → `pauseRun`, `resume` → `resumeRun` (the handle's methods and the `playRun` prop's edges say the same) — and `actions.finish` moves beside `whenIdle` as `timeline.atEnd`: the clock's rule, not a button's. Every value is unchanged.
 
 ## <a id="pxs24"></a>PXS24 · 1.24 → 1.25
 
-Playback is the noun, and a built-in action is named `<state variable>.<verb>` (dev-docs/plans/animation-state.playback-noun.md, animation-state.playback-namespace.md): "start / stop / pause / resume playback" are the phrases of every media player, where "run" read as a verb — `startRun` → `playback.start`, `stopRun` → `playback.stop`, `pauseRun` → `playback.pause`, `resumeRun` → `playback.resume`, in the trigger lists and the action slots (the handle says `player.playback.start()`). The dot reserves the built-in names against custom ones. Every value is unchanged.
+Playback is the noun, and a built-in action is named `<state variable>.<verb>`: "start / stop / pause / resume playback" are the phrases of every media player, where "run" read as a verb — `startRun` → `playback.start`, `stopRun` → `playback.stop`, `pauseRun` → `playback.pause`, `resumeRun` → `playback.resume`, in the trigger lists and the action slots (the handle says `player.playback.start()`). The dot reserves the built-in names against custom ones. Every value is unchanged.
 
 ## <a id="pxs25"></a>PXS25 · 1.25 → 1.26
 
-State words and move words (dev-docs/plans/animation-state.feedback.2026-11-12.md): `playback.start` always plays from the start, so `actions["playback.start"]` leaves the file — its default `continue` becomes the new `playback.play` list for the events where the two differ (hover, click; `load` stays a start), and `jumpToStart` / `jumpToEnd` become plain starts. `timeline.atEnd` → `timeline.whenFinished` (the playback stays finished whatever it then shows), `actions.outOfView: jumpToStart` → `stop`, and the stop gains `animateToEndAndBack`.
+State words and move words: `playback.start` always plays from the start, so `actions["playback.start"]` leaves the file — its default `continue` becomes the new `playback.play` list for the events where the two differ (hover, click; `load` stays a start), and `jumpToStart` / `jumpToEnd` become plain starts. `timeline.atEnd` → `timeline.whenFinished` (the playback stays finished whatever it then shows), `actions.outOfView: jumpToStart` → `stop`, and the stop gains `animateToEndAndBack`.
 
 ## <a id="pxs26"></a>PXS26 · 1.26 → 1.27
 

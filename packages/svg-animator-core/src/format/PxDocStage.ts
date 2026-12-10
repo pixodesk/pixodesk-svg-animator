@@ -1,6 +1,6 @@
 // @px-area pipeline
 // ============================================================================
-// THE DOCUMENT STAGE STAMP (dev-docs/plans/prepare-document-pipeline.md)
+// THE DOCUMENT STAGE STAMP
 //
 // A document is lowered through ordered STAGES: `current` (version-migrated) → `checked`
 // (validated and repaired against the schema, every object type-stamped) → `resolved`

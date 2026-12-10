@@ -1,4 +1,4 @@
-// The cast family + type stamps (dev-docs/plans/schema-cast-and-stamps.md):
+// The cast family + type stamps:
 // castOrFix validates and repairs in one visit into a NEW, stamped tree; every later `is` / `cast*`
 // on that tree answers from the stamp without walking it.
 import { describe, expect, it } from 'vitest';

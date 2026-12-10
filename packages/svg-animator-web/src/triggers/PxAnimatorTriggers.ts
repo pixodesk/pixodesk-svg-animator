@@ -40,7 +40,7 @@ function triggerIssueCode(kind: PxTriggerIssueKind): PxDiagnosticCode {
 }
 
 /**
- * Wires a document's triggers to its root element (dev-docs/plans/playback-layers.md, layer 0).
+ * Wires a document's triggers to its root element.
  *
  * The triggers say only WHEN: event lists — the five buttons `timeline.start`, `timeline.play`, `timeline.stop`,
  * `timeline.pause` and `timeline.resume` (derived unless the file names it) — over the events `load`, `hoverIn`,

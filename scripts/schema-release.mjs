@@ -21,7 +21,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as core from '../packages/svg-animator-core/dist/index.js';
 import { parseSchemaChangeCodes } from './lib/schema-change-codes.mjs';
-// the field inventory and the bump rule are @internal — see dev-docs/reviews/api-surface-review.md §4
+// the field inventory and the bump rule are @internal
 import * as coreInternal from '../packages/svg-animator-core/dist/internal.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');

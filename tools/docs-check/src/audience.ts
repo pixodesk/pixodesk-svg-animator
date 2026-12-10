@@ -1,5 +1,4 @@
 // Who each export is for — the audience tag in the SOURCE, checked against the docs.
-// (dev-docs/reviews/api-surface-review.md §8; the tags themselves are stage A of its plan.)
 //
 // One release tag on every exported declaration is the single source of truth:
 //

@@ -5,8 +5,7 @@
  *---------------------------------------------------------------------------------------*/
 
 // ============================================================================
-// THE PLAY EXECUTOR — one implementation of the buttons for every driver
-// (dev-docs/plans/playback-layers.md, animation-state.brainstorm.md, animation-state.feedback.2026-11-12.md): the
+// THE PLAY EXECUTOR — one implementation of the buttons for every driver: the
 // `playback` prop, the triggers' event lists, the visibility gate and the imperative api all end up here.
 //
 // - The STATE is the executor's own: off · playing · paused · finished · returning. The engines cannot tell those

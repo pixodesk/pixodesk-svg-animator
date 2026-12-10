@@ -6,7 +6,7 @@
 // The triggers' lists are normalised by ONE helper (`resolveTriggers`) that every player calls; what an
 // ABSENT block means (`PX_PLAYBACK_DEFAULTS.startPlayback`) and what the actions and gate default to are stated once —
 // so a document with no triggers means the same thing on the web and on React Native
-// (SCHEMA-NAMING-REVIEW §2.1; dev-docs/plans/playback-layers.md).
+// (SCHEMA-NAMING-REVIEW §2.1).
 import { describe, expect, it } from 'vitest';
 import { describeSchema } from '../schema/PxSchema';
 import { actionRulesOf, allowedTriggerEvents, counterpartTriggerEvent, PxWhenFinished, derivedResume, PX_PLAYBACK_DEFAULTS, PxPlaybackState, PxTriggerAction, PxTriggerIssueKind, PxTriggerList, resolveActions, resolveGate, resolveTriggers, triggerActionFor, triggerEventList, triggerIssues, triggerListsEvent } from './PxAnimatorConstants';

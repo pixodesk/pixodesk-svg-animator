@@ -12,7 +12,6 @@
 // never returns null when forced — it only warns about unsupported attrs).
 //
 // Exported AS `bind` (PX_PLAYER_BIND) so the emitted `<script>` is identical across bundles.
-// See dev-docs/plans/prerendered-player-builds.md.
 // ============================================================================
 
 export { createPrerenderedWaapiAnimator as bind } from './engines/PxAnimatorBind';

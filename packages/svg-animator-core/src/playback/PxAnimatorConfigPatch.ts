@@ -187,8 +187,8 @@ function followsNothingHandedOver<TFollowed>(
 }
 
 /**
- * The playback-override prop every surface takes — `createSvgAnimationPlayer` and the three components
- * (dev-docs/plans/component-api.md D4, playback-layers.md): `timelineOptions`, a MERGE over the file's timeline
+ * The playback-override prop every surface takes — `createSvgAnimationPlayer` and the three components:
+ * `timelineOptions`, a MERGE over the file's timeline
  * ("options": corrections — `iterations`, `delay`, `playbackSpeed`, `whenStopped`, `whenOutOfView`). The `actions` list
  * travels with the other control props ({@link PxCommonControlProps}), a replacement. ONE definition (review §9).
  * `TFollowed`: what each surface's page code may hand over as `timelineOptions.follows` ({@link PxTimelineOptions}) —

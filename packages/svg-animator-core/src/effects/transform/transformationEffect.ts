@@ -74,8 +74,8 @@ export function applyTransformByEffect(node: PxNode, fx: PxTransformByEffect | u
 
 /**
  * The wire `effects.transformBy.scale` is a FACTOR (1.5 = 150%) in every form —
- * bare static, `{value:…}` and `{keyframes:…}` alike (one convention, see
- * dev-docs/schema-design.md I-3; the old bare-static PERCENT form is gone) — so no
+ * bare static, `{value:…}` and `{keyframes:…}` alike (one convention; the old
+ * bare-static PERCENT form is gone) — so no
  * normalization is needed any more. Kept as a named identity so the call site
  * still documents the convention decision.
  */

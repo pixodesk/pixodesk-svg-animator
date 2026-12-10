@@ -4,7 +4,7 @@
  *---------------------------------------------------------------------------------------*/
 
 /**
- * The playback override on `createSvgAnimationPlayer` (dev-docs/plans/component-api.md D4): `timelineOptions`
+ * The playback override on `createSvgAnimationPlayer`: `timelineOptions`
  * MERGES over the file's timing; with no `actions` the file's trigger drives, an object is the WHOLE
  * trigger to use instead.
  *

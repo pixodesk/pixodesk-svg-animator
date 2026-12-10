@@ -1,4 +1,4 @@
-// The `any` budget (first-use review §17c, dev-docs/plans/schema-cast-and-stamps.md): document data
+// The `any` budget (first-use review §17c): document data
 // is EARNED as a type — schema casts on the checked document — never declared `any`. Each package's
 // shipped source may hold at most its budget of explicit `any`; the budget is a RATCHET — when a
 // change removes some, lower the number here to the new count. It never goes up — and it is 0 now.

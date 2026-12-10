@@ -1,4 +1,4 @@
-// prepareDocument — the staged lowering pipeline (dev-docs/plans/prepare-document-pipeline.md).
+// prepareDocument — the staged lowering pipeline.
 // The stamp lives on the RESULT only (a non-enumerable Symbol): invisible to JSON / Object.keys /
 // validation, dropped by cloning, never written onto the input.
 import { describe, expect, it } from 'vitest';

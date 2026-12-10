@@ -15,7 +15,7 @@
 //
 // That is exactly what happened: `PxDefinitions` imported `PxLoopExtend` (one small const)
 // and the pre-rendered player builds ended up carrying 14 KB of validation code they never
-// call. See dev-docs/plans/prerendered-player-builds.md.
+// call.
 //
 // RULE: nothing in this file may import a VALUE from `PxAnimatorTypes`. Type-only imports
 // are fine — they are erased at build time and cannot create a runtime edge.
@@ -74,7 +74,7 @@ export const PX_DOCUMENT_ATTR_NAME = 'data-px-document';
 /** @internal */
 export const PX_ANIM_ATTR_NAME = '_px_animator';
 
-/** An interaction the trigger listens for (dev-docs/plans/component-api.md D5) — an OPEN list: a new
+/** An interaction the trigger listens for — an OPEN list: a new
  *  interaction is a new member, never a new key. `load` is the document being ready (the visibility gate
  *  still decides whether it may run). @public */
 export const PxTriggerEvent = {
@@ -306,8 +306,8 @@ export type PxIfInterrupted = typeof PxIfInterrupted[keyof typeof PxIfInterrupte
  *  list) and, for the one with settings, of `timeline.actions` (playback-layers.md, layers 0–1): `"timeline.start"` /
  *  `"timeline.stop"` bracket a PLAYBACK, `"timeline.pause"` / `"timeline.resume"` a FREEZE inside it, and
  *  `"timeline.play"` is start-or-carry-on (resumes a pause, turns a return around, starts otherwise);
- *  `player.timeline.start()` … press them from code. A dot marks a built-in action, `<state variable>.<verb>`
- *  (dev-docs/plans/animation-state.playback-namespace.md §3): a custom action name (layer 2) has none, so the two can
+ *  `player.timeline.start()` … press them from code. A dot marks a built-in action, `<state variable>.<verb>`;
+ *  a custom action name (layer 2) has none, so the two can
  *  never collide. `startRun` … in 1.24; `timeline.play` since 1.26. Read and write the keys through these constants —
  *  `triggers[PxTriggerList.startPlayback]` — never a spelled-out string. @public @advanced */
 export const PxTriggerList = {
@@ -381,7 +381,7 @@ export function counterpartTriggerEvent(event: PxTriggerEvent): PxTriggerEvent |
 }
 
 /*
- * TWO KINDS OF WORDS (schema 1.26, dev-docs/plans/animation-state.feedback.2026-11-12.md):
+ * TWO KINDS OF WORDS (schema 1.26):
  *   - STATE words change the playback state: `start` · `play` · `stop` · `pause` · `resume` (and the gate's `stop`).
  *   - MOVE words change only the picture — WHERE it goes and HOW:
  *
@@ -397,7 +397,7 @@ export function counterpartTriggerEvent(event: PxTriggerEvent): PxTriggerEvent |
  * WHY these words (`reset` / `rewind` / `restart` / `completeIteration` until 1.22): one destination word and one manner
  * word say what a reader had to look up — "reset to where?", "rewind how?", "complete what?".
  *
- * THE PLAYBACK (schema 1.25; dev-docs/plans/animation-state.playback-noun.md): one instance of the animation being in
+ * THE PLAYBACK (schema 1.25): one instance of the animation being in
  * effect — it begins with `timeline.start` (always from the start) or `timeline.play`, lasts while `playing` · `paused`
  * · `finished`, and is retired by `timeline.stop`. `off` = no playback. Reaching the end makes it `finished` whatever
  * `whenFinished` then shows (1.26): the state and the picture are two different things.
@@ -733,7 +733,7 @@ export function mayUseNativeScrollTimeline(engine: PxTimelineEngineSetting | und
  */
 export const PX_PLAYBACK_DEFAULTS = {
     // no `timeline.start`: an absent `actions` list, like an empty one, names NO event — nothing plays until something
-    // drives it; a file that plays by itself says `startPlayback: 'load'` (schema 1.17, dev-docs/reviews/schema-and-props--manual-review.md B2)
+    // drives it; a file that plays by itself says `startPlayback: 'load'` (schema 1.17)
     stopPlaybackBehavior: 'jumpToStart',
     whenFinished: 'hold',
     outOfViewBehavior: 'pause',
@@ -907,7 +907,7 @@ export interface PxAnyControlProps extends PxCommonControlProps {
      *  `playState` until 1.23). The readout is
      *  `timeline.getState()`: the request says `on`, the result says `playing` or `finished`. */
     playback?: PxPlayback;
-    // TODO (dev-docs/plans/component-api.md D4): `playUsingScrollTimeline?: PxScrollTimeline` — the scroll driver, a
+    // TODO: `playUsingScrollTimeline?: PxScrollTimeline` — the scroll driver, a
     // full scroll-driven timeline config, when scroll-driven playback lands. A driver is named by its verb: `play…`
     // when it plays, `show…` when it only shows a frame.
 }
@@ -1804,7 +1804,7 @@ export const PX_TEXT_CONTENT_ATTR = 'textContent';
 /** The DOM `class` attribute. A name we EMIT but do not own, so it is written through this
  *  constant rather than as an identifier — every other emitted attribute name reaches the
  *  DOM as a string, and `class` was the one exception, which is why the minifier renamed it
- *  to `ct` in the shipped bundles (dev-docs/plans/minification-boundary.md §1.1). */
+ *  to `ct` in the shipped bundles. */
 export const CLASS_ATTR = 'class';
 
 /** The DOM `transform` attribute, and the key the animation record uses for it. Both are
@@ -1944,8 +1944,8 @@ export function isPxDocument(doc: unknown): doc is PxDocument {
 export function getAnimatorConfig(doc: PxDocument): PxAnimatorRuntimeConfig | undefined {
     // A PREPARED document (stage ≥ resolved) carries its runtime view in the stamp — a plain
     // property read, same object every time, while the doc still holds the config object the view
-    // came from. Anything else derives FRESH on every call: no module state, no caches
-    // (dev-docs/plans/prepare-document-pipeline.md); hot paths prepare first.
+    // came from. Anything else derives FRESH on every call: no module state, no caches;
+    // hot paths prepare first.
     const trusted = trustedView(doc, prepOf(doc));
     return trusted ? trusted.view : deriveRuntimeView(doc);
 }

@@ -11,7 +11,7 @@
 // `js`. The exported SVG already contains every element: the payload is only
 // `animator.definitions` + `animator.bindings`, so the whole construction half of
 // the player (effects, materializers, DOM rendering, schema validation) is
-// unreachable and gets tree-shaken away. See dev-docs/plans/prerendered-player-builds.md.
+// unreachable and gets tree-shaken away.
 //
 // `createPrerenderedAnimator` is exported AS `bind` (PX_PLAYER_BIND) so the emitted
 // `<script>` — `Pixodesk.SvgAnimator.bind({"document": …})` — is byte-identical

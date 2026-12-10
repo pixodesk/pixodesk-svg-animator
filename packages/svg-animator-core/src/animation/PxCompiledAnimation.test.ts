@@ -3,7 +3,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-// The compiled animation layer (dev-docs/plans/compiled-animation-layer.md): the `plain` stage lowers
+// The compiled animation layer: the `plain` stage lowers
 // every `animate` entry to `{ kind, keyframes }` with explicit values, IN the document, and the result is
 // a valid document of the public schema — so a copy re-prepares like any input.
 

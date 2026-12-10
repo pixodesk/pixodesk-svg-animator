@@ -71,7 +71,7 @@ type AssertNever<T extends never> = T;
  * - `px-anim-enabled`                   — paused
  * - `px-anim-enabled px-anim-playing`   — playing
  *
- * The triggers are the JSON player's (dev-docs/plans/playback-layers.md): event lists — `timeline.start`, `timeline.play`,
+ * The triggers are the JSON player's: event lists — `timeline.start`, `timeline.play`,
  * `timeline.stop`, `timeline.pause` (`timeline.resume` is derived unless named) — over the events `load`, `hoverIn`,
  * `hoverOut`, `click`, read by the same state rule (core's `triggerActionFor`) and gated by the same visibility gate
  * (`createVisibilityGate`), so the two players cannot drift. No `actions`, `null` or an empty list: nothing

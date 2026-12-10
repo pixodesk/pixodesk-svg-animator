@@ -23,7 +23,7 @@ export const PKG_NPM_NAME: Record<Pkg, string> = {
  * The MAIN entry comes first: type text is printed against it. A package may ship further entry
  * points — `/engine`, the engine wiring for player authors (first-use review §23), and `/internal`,
  * which carries the `@internal` names the editor and the sibling packages need
- * (dev-docs/reviews/api-surface-review.md §4) — and the exports of ALL of them are
+ * — and the exports of ALL of them are
  * what the package exports, so the reference may still document an internal name and the audience
  * checks still see its tag.
  */
@@ -54,7 +54,7 @@ function markdownUnder(dir: string): Array<string> {
 
 /**
  * The public markdown files, relative to the repo root: the root README, everything under
- * `docs/`, and each package's README. Internal notes live in `dev-docs/` and are not covered.
+ * `docs/`, and each package's README.
  */
 export const DOC_FILES: ReadonlyArray<string> = [
     'README.md',

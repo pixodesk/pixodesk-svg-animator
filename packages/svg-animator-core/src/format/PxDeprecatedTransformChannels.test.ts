@@ -2,7 +2,7 @@
  * Copyright (c) Pixodesk LTD.
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
-// §6 (dev-docs/reviews/first-use-review.md): per-key transform channels (`animate.translate`,
+// Per-key transform channels (`animate.translate`,
 // `animate.rotate`, …) are DEPRECATED — still read (old migrated files carry them), but flagged,
 // because two of them on one node are last-write-wins. The record form `animate.transform`, or
 // `effects.transformBy` for independently-timed parts, is the spelling.

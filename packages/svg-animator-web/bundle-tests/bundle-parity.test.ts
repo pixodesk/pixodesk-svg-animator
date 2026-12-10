@@ -33,7 +33,7 @@ function stageOf(win: Window): HTMLElement {
 
 /**
  * Names that MUST survive minification, with what breaks when they do not.
- * See dev-docs/plans/minification-boundary.md §1.1 — all twelve were verified broken on 2026-09-08.
+ * All twelve were verified broken on 2026-09-08.
  */
 const BOUNDARY_NAMES: Array<{ name: string; why: string; createOnly?: boolean }> = [
     { name: 'doc',            why: 'create / bind option — the document is dropped' },

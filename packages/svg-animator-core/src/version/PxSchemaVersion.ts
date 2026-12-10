@@ -6,7 +6,6 @@
 
 // The player's schema version, alone in its own file: a bump is a one-line diff that nothing
 // else rides along with. It must stay import-free (the pre-rendered builds load it).
-// How and when to bump it: dev-docs/versioning.md.
 
 /**
  * THE PLAYER'S WIRE SCHEMA VERSION — the `a.b` of `svgRoot.animator.version`.

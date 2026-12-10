@@ -2,8 +2,7 @@
  * Copyright (c) Pixodesk LTD.
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
-// §10 (dev-docs/reviews/first-use-review.md) + D5 (dev-docs/plans/component-api.md) + the playback model
-// (dev-docs/plans/animation-state.brainstorm.md): `playback` names the lever's POSITION — `off` · `on` · `paused`; a
+// The playback model: `playback` names the lever's POSITION — `off` · `on` · `paused`; a
 // change between two positions presses one or two of the buttons. HOW a stop moves the playhead is the timeline's own
 // (`actions["timeline.stop"]`, `whenFinished` — jump / animate to the start or the end) and lives in ONE executor that the
 // prop, the trigger's event lists, the visibility gate and the imperative api share. 1.26

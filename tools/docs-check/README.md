@@ -27,7 +27,7 @@ wrong`, and usually what to write.
 
 `DOC_FILES` in [`src/config.ts`](./src/config.ts): the root `README.md`, **every `.md` under
 `docs/`** (found by walking the directory, so a new page is covered the day it is added), and each
-package's `README.md`. Internal notes live in `dev-docs/` and are not covered.
+package's `README.md`.
 
 ## Links
 

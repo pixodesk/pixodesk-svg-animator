@@ -2,7 +2,7 @@
  * Copyright (c) Pixodesk LTD.
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
-// The document's `animator` is typed as WRITTEN (dev-docs/reviews/first-use-review.md §3): a flat playback key at its
+// The document's `animator` is typed as WRITTEN: a flat playback key at its
 // root (`duration`, `trigger`, …) does not type-check, because the player drops it. The flat runtime view the players
 // read is `PxAnimatorRuntimeConfig` — what `getAnimatorConfig` returns.
 // The type half of this guard runs in `pnpm typecheck` (an unused `@ts-expect-error` is an error there).

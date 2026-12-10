@@ -2,8 +2,8 @@
  * Copyright (c) Pixodesk LTD.
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
-// The behaviour contract the names alone do not settle (dev-docs/reviews/schema-and-props--improvements.md §0,
-// docs/library/playback-and-triggers.md "The contract"): one test per row that lives in the web engines.
+// The behaviour contract the names alone do not settle (docs/library/playback-and-triggers.md
+// "The contract"): one test per row that lives in the web engines.
 // The executor's rows (stop reaching the end runs finish, the state during a move) are core's PxDeclarativePlayback.test.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSvgAnimationPlayer } from '../index';

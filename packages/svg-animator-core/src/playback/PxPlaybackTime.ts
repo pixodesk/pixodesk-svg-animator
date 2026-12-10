@@ -20,7 +20,7 @@ import { PxPlaybackDirection } from '../format/PxAnimatorConstants';
 //
 //   - the engines keep ONE clock, run ms from the start of the whole playback (`getTotalTime`), and the
 //     per-iteration reads every player exposes (`getCurrentTime`, the frame on screen) are derived
-//     from it here, once (dev-docs/reviews/schema-and-props--manual-review.md A5);
+//     from it here, once;
 //   - a seek clamps to [0, seekCeilingMs];
 //   - a speed of 0 is rejected everywhere, with this one message.
 

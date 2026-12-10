@@ -145,8 +145,8 @@ function mapAnimatable<T extends PxKeyframeValue>(raw: PxAnimatable<T>, valueSch
  * Per-copy scale: per-axis geometric compounding `s^i`.
  *
  * The wire carries repeater.scale as a FACTOR (0.85 = 85%) in EVERY form — bare
- * static, `{value:…}` and `{keyframes:…}` alike (one convention, see
- * dev-docs/schema-design.md I-3; the old bare-static PERCENT form is gone). Output is
+ * static, `{value:…}` and `{keyframes:…}` alike (one convention; the old
+ * bare-static PERCENT form is gone). Output is
  * emitted as `{value:…}` / keyframes in the same 1.0-units, so it also bypasses
  * `applyTransformByEffect.normalizeScale` untouched.
  */

@@ -24,7 +24,7 @@ export { generateNewIds };
 
 /**
  * The engine api of a prepared document: planned into flows when it has any (`bindPlanned`), each one-timeline
- * document bound by `bindWithEngineChoice` — shared with the pre-rendered builds (dev-docs/plans/prerendered-player-builds.md).
+ * document bound by `bindWithEngineChoice` — shared with the pre-rendered builds.
  */
 function createAnimatorFromConfig(
     doc: PxDocument,
@@ -94,7 +94,7 @@ function createAnimatorImpl(
 
     // The boundary diagnostic, STRICT: if a consumer's build mangled property names, the keys
     // reaching us are unrecognizable and this says so, instead of the animation silently rendering
-    // nothing (dev-docs/plans/minification-boundary.md §3). On the checked copy, which keeps unknown
+    // nothing. On the checked copy, which keeps unknown
     // keys and has its invalid values already repaired and reported above — so it names exactly the
     // keys this build does not know. Through the player's channel: `onWarning` gets it, `suppressWarnings` mutes it.
     reportDocumentDiagnostics(doc, '[PxAnimator] createSvgAnimationPlayer', diag);

@@ -488,7 +488,7 @@ export type PxTransformValue = PxInfer<typeof PxTransformValueSchema>;
 
 
 // ============================================================================
-// COMPILED ANIMATION — the low layer (dev-docs/plans/compiled-animation-layer.md)
+// COMPILED ANIMATION — the low layer
 // ============================================================================
 //
 // What the `plain` stage lowers every `animate` entry to, and what the engines play. The same
@@ -655,7 +655,7 @@ export type PxElementAnimation = PxInfer<typeof PxElementAnimationSchema>;
 // ============================================================================
 
 /**
- * WHEN — which interactions call the built-in actions (dev-docs/plans/playback-layers.md, layer 0). Lists of
+ * WHEN — which interactions call the built-in actions. Lists of
  * events from the OPEN vocabulary {@link PxTriggerEvent}; each a single event or several, like `animate`'s
  * references. The state rule, over stopped · playing · paused: `start` acts when stopped, `pause` when playing,
  * `resume` when paused, `stop` when playing or paused — so `click` in `start` and `pause` toggles through all
@@ -663,7 +663,7 @@ export type PxElementAnimation = PxInfer<typeof PxElementAnimationSchema>;
  * DERIVED when the file does not name it ({@link derivedResume}). HOW a stop looks is the timeline's `whenStopped`
  * (or an entry's own `behavior`): the entries say only WHEN.
  *
- * WHY THESE NAMES (outside reviews, 2026-10/11; the playback, 2026-11-10 — dev-docs/plans/animation-state.brainstorm.md):
+ * WHY THESE NAMES (outside reviews, 2026-10/11; the playback, 2026-11-10):
  * `actions` (`actionTriggers` until 1.29) — one list for everything that happens on an event: each entry names a BUTTON
  * an event presses. The four playback actions ARE the handle's
  * methods (`timeline.start()` / `timeline.stop()` / `timeline.pause()` / `timeline.resume()`) and the edges of the components' `playback`
@@ -2248,7 +2248,7 @@ export type PxStrokeTrimEffect = PxInfer<typeof PxStrokeTrimEffectSchema>;
 const _ck_PxStrokeTrimEffect: KeysMatch<PxStrokeTrimEffect, _PxStrokeTrimEffect> = true;
 
 
-/** Ref-attr naming rule (see editor dev-docs/schema-design.md): `source` = ref to an EXTERNAL element
+/** Ref-attr naming rule: `source` = ref to an EXTERNAL element
  *  (clone/maskedBy/retime); `coreId` = a unit's own survivor; `partOf` = a derived node's host.
  *
  *  `<use>` retime: pure timing — the source ref lives ONCE, on the parent `clone.source`
@@ -2913,7 +2913,7 @@ export const PxNodeBaseSchema = px.openObject({
     // `type` is taken by the tag name, so the attribute travels here and the renderer puts
     // it back (`PxAnimatorDOM.renderNode`, `PxRnRender`). Declared here — not merely
     // documented — because a wire key that is not in a schema is invisible to the
-    // minifier's reserve list and gets renamed (dev-docs/plans/minification-boundary.md §1.1).
+    // minifier's reserve list and gets renamed.
     domType: px.string().optional(),
     // Text content of a `<text>` / `<tspan>`. Declared, so a non-string value is a schema error
     // and the minifier reserves the key; `text` is NOT an alias for it and is not read anywhere.
@@ -3074,7 +3074,7 @@ export function toPxDocument(doc: PxDocumentJson): PxDocument {
 // API INTERFACES
 // ============================================================================
 
-// -- Callbacks: one chain, three levels (API review §9, §5; dev-docs/reviews/api-surface-review.md §26.1) ----------------------------
+// -- Callbacks: one chain, three levels (API review §9, §5) ----------------------------
 //
 //   PxDiagnosticsConfig          onWarning / onError / suppressWarnings / suppressErrors   — what `createDiagnostics` reads
 //   PxEngineCallbacks            + onPlay / onPause / onFinish / onDestroy   — what an ENGINE takes (its raw clock signals)
@@ -3254,7 +3254,7 @@ const _ck_PxBezierPath: KeysMatch<PxBezierPath, _PxBezierPath> = true; // the ke
 // @px-area entry
 /**
  * `player.playback` — everything a page does to the animation: the buttons, the state, the seeks, both clocks and the
- * speed (dev-docs/plans/animation-state.playback-namespace.md §2, animation-state.feedback.2026-11-12.md). ONE object per
+ * speed. ONE object per
  * player, the same on every read, made of closures — `const { start } = player.playback` works. Calls made before the
  * document is ready are queued; after `destroy()` every call is a no-op. (Flat on the player until 1.25; `playOnce()`,
  * `jumpToStart()` and `jumpToEnd()` until 1.25 — a one-iteration timeline and `start()`, `stop()`, `setCurrentProgress()`
@@ -3430,7 +3430,7 @@ export type PxAnimationPlayerHandle = Omit<PxAnimationPlayerApi, 'isReady' | 'ge
 export type PxPlaybackListeners = Pick<PxAnimationPlayerCallbacks, 'onPlaybackStart' | 'onPlaybackStop' | 'onPlaybackPause' | 'onPlaybackResume' | 'onPlaybackFinish' | 'onFlowStepChange'>;
 
 /**
- * The player's ONE executor of the buttons (dev-docs/plans/playback-layers.md, animation-state.brainstorm.md) — what
+ * The player's ONE executor of the buttons — what
  * the `actions` entries, the `playback` prop and the api's methods all call. It performs the timeline's `whenStopped`
  * and `whenFinished` on the engine, owns the states the engines cannot report — paused (resumable)
  * versus off, finished, returning — and tells the playback events.

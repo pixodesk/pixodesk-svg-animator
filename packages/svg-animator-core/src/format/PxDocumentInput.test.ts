@@ -2,7 +2,7 @@
  * Copyright (c) Pixodesk LTD.
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
-// §5 (dev-docs/reviews/first-use-review.md): `import animation from './animation.json'` types
+// `import animation from './animation.json'` types
 // every literal as `string` and every tuple as an array, so the STRICT wire type rejects the
 // get-started snippet. The `doc` inputs take `PxDocumentJson` (the widened shape) instead and
 // the runtime validates values as always. The type half runs in `pnpm typecheck`.

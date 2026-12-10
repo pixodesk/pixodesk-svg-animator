@@ -1,14 +1,13 @@
 // @px-area pipeline
 // ============================================================================
 // prepareDocument — ONE staged, immutable lowering pipeline
-// (dev-docs/plans/prepare-document-pipeline.md; first-use review §17a).
+// (first-use review §17a).
 //
 // A raw document is lowered through ordered stages, each a pure doc → new-doc step; the
 // result carries a stage stamp (see PxDocStage) and is trusted by later calls:
 //     current   — version-migrated to the schema this build reads
 //     checked   — validated and repaired against the schema in ONE visit, every object
 //                 type-stamped: later `Schema.cast*` reads answer from the stamps
-//                 (dev-docs/plans/schema-cast-and-stamps.md)
 //     resolved  — the animator config's runtime view computed once and attached
 //     plain     — effects/loops/motion-paths/<use>/rest poses materialized for an ENGINE;
 //                 directly consumable by WAAPI or the frame loop

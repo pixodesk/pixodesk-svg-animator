@@ -21,5 +21,4 @@ Conventions:
 - The four `index*.ts` files stay at the root: `tsup.config.ts` names them literally, and the
   `e2e:fixtures` scripts copy their built outputs by filename.
 - Tests sit beside the code they test, as `*.test.ts`; `index.test.ts` covers the public surface.
-- Keep the pre-rendered entries lean: they must not pull in `animator/` or core's schema engine
-  (see `dev-docs/plans/prerendered-player-builds.md`).
+- Keep the pre-rendered entries lean: they must not pull in `animator/` or core's schema engine.
