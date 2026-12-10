@@ -55,7 +55,7 @@ export { renderPxTree } from './render/PxRenderTree';
 export type { PxElementFactory, PxElementSpec } from './render/PxRenderTree';
 export { materializeMotionPathInPropAnim } from './materialize/PxMotionPath';
 export { createDiagnostics } from './playback/PxDiagnostics';
-export { isScrollTimeline, scrollDefaultMoments, scrollMomentFor, scrollMomentU, scrollOffsetProgress, scrollResolveAxis, scrollTotalDurationMs, scrollViewProgress } from './playback/PxScrollMath';
+export { isScrollTimeline, scrollDefaultMoments, scrollMomentFor, scrollMomentU, scrollOffsetProgress, scrollResolveAxis, scrollSmoothedStep, scrollTotalDurationMs, scrollViewProgress } from './playback/PxScrollMath';
 // An element or a ref in `timelineOptions.follows`, taken out before the merge — web, React and Vue share the rule.
 export { takeFollowedOut, type PxFollowedTakenOut } from './playback/PxAnimatorConfigPatch';
 export { PX_UNKNOWN_KEY_ERROR } from './schema/PxSchema';

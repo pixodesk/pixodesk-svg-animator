@@ -119,8 +119,13 @@ describe('formula functions (1.45)', () => {
     });
 
     it('forms list each way of writing a function', () => {
-        expect(formulaFunctionForms(formulaFunctionOf('min')!)).toEqual(['min(a, b, …)']);
-        expect(formulaFunctionForms(formulaFunctionOf('round')!)).toEqual(['round(value)', 'round(value, step)']);
+        const formsOf = (name: string): Array<string> => {
+            const fn = formulaFunctionOf(name);
+            if (!fn) throw new Error('no function ' + name);
+            return formulaFunctionForms(fn);
+        };
+        expect(formsOf('min')).toEqual(['min(a, b, …)']);
+        expect(formsOf('round')).toEqual(['round(value)', 'round(value, step)']);
     });
 });
 

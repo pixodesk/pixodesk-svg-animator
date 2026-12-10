@@ -29,7 +29,7 @@
 import { followsElement, PxDiagnosticCode, PxDiagnosticKind, PxHoldAt, PxScrollAxis, PxScrollFollows, PxScrollMoment, PX_SCROLL_MOMENT_ORDER, type PxAnimatorRuntimeConfig, type PxDiagnostics } from '@pixodesk/svg-animator-core';
 import { isNativeForced } from '@pixodesk/svg-animator-core/engine';
 import type { PxNativeRangeOffset } from '../shared/PxAnimatorWebTypes';
-import { clampShare, createDiagnostics, cssRangeOfMoment, isScrollTimeline, scrollMomentFor, scrollOffsetProgress, scrollResolveAxis, scrollViewProgress, type PxCssRangeName, type PxScrollMomentSettings, type PxScrollSettings } from '@pixodesk/svg-animator-core/internal';
+import { clampShare, createDiagnostics, cssRangeOfMoment, isScrollTimeline, scrollMomentFor, scrollOffsetProgress, scrollResolveAxis, scrollSmoothedStep, scrollViewProgress, type PxCssRangeName, type PxScrollMomentSettings, type PxScrollSettings } from '@pixodesk/svg-animator-core/internal';
 
 
 // ── What is followed ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -271,10 +271,6 @@ export interface PxScrollDriver {
 /** "Near the screen" for the per-frame measuring (D8): within one screen of it, on every side. */
 const NEAR_SCREEN_MARGIN = '100%';
 
-/** An exponential ease only approaches its target: the last sliver (0.1 % of progress — 1 ms of a 1 s animation) is
- *  snapped, so the frame loop ends instead of idling. */
-const SETTLE_EPSILON = 0.001;
-
 /** Progress of an element's place on its screen. `pageScrolls`: the screen is the viewport (`documentElement.client*`
  *  excludes the scrollbars, `window.inner*` does not). */
 function elementProgress(followed: Element, screen: Element, pageScrolls: boolean, axis: 'x' | 'y', scroll: PxScrollSettings): number {
@@ -340,8 +336,7 @@ export function createScrollDriver(
     const show = (progress: number): void => { shown = progress; onProgress(progress); };
     const eased = (from: number, target: number, nowMs: number): number => {
         const dtSec = lastFrameMs ? Math.min(0.1, (nowMs - lastFrameMs) / 1000) : 1 / 60;
-        const next = from + (target - from) * (1 - Math.exp(-dtSec / smoothingSec));
-        return Math.abs(target - next) < SETTLE_EPSILON ? target : next;   // land exactly
+        return scrollSmoothedStep(from, target, dtSec, smoothingSec);   // lands exactly near the target
     };
     const frame = (nowMs: number): void => {
         frameId = null;

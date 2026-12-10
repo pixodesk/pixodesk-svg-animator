@@ -125,3 +125,18 @@ export function scrollResolveAxis(axis: PxScrollAxis | undefined, writingMode: s
     const verticalWriting = !!writingMode && writingMode.startsWith('vertical');
     return verticalWriting ? 'x' : 'y';
 }
+
+/** An exponential ease only approaches its target: the last sliver (0.1 % of progress — 1 ms of a 1 s animation) is
+ *  snapped, so a frame loop ends instead of idling. */
+const SMOOTHING_SETTLE = 0.001;
+
+/**
+ * One step of `smoothing` (GSAP's `scrub: <seconds>`): the shown progress chases the measured one over `dtSec`,
+ * frame-rate independent, and lands exactly once it is near. `smoothingSec` ≤ 0 → the target at once.
+ * @internal
+ */
+export function scrollSmoothedStep(shown: number, target: number, dtSec: number, smoothingSec: number): number {
+    if (smoothingSec <= 0) return target;
+    const next = shown + (target - shown) * (1 - Math.exp(-dtSec / smoothingSec));
+    return Math.abs(target - next) < SMOOTHING_SETTLE ? target : next;
+}

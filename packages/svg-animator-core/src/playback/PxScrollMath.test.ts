@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { cssRangeOfMoment, PxScrollMoment, type PxScrollSettings } from '../format/PxAnimatorConstants';
 import {
     isScrollTimeline, scrollMomentFor, scrollMomentU, scrollOffsetProgress, scrollResolveAxis,
-    scrollTotalDurationMs, scrollViewProgress,
+    scrollTotalDurationMs, scrollViewProgress, scrollSmoothedStep,
 } from './PxScrollMath';
 
 
@@ -175,5 +175,17 @@ describe('config helpers', () => {
         expect(scrollTotalDurationMs({ duration: 2000, iterations: 3 })).toBe(6000);
         expect(scrollTotalDurationMs({ duration: 2000, iterations: 'infinite' })).toBe(2000);
         expect(scrollTotalDurationMs({})).toBe(1000);   // PX_DEFAULT_DURATION_MS
+    });
+});
+
+describe('scrollSmoothedStep — smoothing', () => {
+    it('chases the target, frame-rate independent, and lands exactly', () => {
+        expect(scrollSmoothedStep(0, 1, 1 / 60, 0)).toBe(1);   // no smoothing: at once
+        const one = scrollSmoothedStep(0, 1, 0.1, 0.5);
+        expect(one).toBeGreaterThan(0);
+        expect(one).toBeLessThan(1);
+        // two half steps = one whole step
+        expect(scrollSmoothedStep(scrollSmoothedStep(0, 1, 0.05, 0.5), 1, 0.05, 0.5)).toBeCloseTo(one, 9);
+        expect(scrollSmoothedStep(0.9995, 1, 1 / 60, 0.5)).toBe(1);   // the last sliver snaps
     });
 });
