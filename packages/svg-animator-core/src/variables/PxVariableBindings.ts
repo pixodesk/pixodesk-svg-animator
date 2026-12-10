@@ -18,6 +18,7 @@ import { PxVariableType } from '../format/PxAnimatorConstants';
 import { PxEffectsSchema, PxShowOneChildEffectSchema, PxShowOneChildWhenSchema, type PxDocument, type PxNode, type PxVariableDefinition } from '../format/PxAnimatorTypes';
 import { schemaKeys } from '../schema/PxSchema';
 import { isBindingText, PxFormulaResultType, PxVariableBinding, type PxVariableReader, type PxVariableValue } from './PxFormula';
+import { PX_RANDOM_BASE_VARIABLE } from './PxFormulaFunctions';
 
 /** Node keys a binding never stands in. @internal */
 const STRUCTURAL_NODE_KEYS: ReadonlySet<string> = new Set(['type', 'id', 'children', 'animate', 'meta', 'animator', 'domType']);
@@ -84,6 +85,11 @@ function hasOnlyShow(effects: unknown): boolean {
 /** A stable key for a node path — `""` for the root, `"0/2"` for the root's first child's third child. @internal */
 export function nodeKeyOf(nodePath: ReadonlyArray<number>): string {
     return nodePath.join('/');
+}
+
+/** The place a site's binding stands — the node and the key path; what `random()` keeps its number for (1.45). @internal */
+export function bindingPlaceOf(site: Pick<PxBindingSite, 'nodePath' | 'keyPath'>): string {
+    return nodeKeyOf(site.nodePath) + ':' + site.keyPath.join('.');
 }
 
 /** Every binding in the document, in tree order. @public @advanced */
@@ -168,7 +174,7 @@ export function resolveVariableBindings(doc: PxDocument, sites: ReadonlyArray<Px
             copy.setAt(node, site.keyPath, animated);
             continue;
         }
-        const value = site.binding?.evaluate(options.read);
+        const value = site.binding?.evaluate(options.read, bindingPlaceOf(site));
 
         // CSS delivery: `fill: var(--bg, value)` in the style, the attribute itself dropped
         const cssProperty = name !== undefined ? options.cssPropertyOf?.(name) : undefined;
@@ -296,6 +302,8 @@ export const PxPredefinedVariable = {
     playbackIterationProgress: 'player.timeline.iterationProgress',
     prefersReducedMotion:     'player.prefers.reducedMotion',
     prefersColorScheme:       'player.prefers.colorScheme',
+    /** A number 0 – 1 the player picks once when it starts — what every `random()` starts from (1.45). */
+    random:                   PX_RANDOM_BASE_VARIABLE,
 } as const;
 export type PxPredefinedVariable = typeof PxPredefinedVariable[keyof typeof PxPredefinedVariable];
 
@@ -322,7 +330,11 @@ export const PX_PREDEFINED_VARIABLES: ReadonlyArray<PxPredefinedDefinition> = [
     { name: PxPredefinedVariable.playbackIterationProgress, type: PxVariableType.number, defaultValue: () => 0 },
     { name: PxPredefinedVariable.prefersReducedMotion, type: PxVariableType.boolean, defaultValue: () => false },
     { name: PxPredefinedVariable.prefersColorScheme, type: PxVariableType.string, defaultValue: () => 'light' },
+    { name: PxPredefinedVariable.random, type: PxVariableType.number, defaultValue: () => PX_RANDOM_BASE_DEFAULT },
 ];
+
+/** `player.random` where no player picks one — an editor's canvas, a baked export (1.45). @internal */
+export const PX_RANDOM_BASE_DEFAULT = 0.5;
 
 /** The predefined definition of a name, or `undefined`. @internal */
 export function predefinedVariableOf(name: string): PxPredefinedDefinition | undefined {

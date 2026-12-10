@@ -1455,5 +1455,12 @@
    "effects.showOneChild.when.index"
   ],
   "note": "PXS43 — 1.43 → 1.44 (2026-12-09): Show one child counts its children as a designer's layer list shows them — `effects.showOneChild.when.position`: `1` the child drawn on top (the LAST in `children`), `2` the one under it, …; default `1`. `when.index` until now: `0` the first in `children` — the bottom of the list. A 1.43 file converts on read: with `n` children, `position = n − index` (a number, every keyframe's value; a binding as `calc(n - …)`; no index — `n`). A pre-rendered binding that lists no options cannot be counted: its index goes. Down to 1.43: the same the other way."
+ },
+ {
+  "version": "1.45",
+  "date": "2026-12-10",
+  "added": [],
+  "removed": [],
+  "note": "PXS44 — 1.44 → 1.45 (2026-12-10): a formula (`calc(…)`) may call functions — `min` `max` `clamp` `round` `floor` `ceil` `abs` `sign` `mod` `sqrt` `pow` `exp` `log` `hypot` · `sin` `cos` `tan` `asin` `acos` `atan` `atan2` (angles in degrees, as `rotate`) · `mix` `map` · `random` — and read the constant `pi`; the predefined variable `player.random` is what every `random()` starts from. Nothing in a 1.44 file changes. Down to 1.44: refused when a formula uses any of it."
  }
 ]

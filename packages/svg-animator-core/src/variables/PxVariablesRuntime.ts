@@ -27,7 +27,7 @@ import { deepEquals } from '../util/PxDeepEquals';
 import { isVariableName, type PxVariableValue } from './PxFormula';
 import {
     collectBindingSites, cssDeliverableKey, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, nodeAtPath,
-    predefinedVariableOf, resolveVariableBindings, variableValueFits, viewBoxCenterOf, type PxBindingSite,
+    predefinedVariableOf, PxPredefinedVariable, resolveVariableBindings, variableValueFits, viewBoxCenterOf, type PxBindingSite,
 } from './PxVariableBindings';
 
 /** The variables options every surface takes — the web player's, and the components' props. @public */
@@ -108,6 +108,8 @@ export class PxVariablesRuntime {
         this.source = prepareDocument(document, { stage: PxDocStage.current });
         this.sites = collectBindingSites(this.source);
         this.viewBoxCenter = viewBoxCenterOf(this.source);
+        // the base of every random() — picked once, kept for the player's life (1.45)
+        this.live.set(PxPredefinedVariable.random, Math.random());
 
         const defs = getAnimatorConfig(this.source)?.definitions;
         for (const [name, definition] of Object.entries(defs?.variables ?? {})) {

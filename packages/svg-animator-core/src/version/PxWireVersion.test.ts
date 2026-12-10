@@ -637,7 +637,7 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.44.0',
+                version: '1.45.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -760,7 +760,7 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.44.0',
+                version: '1.45.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },

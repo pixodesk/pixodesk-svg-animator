@@ -25,4 +25,4 @@
  * machinery only.
  * @internal
  */
-export const PX_WIRE_SCHEMA_VERSION = '1.44';
+export const PX_WIRE_SCHEMA_VERSION = '1.45';

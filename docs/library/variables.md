@@ -297,6 +297,7 @@ The player provides some variables itself, all named `player.…` — the table 
 | `player.pointer` · `.x` · `.y` · `.over` · `.down` | pointer events on the rendered drawing, in `viewBox` coordinates; the last position is kept when the pointer leaves | not yet — the defaults |
 | `player.timeline.currentTime` · `.currentProgress` · `.iterationProgress` | on every frame while it plays | not yet |
 | `player.prefers.reducedMotion` · `.colorScheme` | the system's media queries, followed live | not yet |
+| `player.random` | picked once when the player starts | the same |
 
 - The player listens only for what the document uses: no pointer listener on a file that never reads
   `player.pointer`.
@@ -406,7 +407,7 @@ The mistakes the player reports, once each — the full text is on the
 |---|---|
 | The pre-rendered `bind` (an SVG + JS export) | `player.variables` reads the file's declarations and stores values, but does not draw them — the export wrote the values in |
 | React Native | a change compiles the document again; no `cssVariables`; the predefined variables are not fed yet |
-| A formula has no functions | operators only — `+ - * /`, comparisons, `and` · `or` · `not`, `a ? b : c` ([the format page](../format/README.md#bindings--varname-and-calc)); no `min()` / `round()` yet. A formula is never delivered as CSS |
+| A formula is never delivered as CSS | operators and [functions](../format/README.md#functions) are computed by the player; `cssVariables` delivers only a bare `var(name)` |
 | Text that must literally read `var(x)` | cannot be written — it is read as a binding |
 | An animated default bound to an item of a pair or a transform part | shows its first keyframe — only a whole attribute or a whole effect setting animates |
 | A rebuild while the playback is finished | comes back paused at the last frame |
@@ -432,6 +433,23 @@ it — the web player, the components and React Native each hold one and draw wh
 in one `setVariables`, a `reset` for each name that left the prop. React, Vue and React Native all call it. The
 binding grammar itself — parsing, evaluating, renaming — is on the format page:
 [Variables in a tool of your own](../format/README.md#variables-in-a-tool-of-your-own).
+
+### Formulas in an editor of your own
+
+What an input that edits a formula needs is exported from `@pixodesk/svg-animator-core/engine` too (schema 1.45):
+
+- `formulaTokens(text)` cuts any text — one that does not parse too — into `PxFormulaToken`s: a `PxFormulaTokenKind`
+  and a span each, enough to colour it and to tell what stands before the cursor.
+- A mistake comes placed: `PxVariableBinding.parse(text).problem` and the problems of `resultType(typeOf, problems)` are
+  `PxFormulaProblem`s — the words, and a `PxFormulaSpan` of the binding text to underline. Every node the parser makes
+  carries its span.
+- `PX_FORMULA_FUNCTIONS` is the one function table — each `PxFormulaFunction` has its name (`PxFormulaFunctionName`), its
+  `PxFormulaParam`s, the kind it gives, a line of help and an example. `formulaFunctionOf(name)` finds one,
+  `formulaFunctionForms(fn)` writes its forms, `formulaFunctionParamAt(fn, index)` names the argument at the cursor and
+  `formulaFunctionTakes(fn, count)` checks a count.
+- In the tree a call is a `PxFormulaCall` and `pi` a `PxFormulaConstant`. Evaluate with the place the binding stands
+  (`binding.evaluate(read, place)`): `random()` gives one number per place, from `PX_RANDOM_BASE_VARIABLE`
+  (`player.random`).
 
 ## Why these names
 

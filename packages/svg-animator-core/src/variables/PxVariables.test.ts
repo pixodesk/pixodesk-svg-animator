@@ -13,7 +13,7 @@ import { PxDocStage } from '../format/PxDocStage';
 import { prepareDocument } from '../pipeline/PxPrepareDocument';
 import { createDiagnostics } from '../playback/PxDiagnostics';
 import { PxDiagnosticCode } from '../playback/PxDiagnosticCode';
-import { isBindingText, isVariableName, PxFormulaResultType, PxVariableBinding, renameInBinding, type PxVariableValue } from './PxFormula';
+import { isBindingText, isVariableName, PxFormulaResultType, PxVariableBinding, renameInBinding, type PxFormulaProblem, type PxVariableValue } from './PxFormula';
 import { collectBindingSites, formulaResultTypeOf, nodeAtPath, PX_VARIABLE_NODE_MARK, PxPredefinedVariable, resolveVariableBindings, variableValueFits } from './PxVariableBindings';
 import { PxVariablesRuntime } from './PxVariablesRuntime';
 import { untyped } from '../effects/effectTestKit';
@@ -187,7 +187,7 @@ describe('calc(…) — comparisons, and · or · not, a choice, text and true /
     it('the kind of the result is told without evaluating — and what is wrong, operator by operator', () => {
         const kinds = new Map<string, PxFormulaResultType>([['x', PxFormulaResultType.number], ['on', PxFormulaResultType.boolean],
             ['bg', PxFormulaResultType.string], ['at', PxFormulaResultType.list]]);
-        const check = (text: string) => { const problems: Array<string> = []; return { kind: parse(text).resultType(n => kinds.get(n), problems), problems }; };
+        const check = (text: string) => { const problems: Array<PxFormulaProblem> = []; const kind = parse(text).resultType(n => kinds.get(n), problems); return { kind, problems: problems.map(p => p.message) }; };
 
         expect(check('calc(var(x) + 1)')).toEqual({ kind: 'number', problems: [] });
         expect(check('calc(var(x) > 1)')).toEqual({ kind: 'boolean', problems: [] });

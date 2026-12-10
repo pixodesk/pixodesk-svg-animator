@@ -1219,7 +1219,7 @@ A **binding** is a static value written as a reference instead of the value itse
 |---|---|
 | `"var(bg)"` | the variable's value, whatever its type |
 | `"var(player.pointer)"` | a [predefined variable](#predefined-variables--player) — nothing to declare |
-| `"calc(var(size) / 2)"` | a number computed from variables: numbers, `var(name)`, `+ - * /`, brackets and a leading minus |
+| `"calc(var(size) / 2)"` | a number computed from variables: numbers, `var(name)`, `+ - * /`, brackets, a leading minus and [functions](#functions) — `"calc(max(var(size), 10))"` |
 | `"calc(var(big) ? 40 : 20)"` | one of two values, picked by a condition — numbers here, but a colour or a text works the same: `"calc(var(mode) == 'dark' ? '#000' : var(bg))"` |
 | `"calc(var(progress) >= 1 and not var(muted))"` | true or false, from comparisons joined with `and` · `or` · `not` |
 
@@ -1242,10 +1242,53 @@ What a formula is made of — each operator reads its own kind of value:
 | `a == b` · `a != b` | two numbers, two texts or two true-or-false → true-or-false. Never two lists, never two kinds |
 | `a < b` · `a <= b` · `a > b` · `a >= b` | two numbers → true-or-false. They do not chain — no `a < b < c` |
 | `a + b` · `a - b` · `a * b` · `a / b` · `-a` | numbers → a number |
-| `12.5` · `'text'` · `true` · `false` · `var(name)` · `( … )` | text stands in single quotes; a quote or a backslash inside follows a backslash — `'it\'s'` |
+| `12.5` · `'text'` · `true` · `false` · `pi` · `var(name)` · `( … )` | text stands in single quotes; a quote or a backslash inside follows a backslash — `'it\'s'` |
+| `max(a, b)` · `clamp(0, var(x), 1)` · `random()` | a function's arguments → what the [table below](#functions) says |
 
 The words are `and`, `or`, `not` and `==` — `&&`, `||`, `!` and a single `=` do not parse, and the error says what to
-write. There are no functions (`min`, `round`) yet.
+write.
+
+##### Functions
+
+A formula may call functions (schema 1.45) — named and ordered as CSS names them where CSS has them, so `clamp`,
+`round`, `mod` and `random` read as a web developer expects. One difference: **angles are degrees**, as `rotate` and
+`skew` are in the file (CSS reads a bare number as radians).
+
+<!-- px-check values PxFormulaFunctionName pkg=core -->
+| Function | Written | Gives |
+|---|---|---|
+| `min` | `min(a, b, …)` | the smallest |
+| `max` | `max(a, b, …)` | the largest — `max(var(size), 10)` |
+| `clamp` | `clamp(min, value, max)` | the value, kept between min and max |
+| `round` | `round(value)` · `round(value, step)` | the nearest whole number, or the nearest step — `round(var(x), 10)` |
+| `floor` | `floor(value)` | down to a whole number |
+| `ceil` | `ceil(value)` | up to a whole number |
+| `abs` | `abs(value)` | the value without its sign |
+| `sign` | `sign(value)` | −1, 0 or 1 |
+| `mod` | `mod(value, divisor)` | the remainder, with the sign of the divisor — a count that goes round: `mod(var(step), 3)` |
+| `sqrt` | `sqrt(value)` | the square root |
+| `pow` | `pow(base, exponent)` | the base to the power of the exponent |
+| `exp` | `exp(value)` | e to the power of the value |
+| `log` | `log(value)` · `log(value, base)` | the logarithm — natural, or of a base |
+| `hypot` | `hypot(a, b, …)` | the length of a vector — `hypot(var(dx), var(dy))` |
+| `sin` | `sin(angle)` | the sine of an angle in degrees — `sin(var(player.timeline.iterationProgress) * 360) * 10` |
+| `cos` | `cos(angle)` | the cosine of an angle in degrees |
+| `tan` | `tan(angle)` | the tangent of an angle in degrees |
+| `asin` | `asin(value)` | the angle in degrees whose sine it is |
+| `acos` | `acos(value)` | the angle in degrees whose cosine it is |
+| `atan` | `atan(value)` | the angle in degrees whose tangent it is |
+| `atan2` | `atan2(y, x)` | the angle in degrees of a direction — turn something towards the pointer |
+| `mix` | `mix(a, b, amount)` | between a and b: 0 gives a, 1 gives b — two numbers, two lists of one length, or two colours (`#hex`, `rgb()`): `mix('#2a7fff', '#ef4444', var(load) / 100)` |
+| `map` | `map(value, inMin, inMax, outMin, outMax)` | the value from one range to another, kept inside it — `map(var(speed), 0, 60, 0.5, 2)` |
+| `random` | `random()` · `random(min, max)` · `random(min, max, step)` | a number 0 – 1, between min and max, or in steps (`random(1, 6, 1)` is a die) |
+
+- **`pi`** is a word of its own, like `true`: `calc(2 * pi * var(r))`.
+- **A wrong argument gives no value**, as a wrong operand does: `max(var(bg), 1)` with `bg` a colour, `sqrt(-1)`,
+  `log(0)`, `mod(1, 0)`. A wrong number of arguments does not parse, and the error names the forms.
+- **`random()` gives one number per place** — one value of one element — and keeps it while the player lives: a
+  formula read again (a variable in it changed) gives the same number. Two elements, or two attributes of one element,
+  get two numbers; the same number in two places is a variable. Every random number starts from the predefined
+  variable `player.random` (below): give it a value and every random value repeats — tests, screenshots.
 
 Where a binding may stand — wherever a static value is written:
 
@@ -1283,6 +1326,7 @@ declared one (a declared name has no dot):
 | `player.timeline.iterationProgress` | `number` | `0` | 0–1 inside the current iteration |
 | `player.prefers.reducedMotion` | `boolean` | `false` | the system asks for reduced motion |
 | `player.prefers.colorScheme` | `string` | `"light"` | `"light"` or `"dark"`, the system's colour scheme |
+| `player.random` | `number` | `0.5` | a number 0 – 1 the player picks once when it starts — what every [`random()`](#functions) starts from |
 
 Two ways to use one:
 
@@ -2457,8 +2501,8 @@ adapter. You need it only to build a player; everything else is on the main entr
 | Wire types | `PxDocument`, `PxDocumentJson` (the shape a JSON import has; PxDocumentInput until 1.21), `toPxDocument(doc)` (○), `PxNode`, `PxSvgNode`, `PxAnimatorConfig`, `PxTimeline`, `PxActions`, `PxTriggerEvents`, `PxElementAnimation`, `PxPropertyAnimation`, `PxKeyframe`, `PxLoop`, `PxBinding`, `PxDefinitions`, `PxEffects`, `PxTransformParts`, `PxBezierPath`, `PxGlyph`, `PxGlyphFont`, `PxAnimationDefinition`, `PxScrollMomentWire`, `PxHoldOnScreen`, `PxVec2`, `PxTransformValue`, `PxEasing`, `PxStepEasing` | ● the shapes in [Schema at a glance](#schema-at-a-glance) |
 | Player API types | `PxAnimationPlayerApi<TRoot>`, `PxTimelineControls`, `PxEngineAnimationPlayerApi<TRoot>` (○), `PxEngineCallbacks`, `PxPlatformAdapter` | ● platform-neutral; the web fixes `TRoot` to `Element`; `PxTimelineControls` is `player.timeline` — everything a page does to the animation. **`/engine`**: `PxEngineAnimationPlayerApi`, `PxPlatformAdapter`. `PxEngineCallbacks` is what an engine takes — the lifecycle on top of `PxDiagnosticsConfig` |
 | Variables | `PxVariableType`, `PxVariableDefinition`, `PxVariableValue`, `PxPredefinedVariable`, `PxVariablesApi`, `PxVariablesOptions`, `isBindingText(raw)`, `isVariableName(name)`, `variableValueFits(type, value)` | ● declared variables and their values (schema 1.27) — [Variables](#variables). `PxVariablesApi` is `player.variables` and the handle's `variables`; `PxVariablesOptions` the `variables` · `variant` · `cssVariables` options and props — [Variables guide](../library/variables.md); the three checks — [Variables in a tool of your own](#variables-in-a-tool-of-your-own) |
-| Variable engine | `PxVariablesRuntime`, `PxVariableChanges`, `applyVariablesProp(api, prev, next)`, `PxVariableBinding`, `PxVariableBindingParseResult`, `PxVariableReader`, `PxFormulaNode`, `PxFormulaNumber`, `PxFormulaVariable`, `PxFormulaNegate`, `PxFormulaBinary`, `PxFormulaOperator`, `renameInBinding(text, from, to)`, `isVariableReadName(name)`, `isPredefinedVariableName(name)`, `collectBindingSites(root)`, `PxBindingSite` | ○ **`/engine`** · one player's values and the binding grammar — [Variables in a tool of your own](#variables-in-a-tool-of-your-own), [For player authors](../library/variables.md#for-player-authors) |
-| Variable plumbing | `resolveVariableBindings`, `PxResolveBindingsOptions`, `PX_VARIABLE_NODE_MARK`, `PX_SHOW_ONE_CHILD_POSITION_MARK`, `isShowOneChildPositionSite`, `PX_CSS_DELIVERABLE_PROPERTIES`, `PX_PREDEFINED_VARIABLES`, `PX_PREDEFINED_PREFIX`, `PxPredefinedDefinition`, `predefinedVariableOf`, `viewBoxCenterOf`, `nodeKeyOf`, `nodeAtPath`, `isDirectWriteSite`, `cssDeliverableKey`, `cssVarValue`, `firstKeyframeValue`, `isAnimatedVariableValue`, `isVariableValue`, `variableDefaultFits`, `domAttributeOf` | ▪ what the players and the editor share to write a binding's value in, deliver it as CSS, and write it straight to a rendered element |
+| Variable engine | `PxVariablesRuntime`, `PxVariableChanges`, `applyVariablesProp(api, prev, next)`, `PxVariableBinding`, `PxVariableBindingParseResult`, `PxVariableReader`, `PxFormulaNode`, `PxFormulaNumber`, `PxFormulaVariable`, `PxFormulaNegate`, `PxFormulaBinary`, `PxFormulaConstant`, `PxFormulaCall`, `PxFormulaOperator`, `PxFormulaProblem`, `PxFormulaSpan`, `formulaTokens(text)`, `PxFormulaToken`, `PxFormulaTokenKind`, `PX_FORMULA_FUNCTIONS`, `PxFormulaFunction`, `PxFormulaParam`, `PxFormulaFunctionName`, `formulaFunctionOf(name)`, `formulaFunctionForms(fn)`, `formulaFunctionParamAt(fn, index)`, `formulaFunctionTakes(fn, count)`, `PX_RANDOM_BASE_VARIABLE`, `renameInBinding(text, from, to)`, `isVariableReadName(name)`, `isPredefinedVariableName(name)`, `collectBindingSites(root)`, `PxBindingSite` | ○ **`/engine`** · one player's values and the binding grammar — [Variables in a tool of your own](#variables-in-a-tool-of-your-own), [For player authors](../library/variables.md#for-player-authors) |
+| Variable plumbing | `resolveVariableBindings`, `PxResolveBindingsOptions`, `PX_VARIABLE_NODE_MARK`, `PX_SHOW_ONE_CHILD_POSITION_MARK`, `isShowOneChildPositionSite`, `PX_CSS_DELIVERABLE_PROPERTIES`, `PX_PREDEFINED_VARIABLES`, `PX_PREDEFINED_PREFIX`, `PX_RANDOM_BASE_DEFAULT`, `PxPredefinedDefinition`, `predefinedVariableOf`, `viewBoxCenterOf`, `nodeKeyOf`, `bindingPlaceOf`, `nodeAtPath`, `isDirectWriteSite`, `cssDeliverableKey`, `cssVarValue`, `firstKeyframeValue`, `isAnimatedVariableValue`, `isVariableValue`, `variableDefaultFits`, `domAttributeOf` | ▪ what the players and the editor share to write a binding's value in, deliver it as CSS, and write it straight to a rendered element |
 | Component contract | `PxAnimationPlayerHandle`, `PxAnimationPlayerCallbacks`, `PxPlaybackListeners` (○), `PxCommonControlProps`, `PxControlProps`, `PxPlayback`, `PxControlMode`, `PxResolvedControlMode`, `resolveControlMode(props)`, `controlModeTakesOverTrigger(mode)`, `resolveDeclarativePlayback(args)` (○), `PxDeclarativeAction` (○), `PxDeclarativeProps` (○), `PxDeclarativeArgs` (○), `PxDeclarativeTarget` (○), `applyDeclarativeAction(api, action)` (○), `resolvePlaybackWorld(iterations)` (○), `PxPlaybackWorld` (○), `prepareDocumentForRender(doc)` (▪), `renderPxTree(node, factory)` (▪), `PxElementFactory` (▪), `PxElementSpec` (▪) | ● what the React / Vue / React Native components share: the imperative handle (`timeline.start()`, `timeline.stop()`, `timeline.pause()`, `timeline.resume()` …), the callback set (`PxPlaybackListeners` is its playback subset — the buttons' events and the finish, what the executor tells), the props that pick a mode and the one rule that picks it — [the API at a glance](../library/README.md#the-api-at-a-glance). `PxCommonControlProps` is the three control options EVERY player takes — `showAsStatic` · `disableActions` · `actions` (none of them: the file's own triggers drive); `PxControlProps` is a union — ONE driver family at a time compiles (`showAsStatic` · `showAtProgress` · `showAtTime` · `playback` · `disableActions` · `actions`); `resolveControlMode` reads `PxAnyControlProps` — every control prop in any mix — so a JavaScript caller still gets its PX1501 warning, and answers a `PxResolvedControlMode` (the `PxControlMode` — `static` · `fixedTime` · `playback` · `manual` · `actions` — and the warnings). `PxPlayback` is what the `playback` prop accepts (`off` · `on` · `paused` — the positions a host can ask for; `PxPlaybackState` is what the player reports); `resolveDeclarativePlayback` turns a change of position into the buttons to press (`PxDeclarativeAction`) — `playStateToLevels` / `PxPlayStateRequest` until 1.23. **`/engine`**: `PxControlProps`, `PxControlMode`, `PxResolvedControlMode`, `resolveControlMode`, `controlModeTakesOverTrigger` and the ○ names. `renderPxTree` is THE renderer of every DOM player: it makes each decision about a document — tags, attribute names and values, sanitization, styles, text — and a player supplies only a `PxElementFactory`, "create an element from this finished `PxElementSpec`" (a DOM node, a React element, a Vue vnode). `prepareDocumentForRender` is the document it is given: materialized, then fresh ids |
 | Engine rules | `resolveTimelineEngine(engine)`, `isNativeForced(engine)`, `mayUseNativeScrollTimeline(engine)` | ○ **`/engine`** · how a `timeline.engine` resolves to an engine / to the browser's ScrollTimeline — the players' own decision helpers |
 | Playback defaults | `PX_PLAYBACK_DEFAULTS`, `resolveTriggers(triggers)`, `PxResolvedTriggers`, `triggerEventList(events)`, `resolveActions(view, whenFinished)`, `PxResolvedActions`, `resolveGate(view)`, `PxResolvedGate` | ○ what an absent key means (`stopPlaybackBehavior` `jumpToStart` · `whenFinished` `hold` · `outOfViewBehavior` `pause`, `whenIdle` 'static', threshold 0.5, debounce 150 ms — and no `timeline.start`: an absent trigger block names no event) — the one table every player reads. `resolveTriggers` groups the rules by playback action, each an array of the events it may name (`triggerEventList` normalises one entry or several), derives `timeline.resume` unless a rule names it (`derivedResume`), lists the state rules, and reads an absent list and an empty one both as nothing; `resolveActions` defaults `whenStopped`, `whenOutOfView` and `whenFinished` (`{ stopPlayback, outOfView, whenFinished }`); `resolveGate` defaults the gate (`whenOutOfView`, threshold, debounce). **`/engine`**: `resolveTriggers`, `PxResolvedTriggers`, `triggerEventList`, `resolveActions`, `PxResolvedActions`, `resolveGate`, `PxResolvedGate` |

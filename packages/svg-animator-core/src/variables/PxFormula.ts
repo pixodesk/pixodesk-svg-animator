@@ -29,11 +29,27 @@
  * | sum          | `a + b` · `a - b`                                    | two numbers → a number                         |
  * | product      | `a * b` · `a / b`                                    | the same                                       |
  * | minus        | `-a`                                                 | a number → a number                            |
- * | a value      | `12.5` · `'text'` · `true` · `false` · `var(name)` · `( … )` |                                        |
+ * | a value      | `12.5` · `'text'` · `true` · `false` · `pi` · `var(name)` · `( … )` |                                 |
+ * | a call       | `min(a, b)` · `clamp(0, var(x), 1)` · `random()` (1.45)  | what the function table says (`PxFormulaFunctions.ts`) |
  *
  * An operand of the wrong kind gives NO value (`undefined`) — as an unknown name and a division by zero do.
  * {@link PxFormulaNode.resultType} tells the kind, and what is wrong, without evaluating.
+ *
+ * | Also here | For |
+ * |---|---|
+ * | {@link formulaTokens} | the text cut into tokens that never fails — an editor's colours and hints (1.45) |
+ * | a node's `span`, a problem's `span` | where in the binding text a node stands, and a mistake (1.45) |
+ * | `evaluate(read, place)` | `random()` keeps one number per place (1.45) |
  */
+
+import {
+    applyFormulaFunction, formulaFunctionCountProblem, formulaFunctionOf, formulaFunctionParamAt, PX_RANDOM_BASE_VARIABLE,
+    PxFormulaFunctionName, randomOfPlace, type PxFormulaFunction,
+} from './PxFormulaFunctions';
+import { formulaResultTypeOfValue, PxFormulaResultType, type PxFormulaTypeReader, type PxVariableReader, type PxVariableValue } from './PxFormulaKinds';
+
+export { formulaResultTypeOfValue, PxFormulaResultType };
+export type { PxFormulaTypeReader, PxVariableReader, PxVariableValue };
 
 /** The operators of `calc(…)` that stand between two operands. @public @advanced */
 export const PxFormulaOperator = {
@@ -52,43 +68,29 @@ export const PxFormulaOperator = {
 } as const;
 export type PxFormulaOperator = typeof PxFormulaOperator[keyof typeof PxFormulaOperator];
 
-/** The kind of value a formula gives (2026-11-24) — the four kinds a variable's value has: a number, true-or-false,
- *  text (a colour, an image URL and path data are text too), a list of numbers (a vector, a number list).
- *  @public @advanced */
-export const PxFormulaResultType = {
-    number: 'number',
-    boolean: 'boolean',
-    string: 'string',
-    list: 'list',
-} as const;
-export type PxFormulaResultType = typeof PxFormulaResultType[keyof typeof PxFormulaResultType];
+/** A part of a binding's text — from `start` up to (not including) `end`, counted in the whole binding text
+ *  (`calc(` included). @public @advanced */
+export interface PxFormulaSpan {
+    readonly start: number;
+    readonly end: number;
+}
 
-/** A variable's value: a number, a string (colour, text, image URL, path data), a boolean, or a number list (vector,
- *  number list). @public */
-export type PxVariableValue = number | string | boolean | Array<number>;
-
-/** Reads a variable's current value by name; `undefined` when there is none. @public @advanced */
-export type PxVariableReader = (name: string) => PxVariableValue | undefined;
-
-/** Says the kind of a variable's value by name; `undefined` — the name is not known. @public @advanced */
-export type PxFormulaTypeReader = (name: string) => PxFormulaResultType | undefined;
-
-/** The kind of a value. @public @advanced */
-export function formulaResultTypeOfValue(value: PxVariableValue): PxFormulaResultType {
-    if (typeof value === 'number') return PxFormulaResultType.number;
-    if (typeof value === 'boolean') return PxFormulaResultType.boolean;
-    if (typeof value === 'string') return PxFormulaResultType.string;
-    return PxFormulaResultType.list;
+/** Something wrong in a formula — its words, and where it is when that is known (1.45). @public @advanced */
+export interface PxFormulaProblem {
+    readonly message: string;
+    readonly span?: PxFormulaSpan;
 }
 
 /** One node of a parsed formula. @public @advanced */
 export abstract class PxFormulaNode {
+    /** Where the parser found it in the binding text; `undefined` for a node made in code or by `rename`. */
+    span: PxFormulaSpan | undefined = undefined;
     /** The value, or `undefined` when a name has no value, an operand is of the wrong kind or a division by zero
-     *  happens. */
-    abstract evaluate(read: PxVariableReader): PxVariableValue | undefined;
+     *  happens. `place` names where the formula stands — `random()` gives one number per place. */
+    abstract evaluate(read: PxVariableReader, place?: string): PxVariableValue | undefined;
     /** The kind of value it gives, told from the kinds of the variables without evaluating; `undefined` — it cannot
-     *  be told (an unknown name). Every operand of a wrong kind adds a line to `problems`. */
-    abstract resultType(typeOf: PxFormulaTypeReader, problems?: Array<string>): PxFormulaResultType | undefined;
+     *  be told (an unknown name). Every operand of a wrong kind adds a problem, with the operand's span. */
+    abstract resultType(typeOf: PxFormulaTypeReader, problems?: Array<PxFormulaProblem>): PxFormulaResultType | undefined;
     /** The text the node is written as. */
     abstract print(): string;
     /** Every variable name the node reads. */
@@ -143,11 +145,11 @@ export class PxFormulaVariable extends PxFormulaNode {
 /** A leading minus. @public @advanced */
 export class PxFormulaNegate extends PxFormulaNode {
     constructor(readonly operand: PxFormulaNode) { super(); }
-    evaluate(read: PxVariableReader): number | undefined {
-        const value = this.operand.evaluate(read);
+    evaluate(read: PxVariableReader, place?: string): number | undefined {
+        const value = this.operand.evaluate(read, place);
         return typeof value === 'number' ? -value : undefined;
     }
-    resultType(typeOf: PxFormulaTypeReader, problems?: Array<string>): PxFormulaResultType {
+    resultType(typeOf: PxFormulaTypeReader, problems?: Array<PxFormulaProblem>): PxFormulaResultType {
         expectKind(this.operand, PxFormulaResultType.number, PxFormulaOperator.subtract, typeOf, problems);
         return PxFormulaResultType.number;
     }
@@ -159,11 +161,11 @@ export class PxFormulaNegate extends PxFormulaNode {
 /** `not a` — the opposite of a true-or-false. @public @advanced */
 export class PxFormulaNot extends PxFormulaNode {
     constructor(readonly operand: PxFormulaNode) { super(); }
-    evaluate(read: PxVariableReader): boolean | undefined {
-        const value = this.operand.evaluate(read);
+    evaluate(read: PxVariableReader, place?: string): boolean | undefined {
+        const value = this.operand.evaluate(read, place);
         return typeof value === 'boolean' ? !value : undefined;
     }
-    resultType(typeOf: PxFormulaTypeReader, problems?: Array<string>): PxFormulaResultType {
+    resultType(typeOf: PxFormulaTypeReader, problems?: Array<PxFormulaProblem>): PxFormulaResultType {
         expectKind(this.operand, PxFormulaResultType.boolean, NOT_WORD, typeOf, problems);
         return PxFormulaResultType.boolean;
     }
@@ -175,18 +177,18 @@ export class PxFormulaNot extends PxFormulaNode {
 /** Two operands and an operator. @public @advanced */
 export class PxFormulaBinary extends PxFormulaNode {
     constructor(readonly operator: PxFormulaOperator, readonly left: PxFormulaNode, readonly right: PxFormulaNode) { super(); }
-    evaluate(read: PxVariableReader): number | boolean | undefined {
+    evaluate(read: PxVariableReader, place?: string): number | boolean | undefined {
         const operator = this.operator;
         if (operator === PxFormulaOperator.and || operator === PxFormulaOperator.or) {
             // the right side is read only when the left one does not decide
-            const a = this.left.evaluate(read);
+            const a = this.left.evaluate(read, place);
             if (typeof a !== 'boolean') return undefined;
             if (a === (operator === PxFormulaOperator.or)) return a;
-            const b = this.right.evaluate(read);
+            const b = this.right.evaluate(read, place);
             return typeof b === 'boolean' ? b : undefined;
         }
-        const a = this.left.evaluate(read);
-        const b = this.right.evaluate(read);
+        const a = this.left.evaluate(read, place);
+        const b = this.right.evaluate(read, place);
         if (a === undefined || b === undefined) return undefined;
         if (operator === PxFormulaOperator.equal || operator === PxFormulaOperator.notEqual) {
             if (typeof a !== typeof b || typeof a === 'object') return undefined;
@@ -204,7 +206,7 @@ export class PxFormulaBinary extends PxFormulaNode {
             case PxFormulaOperator.greaterOrEqual: return a >= b;
         }
     }
-    resultType(typeOf: PxFormulaTypeReader, problems?: Array<string>): PxFormulaResultType {
+    resultType(typeOf: PxFormulaTypeReader, problems?: Array<PxFormulaProblem>): PxFormulaResultType {
         switch (levelOfOperator(this.operator)) {
             case PxFormulaLevel.or:
             case PxFormulaLevel.and:
@@ -215,10 +217,10 @@ export class PxFormulaBinary extends PxFormulaNode {
                 const a = this.left.resultType(typeOf, problems);
                 const b = this.right.resultType(typeOf, problems);
                 if (a === PxFormulaResultType.list || b === PxFormulaResultType.list) {
-                    problems?.push('"' + this.operator + '" in a formula does not compare lists');
+                    problems?.push(problemAt('"' + this.operator + '" in a formula does not compare lists', this));
                 } else if (a !== undefined && b !== undefined && a !== b) {
-                    problems?.push(this.left.print() + ' is ' + kindWords(a) + ', ' + this.right.print() + ' is ' + kindWords(b)
-                        + ' — "' + this.operator + '" in a formula compares two of one kind');
+                    problems?.push(problemAt(this.left.print() + ' is ' + kindWords(a) + ', ' + this.right.print() + ' is ' + kindWords(b)
+                        + ' — "' + this.operator + '" in a formula compares two of one kind', this));
                 }
                 return PxFormulaResultType.boolean;
             }
@@ -250,18 +252,18 @@ export class PxFormulaBinary extends PxFormulaNode {
 /** `test ? whenTrue : whenFalse` — one of two values (2026-11-24). Only the picked one is evaluated. @public @advanced */
 export class PxFormulaChoice extends PxFormulaNode {
     constructor(readonly test: PxFormulaNode, readonly whenTrue: PxFormulaNode, readonly whenFalse: PxFormulaNode) { super(); }
-    evaluate(read: PxVariableReader): PxVariableValue | undefined {
-        const test = this.test.evaluate(read);
+    evaluate(read: PxVariableReader, place?: string): PxVariableValue | undefined {
+        const test = this.test.evaluate(read, place);
         if (typeof test !== 'boolean') return undefined;
-        return (test ? this.whenTrue : this.whenFalse).evaluate(read);
+        return (test ? this.whenTrue : this.whenFalse).evaluate(read, place);
     }
-    resultType(typeOf: PxFormulaTypeReader, problems?: Array<string>): PxFormulaResultType | undefined {
+    resultType(typeOf: PxFormulaTypeReader, problems?: Array<PxFormulaProblem>): PxFormulaResultType | undefined {
         expectKind(this.test, PxFormulaResultType.boolean, CHOICE_MARK, typeOf, problems);
         const a = this.whenTrue.resultType(typeOf, problems);
         const b = this.whenFalse.resultType(typeOf, problems);
         if (a !== undefined && b !== undefined && a !== b) {
-            problems?.push(this.whenTrue.print() + ' is ' + kindWords(a) + ', ' + this.whenFalse.print() + ' is ' + kindWords(b)
-                + ' — "' + CHOICE_MARK + ' ' + CHOICE_ELSE_MARK + '" in a formula gives two values of one kind');
+            problems?.push(problemAt(this.whenTrue.print() + ' is ' + kindWords(a) + ', ' + this.whenFalse.print() + ' is ' + kindWords(b)
+                + ' — "' + CHOICE_MARK + ' ' + CHOICE_ELSE_MARK + '" in a formula gives two values of one kind', this));
         }
         return a ?? b;
     }
@@ -273,6 +275,64 @@ export class PxFormulaChoice extends PxFormulaNode {
     collectNames(into: Set<string>): void { this.test.collectNames(into); this.whenTrue.collectNames(into); this.whenFalse.collectNames(into); }
     rename(from: string, to: string): PxFormulaNode {
         return new PxFormulaChoice(this.test.rename(from, to), this.whenTrue.rename(from, to), this.whenFalse.rename(from, to));
+    }
+}
+
+/** A named constant — `pi` (1.45). @public @advanced */
+export class PxFormulaConstant extends PxFormulaNode {
+    constructor(readonly name: typeof PI_WORD) { super(); }
+    evaluate(): number { return Math.PI; }
+    resultType(): PxFormulaResultType { return PxFormulaResultType.number; }
+    print(): string { return this.name; }
+    collectNames(): void { /* no names */ }
+    rename(): PxFormulaNode { return this; }
+}
+
+/** A function call — `min(a, b)`, `clamp(0, var(x), 1)`, `random()` (1.45; the table: `PxFormulaFunctions.ts`).
+ *  @public @advanced */
+export class PxFormulaCall extends PxFormulaNode {
+    constructor(
+        readonly fn: PxFormulaFunction,
+        readonly args: ReadonlyArray<PxFormulaNode>,
+        /** Which `random()` of its binding it is, counted from 0 — two in one formula give two numbers. */
+        readonly serial: number = 0,
+    ) { super(); }
+    evaluate(read: PxVariableReader, place?: string): PxVariableValue | undefined {
+        const values = this.args.map(arg => arg.evaluate(read, place));
+        return applyFormulaFunction(this.fn.name, values, () => randomOfPlace(read(PX_RANDOM_BASE_VARIABLE), place ?? '', this.serial));
+    }
+    resultType(typeOf: PxFormulaTypeReader, problems?: Array<PxFormulaProblem>): PxFormulaResultType | undefined {
+        const mark = this.fn.name + '()';
+        if (this.fn.result === undefined) return this.mixedKind(typeOf, problems);
+        this.args.forEach((arg, i) => expectKind(arg, formulaFunctionParamAt(this.fn, i)?.kind ?? PxFormulaResultType.number, mark, typeOf, problems));
+        return this.fn.result;
+    }
+    print(): string { return this.fn.name + '(' + this.args.map(arg => arg.print()).join(', ') + ')'; }
+    collectNames(into: Set<string>): void {
+        for (const arg of this.args) arg.collectNames(into);
+        // a random number starts from the player's base number
+        if (this.fn.name === PxFormulaFunctionName.random) into.add(PX_RANDOM_BASE_VARIABLE);
+    }
+    rename(from: string, to: string): PxFormulaNode {
+        return new PxFormulaCall(this.fn, this.args.map(arg => arg.rename(from, to)), this.serial);
+    }
+    /** `mix(a, b, amount)`: `a` and `b` of one kind — numbers, lists or colours (text); it gives that kind. */
+    private mixedKind(typeOf: PxFormulaTypeReader, problems?: Array<PxFormulaProblem>): PxFormulaResultType | undefined {
+        const mark = this.fn.name + '()';
+        const [a, b, amount] = this.args;
+        const ka = a?.resultType(typeOf, problems);
+        const kb = b?.resultType(typeOf, problems);
+        for (const [node, kind] of [[a, ka], [b, kb]] as const) {
+            if (node && kind === PxFormulaResultType.boolean) {
+                problems?.push(problemAt(node.print() + ' is ' + kindWords(kind) + ' — "' + mark + '" in a formula mixes numbers, lists or colours', node));
+            }
+        }
+        if (ka !== undefined && kb !== undefined && ka !== kb) {
+            problems?.push(problemAt(a.print() + ' is ' + kindWords(ka) + ', ' + b.print() + ' is ' + kindWords(kb)
+                + ' — "' + mark + '" in a formula mixes two of one kind', this));
+        }
+        if (amount) expectKind(amount, PxFormulaResultType.number, mark, typeOf, problems);
+        return ka ?? kb;
     }
 }
 
@@ -350,10 +410,15 @@ function readsWords(kind: PxFormulaResultType): string {
 }
 
 /** Notes a problem when `operand` is known to be of another kind than `kind` — the operator `mark` reads `kind`. */
-function expectKind(operand: PxFormulaNode, kind: PxFormulaResultType, mark: string, typeOf: PxFormulaTypeReader, problems: Array<string> | undefined): void {
+function expectKind(operand: PxFormulaNode, kind: PxFormulaResultType, mark: string, typeOf: PxFormulaTypeReader, problems: Array<PxFormulaProblem> | undefined): void {
     const actual = operand.resultType(typeOf, problems);
     if (actual === undefined || actual === kind) return;
-    problems?.push(operand.print() + ' is ' + kindWords(actual) + ' — "' + mark + '" in a formula reads ' + readsWords(kind));
+    problems?.push(problemAt(operand.print() + ' is ' + kindWords(actual) + ' — "' + mark + '" in a formula reads ' + readsWords(kind), operand));
+}
+
+/** A problem placed where `node` stands, when the parser placed it. */
+function problemAt(message: string, node: PxFormulaNode): PxFormulaProblem {
+    return node.span ? { message, span: node.span } : { message };
 }
 
 // ── PARSING ──────────────────────────────────────────────────────────────────────────────────────
@@ -363,6 +428,9 @@ const CALC_FN = 'calc';
 const NOT_WORD = 'not';
 const TRUE_WORD = 'true';
 const FALSE_WORD = 'false';
+const PI_WORD = 'pi';
+/** The words a formula has besides names: operators, values, the constant (1.45: `pi`). */
+const KEYWORDS: ReadonlySet<string> = new Set([PxFormulaOperator.and, PxFormulaOperator.or, NOT_WORD, TRUE_WORD, FALSE_WORD, PI_WORD]);
 const CHOICE_MARK = '?';
 const CHOICE_ELSE_MARK = ':';
 const QUOTE = '\'';
@@ -372,6 +440,8 @@ const NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*(?:\.[A-Za-z][A-Za-z0-9_-]*)*$/;
 /** A user-declared name: no dots — a dotted name belongs to the player (`player.pointer`). */
 const USER_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_-]*$/;
 const NUMBER_PATTERN = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
+/** A word: a function's name, a keyword, a name being typed. */
+const NAME_WORD = /^[A-Za-z_][A-Za-z0-9_]*/;
 /** What a word operator (`and`, `not`, `true`) must not be followed by — it would be a part of a longer word. */
 const WORD_CHAR = /[A-Za-z0-9_]/;
 /** `var(` (not CSS's own `var(--x)`: our names start with a letter) or `calc(` — 2026-11-24: `var` (was `variable`). */
@@ -410,14 +480,15 @@ export class PxVariableBinding {
     }
 
     /** The current value: a bare reference gives the variable's value as it is; a formula gives what it computes, or
-     *  `undefined` when one of its names has no value, an operand is of the wrong kind or it divides by zero. */
-    evaluate(read: PxVariableReader): PxVariableValue | undefined {
+     *  `undefined` when one of its names has no value, an operand is of the wrong kind or it divides by zero. `place`
+     *  names where the binding stands (an element's attribute) — `random()` gives one number per place (1.45). */
+    evaluate(read: PxVariableReader, place?: string): PxVariableValue | undefined {
         if (!this.isFormula && this.root instanceof PxFormulaVariable) return read(this.root.name);
-        return this.root.evaluate(read);
+        return this.root.evaluate(read, place);
     }
 
     /** The kind of value it gives, told from the kinds of the variables — see {@link PxFormulaNode.resultType}. */
-    resultType(typeOf: PxFormulaTypeReader, problems?: Array<string>): PxFormulaResultType | undefined {
+    resultType(typeOf: PxFormulaTypeReader, problems?: Array<PxFormulaProblem>): PxFormulaResultType | undefined {
         return this.root.resultType(typeOf, problems);
     }
 
@@ -431,13 +502,15 @@ export class PxVariableBinding {
         return PxVariableBinding.of(new PxFormulaVariable(name), false);
     }
 
-    /** Parses binding text; the result says what is wrong when it does not parse. */
+    /** Parses binding text; the result says what is wrong when it does not parse — in words (`error`) and placed
+     *  (`problem`, 1.45). */
     static parse(text: string): PxVariableBindingParseResult {
         try {
             const parser = new FormulaParser(text);
             const result = parser.parseBinding();
             return { binding: PxVariableBinding.of(result.root, result.isFormula) };
         } catch (e) {
+            if (e instanceof FormulaParseError) return { error: e.message, problem: { message: e.reason, span: tokenSpanAt(text, e.position) } };
             return { error: e instanceof Error ? e.message : String(e) };
         }
     }
@@ -458,7 +531,10 @@ export function isConditionTrue(condition: string, read: PxVariableReader): bool
 /** What {@link PxVariableBinding.parse} returns: the binding, or why the text is not one. @public @advanced */
 export interface PxVariableBindingParseResult {
     readonly binding?: PxVariableBinding;
+    /** Why it does not parse, with the position and the text (`… at 12 in "calc(…)"`). */
     readonly error?: string;
+    /** The same, as data: the reason alone, and the span of the token it stops at (1.45). */
+    readonly problem?: PxFormulaProblem;
 }
 
 /** Renames variable `from` to `to` inside binding text; text that is not a binding, or names neither, comes back
@@ -474,8 +550,22 @@ export function renameInBinding(text: string, from: string, to: string): string 
  *  is a clear error at a position. One method per level of the grammar, loosest first. */
 class FormulaParser {
     private pos = 0;
+    /** The `random()` calls read so far — each gets its own number (`PxFormulaCall.serial`). */
+    private randomCount = 0;
 
     constructor(private readonly text: string) { }
+
+    /** `node`, placed from `start` to where the parser stands now. */
+    private placed<T extends PxFormulaNode>(node: T, start: number): T {
+        node.span = { start, end: this.pos };
+        return node;
+    }
+
+    /** Where the next token starts. */
+    private here(): number {
+        this.skipSpaces();
+        return this.pos;
+    }
 
     parseBinding(): { root: PxFormulaNode; isFormula: boolean } {
         this.skipSpaces();
@@ -493,80 +583,88 @@ class FormulaParser {
 
     /** `a ? b : c` — the last value may be a choice again (`a ? 1 : b ? 2 : 3`). */
     private parseChoice(): PxFormulaNode {
+        const start = this.here();
         const test = this.parseOr();
         this.skipSpaces();
         if (this.peek() !== CHOICE_MARK) return test;
         this.pos++;
         const whenTrue = this.parseChoice();
         this.expect(CHOICE_ELSE_MARK);
-        return new PxFormulaChoice(test, whenTrue, this.parseChoice());
+        return this.placed(new PxFormulaChoice(test, whenTrue, this.parseChoice()), start);
     }
 
     private parseOr(): PxFormulaNode {
+        const start = this.here();
         let node = this.parseAnd();
-        while (this.readKeyword(PxFormulaOperator.or)) node = new PxFormulaBinary(PxFormulaOperator.or, node, this.parseAnd());
+        while (this.readKeyword(PxFormulaOperator.or)) node = this.placed(new PxFormulaBinary(PxFormulaOperator.or, node, this.parseAnd()), start);
         return node;
     }
 
     private parseAnd(): PxFormulaNode {
+        const start = this.here();
         let node = this.parseNot();
-        while (this.readKeyword(PxFormulaOperator.and)) node = new PxFormulaBinary(PxFormulaOperator.and, node, this.parseNot());
+        while (this.readKeyword(PxFormulaOperator.and)) node = this.placed(new PxFormulaBinary(PxFormulaOperator.and, node, this.parseNot()), start);
         return node;
     }
 
     /** `not` holds looser than a comparison: `not var(a) > 1` is `not (var(a) > 1)`. */
     private parseNot(): PxFormulaNode {
-        if (this.readKeyword(NOT_WORD)) return new PxFormulaNot(this.parseNot());
+        const start = this.here();
+        if (this.readKeyword(NOT_WORD)) return this.placed(new PxFormulaNot(this.parseNot()), start);
         return this.parseEquality();
     }
 
     private parseEquality(): PxFormulaNode {
+        const start = this.here();
         let node = this.parseComparison();
         for (;;) {
             const operator = this.readMark(PxFormulaOperator.equal) ?? this.readMark(PxFormulaOperator.notEqual);
             if (operator === undefined) return node;
-            node = new PxFormulaBinary(operator, node, this.parseComparison());
+            node = this.placed(new PxFormulaBinary(operator, node, this.parseComparison()), start);
         }
     }
 
     /** One comparison — they do not chain (`a < b < c` is not written). */
     private parseComparison(): PxFormulaNode {
+        const start = this.here();
         const node = this.parseSum();
         // the two-letter marks first, so `<=` is not read as `<`
         const operator = this.readMark(PxFormulaOperator.lessOrEqual) ?? this.readMark(PxFormulaOperator.greaterOrEqual)
             ?? this.readMark(PxFormulaOperator.less) ?? this.readMark(PxFormulaOperator.greater);
-        return operator === undefined ? node : new PxFormulaBinary(operator, node, this.parseSum());
+        return operator === undefined ? node : this.placed(new PxFormulaBinary(operator, node, this.parseSum()), start);
     }
 
     private parseSum(): PxFormulaNode {
+        const start = this.here();
         let node = this.parseProduct();
         for (;;) {
             const operator = this.readMark(PxFormulaOperator.add) ?? this.readMark(PxFormulaOperator.subtract);
             if (operator === undefined) return node;
-            node = new PxFormulaBinary(operator, node, this.parseProduct());
+            node = this.placed(new PxFormulaBinary(operator, node, this.parseProduct()), start);
         }
     }
 
     private parseProduct(): PxFormulaNode {
+        const start = this.here();
         let node = this.parseNegate();
         for (;;) {
             const operator = this.readMark(PxFormulaOperator.multiply) ?? this.readMark(PxFormulaOperator.divide);
             if (operator === undefined) return node;
-            node = new PxFormulaBinary(operator, node, this.parseNegate());
+            node = this.placed(new PxFormulaBinary(operator, node, this.parseNegate()), start);
         }
     }
 
     private parseNegate(): PxFormulaNode {
-        this.skipSpaces();
+        const start = this.here();
         if (this.peek() === PxFormulaOperator.subtract) {
             this.pos++;
-            return new PxFormulaNegate(this.parseNegate());
+            return this.placed(new PxFormulaNegate(this.parseNegate()), start);
         }
         return this.parseValue();
     }
 
     private parseValue(): PxFormulaNode {
-        this.skipSpaces();
+        const start = this.here();
         if (this.peek() === '(') {
             this.pos++;
             const node = this.parseChoice();
@@ -576,12 +674,50 @@ class FormulaParser {
         const number = NUMBER_PATTERN.exec(this.text.slice(this.pos));
         if (number) {
             this.pos += number[0].length;
-            return new PxFormulaNumber(Number(number[0]));
+            return this.placed(new PxFormulaNumber(Number(number[0])), start);
         }
-        if (this.peek() === QUOTE) return this.parseText();
-        if (this.readKeyword(TRUE_WORD)) return new PxFormulaBoolean(true);
-        if (this.readKeyword(FALSE_WORD)) return new PxFormulaBoolean(false);
-        return this.parseVariable();
+        if (this.peek() === QUOTE) return this.placed(this.parseText(), start);
+        if (this.readKeyword(TRUE_WORD)) return this.placed(new PxFormulaBoolean(true), start);
+        if (this.readKeyword(FALSE_WORD)) return this.placed(new PxFormulaBoolean(false), start);
+        if (this.readKeyword(PI_WORD)) return this.placed(new PxFormulaConstant(PI_WORD), start);
+        const fn = this.readFunction();
+        if (fn) return this.parseCall(fn, start);
+        return this.placed(this.parseVariable(), start);
+    }
+
+    /** A function's name with its bracket after it (1.45) — `undefined` for `var(` and for anything else; an unknown
+     *  name before a bracket is a mistake. */
+    private readFunction(): PxFormulaFunction | undefined {
+        const word = NAME_WORD.exec(this.text.slice(this.pos))?.[0];
+        if (word === undefined || word === VARIABLE_FN) return undefined;
+        const after = this.text.slice(this.pos + word.length).trimStart();
+        if (!after.startsWith('(')) return undefined;
+        const fn = formulaFunctionOf(word);
+        if (!fn) {
+            throw this.error(word === CALC_FN ? 'calc( is written once, around the whole formula' : 'a function expected — "' + word + '" is not one');
+        }
+        this.pos += word.length;
+        return fn;
+    }
+
+    /** `name(a, b, …)` — its arguments, as many as the function takes. */
+    private parseCall(fn: PxFormulaFunction, start: number): PxFormulaCall {
+        this.expect('(');
+        const args: Array<PxFormulaNode> = [];
+        this.skipSpaces();
+        if (this.peek() !== ')') {
+            for (;;) {
+                args.push(this.parseChoice());
+                this.skipSpaces();
+                if (this.peek() !== ',') break;
+                this.pos++;
+            }
+        }
+        this.expect(')');
+        const countProblem = formulaFunctionCountProblem(fn, args.length);
+        if (countProblem) throw this.errorAt(start, countProblem);
+        const serial = fn.name === PxFormulaFunctionName.random ? this.randomCount++ : 0;
+        return this.placed(new PxFormulaCall(fn, args, serial), start);
     }
 
     /** `'text'` — a quote or a backslash inside is written after a backslash. */
@@ -604,7 +740,7 @@ class FormulaParser {
 
     private parseVariable(): PxFormulaVariable {
         this.skipSpaces();
-        if (!this.readWord(VARIABLE_FN)) throw this.error(this.hint() ?? 'a number, text in quotes, true, false, a bracket or var(name) expected');
+        if (!this.readWord(VARIABLE_FN)) throw this.error(this.hint() ?? this.bareNameHint() ?? 'a number, a variable, a function, text in quotes, true or false expected');
         this.expect('(');
         this.skipSpaces();
         const start = this.pos;
@@ -667,6 +803,12 @@ class FormulaParser {
         return undefined;
     }
 
+    /** Where a value is expected and a bare name stands: a variable is written `var(name)` (1.45). */
+    private bareNameHint(): string | undefined {
+        const name = /^[A-Za-z][A-Za-z0-9_.-]*/.exec(this.text.slice(this.pos))?.[0];
+        return name !== undefined && !KEYWORDS.has(name) ? VARIABLE_FN + '(' + name + ') expected — a variable is written so' : undefined;
+    }
+
     private peek(): string | undefined {
         return this.text[this.pos];
     }
@@ -675,7 +817,144 @@ class FormulaParser {
         while (this.pos < this.text.length && /\s/.test(this.text[this.pos])) this.pos++;
     }
 
-    private error(reason: string): Error {
-        return new Error(reason + ' at ' + this.pos + ' in "' + this.text + '"');
+    private error(reason: string): FormulaParseError {
+        return this.errorAt(this.pos, reason);
     }
+
+    private errorAt(position: number, reason: string): FormulaParseError {
+        return new FormulaParseError(reason, position, this.text);
+    }
+}
+
+/** A formula that does not parse: the reason, and where (1.45 — the message keeps its old words). */
+class FormulaParseError extends Error {
+    constructor(readonly reason: string, readonly position: number, text: string) {
+        super(reason + ' at ' + position + ' in "' + text + '"');
+    }
+}
+
+// ── TOKENS ──────────────────────────────────────────────────────────────────
+
+/** What a piece of formula text is — for an editor's colours and hints (1.45). @public @advanced */
+export const PxFormulaTokenKind = {
+    number: 'number',
+    /** `'text in quotes'` — to its closing quote, or to the end when it is not closed. */
+    quoted: 'quoted',
+    /** `and` · `or` · `not` · `true` · `false` · `pi` */
+    keyword: 'keyword',
+    /** A known function's name before its bracket — `calc` too. */
+    function: 'function',
+    /** `var(` and its `)`. */
+    variableMark: 'variableMark',
+    /** The name inside `var( )`. */
+    variable: 'variable',
+    /** `+ - * / == != < <= > >= ? :` */
+    operator: 'operator',
+    /** `(` `)` */
+    bracket: 'bracket',
+    comma: 'comma',
+    space: 'space',
+    /** A word that is none of the above — a name being typed, an unknown function. */
+    word: 'word',
+    /** A character no formula has (`&`, `!`, `"` …). */
+    unknown: 'unknown',
+} as const;
+export type PxFormulaTokenKind = typeof PxFormulaTokenKind[keyof typeof PxFormulaTokenKind];
+
+/** One token: its kind and where it stands — from `start` up to (not including) `end`. @public @advanced */
+export interface PxFormulaToken {
+    readonly kind: PxFormulaTokenKind;
+    readonly start: number;
+    readonly end: number;
+}
+
+/** The operators written with marks — the two-letter ones first. */
+const MARKS: ReadonlyArray<string> = [
+    PxFormulaOperator.equal, PxFormulaOperator.notEqual, PxFormulaOperator.lessOrEqual, PxFormulaOperator.greaterOrEqual,
+    PxFormulaOperator.less, PxFormulaOperator.greater, PxFormulaOperator.add, PxFormulaOperator.subtract,
+    PxFormulaOperator.multiply, PxFormulaOperator.divide, CHOICE_MARK, CHOICE_ELSE_MARK,
+];
+
+/**
+ * The text cut into tokens (1.45) — it never fails: a text that does not parse still gets every piece a kind, so an
+ * editor can colour it and know what stands before the cursor. Spaces are tokens too; the tokens cover the whole text.
+ * @public @advanced
+ */
+export function formulaTokens(text: string): Array<PxFormulaToken> {
+    const out: Array<PxFormulaToken> = [];
+    const push = (kind: PxFormulaTokenKind, start: number, end: number): void => { if (end > start) out.push({ kind, start, end }); };
+    const spacesFrom = (i: number): number => { while (i < text.length && /\s/.test(text[i])) i++; return i; };
+    let i = 0;
+    while (i < text.length) {
+        const ch = text[i];
+        if (/\s/.test(ch)) {
+            const end = spacesFrom(i);
+            push(PxFormulaTokenKind.space, i, end);
+            i = end;
+            continue;
+        }
+        const number = /[0-9.]/.test(ch) ? NUMBER_PATTERN.exec(text.slice(i)) : null;
+        if (number) {
+            push(PxFormulaTokenKind.number, i, i + number[0].length);
+            i += number[0].length;
+            continue;
+        }
+        if (ch === QUOTE) {
+            let j = i + 1;
+            while (j < text.length && text[j] !== QUOTE) j += text[j] === ESCAPE ? 2 : 1;
+            const end = Math.min(text.length, j + 1);
+            push(PxFormulaTokenKind.quoted, i, end);
+            i = end;
+            continue;
+        }
+        const word = NAME_WORD.exec(text.slice(i))?.[0];
+        if (word !== undefined) {
+            const end = i + word.length;
+            const bracket = spacesFrom(end);
+            const isCall = text[bracket] === '(';
+            if (word === VARIABLE_FN && isCall) {
+                // `var(` · the name · `)` — a name may hold `-` and `.`
+                push(PxFormulaTokenKind.variableMark, i, bracket + 1);
+                const nameStart = spacesFrom(bracket + 1);
+                push(PxFormulaTokenKind.space, bracket + 1, nameStart);
+                let nameEnd = nameStart;
+                while (nameEnd < text.length && /[A-Za-z0-9_.-]/.test(text[nameEnd])) nameEnd++;
+                push(PxFormulaTokenKind.variable, nameStart, nameEnd);
+                const close = spacesFrom(nameEnd);
+                push(PxFormulaTokenKind.space, nameEnd, close);
+                if (text[close] === ')') {
+                    push(PxFormulaTokenKind.variableMark, close, close + 1);
+                    i = close + 1;
+                } else i = close;
+                continue;
+            }
+            if (isCall && (word === CALC_FN || formulaFunctionOf(word))) push(PxFormulaTokenKind.function, i, end);
+            else push(KEYWORDS.has(word) ? PxFormulaTokenKind.keyword : PxFormulaTokenKind.word, i, end);
+            i = end;
+            continue;
+        }
+        const mark = MARKS.find(m => text.startsWith(m, i));
+        if (mark !== undefined) {
+            push(PxFormulaTokenKind.operator, i, i + mark.length);
+            i += mark.length;
+            continue;
+        }
+        push(ch === '(' || ch === ')' ? PxFormulaTokenKind.bracket : ch === ',' ? PxFormulaTokenKind.comma : PxFormulaTokenKind.unknown, i, i + 1);
+        i++;
+    }
+    return out;
+}
+
+/** True when binding text calls a function or reads `pi` (1.45) — what a 1.44 player cannot read. @internal */
+export function bindingUsesFunctions(text: string): boolean {
+    return formulaTokens(text).some(t => {
+        const word = text.slice(t.start, t.end);
+        return (t.kind === PxFormulaTokenKind.function && word !== CALC_FN) || (t.kind === PxFormulaTokenKind.keyword && word === PI_WORD);
+    });
+}
+
+/** The span of the token at `position` (the next one when spaces stand there); an empty span at the end. */
+function tokenSpanAt(text: string, position: number): PxFormulaSpan {
+    const token = formulaTokens(text).find(t => t.kind !== PxFormulaTokenKind.space && t.end > position);
+    return token ? { start: Math.max(position, token.start), end: token.end } : { start: text.length, end: text.length };
 }

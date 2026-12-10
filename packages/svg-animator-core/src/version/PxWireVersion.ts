@@ -31,7 +31,7 @@
 import { PX_WIRE_SCHEMA_VERSION } from './PxSchemaVersion';
 import { isPxDocument, maxKeyframeTimeOf, PX_DEFAULT_DURATION_MS } from '../format/PxAnimatorConstants';
 // The 1.27 step's `down` evaluates bindings with the grammar itself — a module with no imports, so no cycle.
-import { isBindingText, PxVariableBinding } from '../variables/PxFormula';
+import { bindingUsesFunctions, isBindingText, PxVariableBinding } from '../variables/PxFormula';
 import { PxSchemaChangeCode, schemaChangeRef } from './PxSchemaChangeCode';
 
 /** The wire key, under the animator config block. @public @advanced */
@@ -558,7 +558,33 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // the same count the other way; a binding with no options listed cannot be counted — refused
         down: (doc) => { flipShowOneChildCount(doc, 'position', 'index'); },
     },
+    {
+        from: '1.44',
+        to: '1.45',
+        code: PxSchemaChangeCode.formulaFunctions,
+        kind: PxWireStepKind.additive,
+        // every formula of 1.44 reads the same; one that calls a function or reads `pi` cannot be said — refused
+        down: (doc) => { refuseFormulaFunctions(doc); },
+    },
 ];
+
+/** 1.44 ← 1.45 (see the step's `code`): refused when a binding outside `meta` calls a function or reads `pi`. */
+function refuseFormulaFunctions(doc: Record<string, unknown>): void {
+    const walk = (value: unknown): void => {
+        if (typeof value === 'string') {
+            if (isBindingText(value) && bindingUsesFunctions(value)) throw new Error('a formula uses a function or pi — 1.44 formulas have none: ' + value);
+            return;
+        }
+        if (Array.isArray(value)) {
+            for (const item of value) walk(item);
+            return;
+        }
+        if (value && typeof value === 'object') {
+            for (const [key, item] of Object.entries(value)) if (key !== META_KEY) walk(item);
+        }
+    };
+    walk(doc);
+}
 
 /** The name of a file's ONLY timeline — none when it has several, none, or one with no name (1.40). */
 function onlyTimelineName(doc: Record<string, unknown>): string | undefined {

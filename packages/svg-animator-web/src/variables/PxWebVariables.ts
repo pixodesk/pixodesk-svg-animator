@@ -23,7 +23,7 @@
 import type { PxDocument, PxNode, PxTimelineControls } from '@pixodesk/svg-animator-core';
 import { PxPredefinedVariable, type PxVariableValue } from '@pixodesk/svg-animator-core';
 import type { PxBindingSite, PxVariablesRuntime } from '@pixodesk/svg-animator-core/engine';
-import { cssVarValue, domAttributeOf, isDirectWriteSite, isShowOneChildPositionSite, nodeKeyOf, PX_VARIABLE_NODE_MARK, camelCaseToKebabWordIfNeeded } from '@pixodesk/svg-animator-core/internal';
+import { bindingPlaceOf, cssVarValue, domAttributeOf, isDirectWriteSite, isShowOneChildPositionSite, nodeKeyOf, PX_VARIABLE_NODE_MARK, camelCaseToKebabWordIfNeeded } from '@pixodesk/svg-animator-core/internal';
 import { webRaf } from '../shared/PxWebRaf';
 
 /** What the player gives its variables. @internal */
@@ -147,21 +147,22 @@ export class PxWebVariables {
         const elements = this.elements.get(nodeKeyOf(site.nodePath)) ?? [];
         const read = (name: string): PxVariableValue | undefined => this.runtime.valueOf(name);
 
+        const place = bindingPlaceOf(site);
         if (key === STYLE_KEY) {
             const property = String(site.keyPath[1]);
-            const value = site.binding?.evaluate(read);
+            const value = site.binding?.evaluate(read, place);
             const css = this.runtime.isCssSite(site) && site.binding ? this.runtime.cssPropertyOf(site.binding.names[0]) : undefined;
             for (const el of elements) setStyle(el, camelCaseToKebabWordIfNeeded(property), css !== undefined ? cssVarValue(css, value) : value);
             return;
         }
         if (key === TEXT_KEY) {
-            const value = site.binding?.evaluate(read);
+            const value = site.binding?.evaluate(read, place);
             for (const el of elements) el.textContent = value === undefined ? '' : String(value);
             return;
         }
         if (this.runtime.isCssSite(site) && site.binding) {
             const css = this.runtime.cssPropertyOf(site.binding.names[0]);
-            const value = site.binding.evaluate(read);
+            const value = site.binding.evaluate(read, place);
             if (css !== undefined) for (const el of elements) setStyle(el, camelCaseToKebabWordIfNeeded(key), cssVarValue(css, value));
             return;
         }
@@ -267,10 +268,10 @@ function attributeOf(node: PxNode, key: string): unknown {
  *  structured one. `undefined` when one of them has no value — the attribute then reads as absent. */
 function valueWithBindings(raw: unknown, sites: ReadonlyArray<PxBindingSite>, read: (name: string) => PxVariableValue | undefined): unknown {
     const whole = sites.find(s => s.keyPath.length === 1);
-    if (whole) return whole.binding?.evaluate(read);
+    if (whole) return whole.binding?.evaluate(read, bindingPlaceOf(whole));
     let value = cloneJson(raw);
     for (const site of sites) {
-        const v = site.binding?.evaluate(read);
+        const v = site.binding?.evaluate(read, bindingPlaceOf(site));
         if (v === undefined) return undefined;
         value = setIn(value, site.keyPath.slice(1), v);
     }

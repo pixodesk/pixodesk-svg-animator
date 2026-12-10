@@ -418,6 +418,13 @@ export enum PxSchemaChangeCode {
      * pre-rendered binding that lists no options cannot be counted: its index goes. Down to 1.43: the same the other way.
      */
     showOneChildPosition = 43,
+    /**
+     * 1.44 → 1.45 (2026-12-10): a formula (`calc(…)`) may call functions — `min` `max` `clamp` `round` `floor` `ceil` `abs`
+     * `sign` `mod` `sqrt` `pow` `exp` `log` `hypot` · `sin` `cos` `tan` `asin` `acos` `atan` `atan2` (angles in degrees, as
+     * `rotate`) · `mix` `map` · `random` — and read the constant `pi`; the predefined variable `player.random` is what every
+     * `random()` starts from. Nothing in a 1.44 file changes. Down to 1.44: refused when a formula uses any of it.
+     */
+    formulaFunctions = 44,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

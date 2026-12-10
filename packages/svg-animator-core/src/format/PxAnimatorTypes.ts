@@ -23,7 +23,7 @@ import { parseWireVersion } from '../version/PxWireVersion';
 import { animatorOf } from './PxDocStage';
 // Variables (schema 1.27): the validator checks the document with every binding replaced by its default, plus the
 // bindings themselves. These modules import only TYPES from here, so the edges create no cycle.
-import { isVariableName, type PxVariableValue } from '../variables/PxFormula';
+import { isVariableName, type PxFormulaProblem, type PxVariableValue } from '../variables/PxFormula';
 import type { PxVariablesApi } from '../variables/PxVariablesRuntime';
 import type { PxFlowControls, PxFlowRuntime } from '../playback/PxFlows';
 import { collectBindingSites, firstKeyframeValue, formulaResultTypeOf, isAnimatedVariableValue, nodeAtPath, predefinedVariableOf, resolveVariableBindings, variableDefaultFits, viewBoxCenterOf, type PxBindingSite } from '../variables/PxVariableBindings';
@@ -2872,9 +2872,9 @@ function collectVariableProblems(root: PxNode, defs: PxDefinitions | undefined, 
             }
         }
         if (site.binding.isFormula) {
-            const problems: Array<string> = [];
+            const problems: Array<PxFormulaProblem> = [];
             site.binding.resultType(name => { const type = typeOf(name); return type === undefined ? undefined : formulaResultTypeOf(type); }, problems);
-            for (const problem of problems) reportValidationError(ctx, path, PxValidationFindingKind.typeMismatch, problem);
+            for (const problem of problems) reportValidationError(ctx, path, PxValidationFindingKind.typeMismatch, problem.message);
         }
         const animate = nodeAtPath(root, site.nodePath)?.animate;
         if (animate && typeof animate === 'object' && !Array.isArray(animate) && site.keyPath.length >= 1
