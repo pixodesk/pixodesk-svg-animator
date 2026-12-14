@@ -734,14 +734,16 @@ steps were a root list `flowSteps`, each with its own `segment` range and an `id
 and `"timelineOptions"`; until 1.33 an entry said `"event": "finished"`, `"from": "intro"`; until 2026-11-22 the steps
 were `states` in `stateMachines`, until 2026-11-20 the timeline's `segments`; older files are converted on read.)
 
-**A segment is its timeline with some settings changed** — its part (`inTime` – `outTime`), its repeats, direction,
-speed, delay and end, how it is stopped and how its jumps are made — `PxTimelineSegment`. What it does not say: **how it
-plays** — speed, `whenStopped`, `whenFinished`, `jumpTransition` — is the timeline's; **how often** is not — it plays once,
-forward, with no delay. A step plays its material as the material says: a step of a whole timeline by the timeline's
-settings, loop and direction included (its `delay` is waited only when the timeline plays by itself), a step of a segment
-by the segment's. While a flow
-is at a step, **the playback is that step's**: `timeline.start()` plays it, `getDuration()` is its pass, a seek lands
-inside it. A segment of no length (`inTime` = `outTime`) holds that frame.
+**A segment is a part of its timeline** — where it begins and ends (`inTime` – `outTime`), how often it repeats and in
+which direction — `PxTimelineSegment`. **How it plays** — speed, `whenStopped`, `whenFinished`, `jumpTransition` — is
+always the timeline's, and it never waits; **how often** is its own — left out, it plays once, forward. A step plays its
+material as the material says: a step of a whole timeline by the timeline's settings, loop and direction included (its
+`delay` is waited only when the timeline plays by itself), a step of a segment by the segment's. While a flow is at a
+step, **the playback is that step's**: `timeline.start()` plays it, `getDuration()` is its pass, a seek lands inside it.
+
+**A point** is a segment of no length (`inTime` = `outTime`): a step on it holds that frame, and it is left by an event
+only — its `flowStep.finished` entries are not read. Two points and a change with a `transition` between them: the
+transition is the motion from one picture to the other. `playSegment` on a point jumps there and holds.
 
 <!-- px-check schema PxTimelineSegmentSchema -->
 | Field | Means |
@@ -751,11 +753,6 @@ inside it. A segment of no length (`inTime` = `outTime`) holds that frame.
 | `outTime` | …and ends |
 | `iterations` | passes, or `"infinite"` (default: once — never the timeline's) |
 | `iterationDirection` | the direction of its passes (default: `normal` — never the timeline's) |
-| `playbackSpeed` | as the timeline's, on top of the player's speed |
-| `delay` | waited whenever a step of it starts to play, ms. None: no wait — a segment never waits its timeline's `delay` |
-| `whenFinished` | after its last pass, what the picture shows: `hold` · `jumpToStart` · `animateToStart` (default: the timeline's, else `hold`). Going on is an entry's — [a step's end](#a-steps-end--flowstepfinished) |
-| `whenStopped` | how a stop looks while a step of it is current — a `whenStopped` word (default: the timeline's) |
-| `jumpTransition` | how a jump of it is made — `{ "duration": 200 }` (default: the timeline's) — [A jump that blends](#a-jump-that-blends--jumptransition) |
 
 <!-- px-check schema PxFlowStepSchema -->
 | Field | Means |
@@ -1100,7 +1097,7 @@ A name the file does not have is ignored, with a warning ([PX1507](../diagnostic
 | The callbacks | `onPlaybackStart` … `onPlaybackFinish` report the first flow; `onFlowStepChange` reports every flow. A step that goes on at its end reports no finish |
 | Key events | heard on the page, only while the picture is in view and not while typing in a field |
 | What shows before anything plays | a timeline that plays by itself: its `whenIdle`; a flow's step: its first frame; an attribute no running step moves: the node's own value |
-| A timeline's `delay` | waited only when the timeline plays by itself — a step of a segment waits only the segment's `delay` |
+| A timeline's `delay` | waited only when the timeline plays by itself — a step of a segment never waits |
 | A scroll timeline | an entry with `"type": "scroll"`. The whole of it is a step, moved by the scrolling while the others go on; it has no segments |
 | Two flows on one attribute | the first that runs keeps it (a node's transform parts count as one attribute) — the page's order decides |
 

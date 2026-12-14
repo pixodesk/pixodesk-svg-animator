@@ -203,16 +203,11 @@ interface SVG_JSON extends NODE {
                                                    // flows: with flows, a timeline plays through their steps
                 segments?: Array<{                 // ITS NAMED PARTS (1.35) — what flow steps and the page play (a Lottie marker is one)
                     name: string;                  // unique in this timeline; a later one with a used name is not read
-                    inTime: number;                // its part, content ms; inTime = outTime holds that frame
-                    outTime: number;
-                    playbackSpeed?: number;        // any of the timeline's settings, played differently by this part —
-                    delay?: number;                // none = the timeline's (a delay: none = no wait)
-                    iterations?: number | 'infinite';
-                    iterationDirection?: 'normal' | 'reverse' | 'alternate' | 'alternateReverse';
-                    whenFinished?: 'hold' | 'jumpToStart' | 'animateToStart';  // a picture word; where a step goes on at its
-                                                   // end is an entry's — 'flowStep.finished', `when.flowStep` that step
-                    whenStopped?: 'jumpToStart' | 'animateToStart' | 'jumpToEnd' | 'animateToEnd' | 'animateToEndAndBack';
-                    jumpTransition?: JUMP_TRANSITION;  // how a jump of it is made (1.37); none = the timeline's
+                    inTime: number;                // its part, content ms; inTime = outTime is A POINT: it holds that frame, and a
+                    outTime: number;               // step on it is left by an event only (its 'flowStep.finished' entries are not read)
+                    iterations?: number | 'infinite';  // how often it repeats (default 1) — its speed and ends are its timeline's,
+                                                   // and it never waits (1.46: speed, delay and the three ends until then)
+                    iterationDirection?: 'normal' | 'reverse' | 'alternate' | 'alternateReverse';  // default 'normal'
                 }>;
                 type?: 'time';                     // the clock — something STARTS it (the actions). OPTIONAL: absent = 'time'
                 engine?: 'auto' | 'native' | 'js';  // WHO RUNS IT (default 'auto'): the browser where it can — WAAPI here,
@@ -313,7 +308,7 @@ interface SVG_JSON extends NODE {
                 name: string;                      // what { flow, step } pointers call it — unique in its flow; a repeated
                                                    // name: the first wins (PX1115)
                 timeline?: string;                 // → timelines: what it plays (none: the one with no name, 1.36) — the whole of it (its own inTime / outTime)…
-                segment?: string;                  // …or one of that timeline's segments, by the segment's settings
+                segment?: string;                  // …or one of that timeline's segments (its repeats and direction; the rest the timeline's)
                                                    // an entrance or an exit is a step of its own, with an entry at its end
                                                    // ('flowStep.finished')
             }>;
@@ -498,7 +493,7 @@ interface TRANSITION {
                                                 // this one finishes, then everything asked for runs, in the order asked
 }
 
-// How a JUMP of a timeline is made (1.37) — a timeline's or a segment's `jumpTransition`, or a `timeline.stop` entry's
+// How a JUMP of a timeline is made (1.37) — a timeline's `jumpTransition` (a segment's too until 1.46), or a `timeline.stop` entry's
 // `with.jumpTransition`; read by every jump word (whenStopped 'jumpToStart' / 'jumpToEnd', whenFinished 'jumpToStart').
 // The picture goes straight from where it is to that frame, standing still meanwhile. The playback's own: it shares
 // nothing with a flow's TRANSITION
@@ -628,7 +623,7 @@ pointer from outside says both: `{ "flow": "pointer", "step": "hover" }`, `{ "ti
 <!-- px-check off the lists and their references, prose -->
 | List | One entry | Refers to |
 |---|---|---|
-| `timelines` | a time axis — one needs no `name`; with several, each has one. Its `segments`: named parts — `inTime` – `outTime` and any of its settings changed | — |
+| `timelines` | a time axis — one needs no `name`; with several, each has one. Its `segments`: named parts — `inTime` – `outTime`, how often each repeats and in which direction; `inTime` = `outTime` is a point, one frame held | — |
 | `flows` | a set of steps of which exactly one is current; several play at once. `parked` takes it out of what plays by default; how one step hands over to the next is said by the action that asks for it (its `with.transition`) | its `initialStep` (a step's name) |
 | `flows[].steps` | a box of its flow: it plays a `timeline` — the whole of it, or one of its `segment`s | its `timeline`, and that timeline's segments |
 | `actions` | an entry: an action (`name` + `with`), the events that set it off (`triggers`), what must hold (`when`) | in `with`: a `timeline` (and a `segment`), a `flow` (and a `step`); in `when`: the step it is limited to (`flowStep`, a pointer); in a trigger: an `element` (`"#id"`) |

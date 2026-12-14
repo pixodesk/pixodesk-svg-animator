@@ -520,7 +520,7 @@ describe('1.30 (2026-11-23) — next and previous stop at the ends; the `…OrWr
 
     it('a 1.29 file keeps its meaning: its next and previous wrapped, so they arrive as `…OrWrap`', () => {
         const r = convertWireDocument(at129());
-        expect(r.applied.map(s => s.to)).toEqual(['1.30', '1.33', '1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.30', '1.33', '1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44', '1.46']);
         // 1.33: an entry `{ name, with, triggers, when }`; 1.35: every flow action names its flow, a step is `{ flow, step }`
         expect(rawAnimator(r.doc).actions).toEqual([
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
@@ -630,14 +630,14 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
         expect(twice).toEqual(once);
     });
 
-    it('a 1.32 file arrives in the 1.33 shape (then 1.34\'s segments, 1.35\'s nesting), exactly, and validates (the keys 1.37 removed read as unknown)', () => {
+    it('a 1.32 file arrives in the 1.33 shape (then 1.34\'s segments, 1.35\'s nesting), exactly, and validates (the keys 1.37 and 1.46 removed read as unknown)', () => {
         const r = convertWireDocument(at132());
-        expect(r.applied.map(s => s.to)).toEqual(['1.33', '1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.33', '1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44', '1.46']);
         const pages = (step: string) => ({ flow: 'pages', step }), dflt = (step: string) => ({ flow: 'default', step });
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.45.0',
+                version: '1.46.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -676,9 +676,12 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
                 { type: 'rect', id: 'pre' },
             ],
         });
-        // 1.37 removed `whenLeaving` with no converter (nothing was published) — the file keeps it, read as an unknown key
+        // 1.37 removed `whenLeaving` with no converter (nothing was published) — the file keeps it, read as an unknown key;
+        // 1.46 the same for a segment's `whenFinished` and `playbackSpeed` (its five settings but Loop and Direction)
         const checked = validateDocument(r.doc);
         expect(checked.findings.map(f => [f.kind, f.path.join('.')])).toEqual([
+            [PxValidationFindingKind.unknownKey, 'root.animator.timelines.[0].segments.[0].whenFinished'],
+            [PxValidationFindingKind.unknownKey, 'root.animator.timelines.[0].segments.[1].playbackSpeed'],
             [PxValidationFindingKind.unknownKey, 'root.animator.timelines.[0].segments.[1].whenLeaving'],
             [PxValidationFindingKind.unknownKey, 'root.animator.actions.[6].with.whenLeaving'],
         ]);
@@ -726,7 +729,7 @@ describe('1.34 (2026-11-26) — a step\'s `segment`, its transition segments, an
 
     it('a 1.33 file converts by the 1.34 step (then 1.35\'s)', () => {
         const r = convertWireDocument({ type: 'svg', animator: { version: '1.33.0', timelines: [{ outTime: 1000 }], flowSteps: [{ id: 'a', timelineOptions: { outTime: 500 } }] } });
-        expect(r.applied.map(s => s.to)).toEqual(['1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44', '1.46']);
         expect(rawAnimator(r.doc).timelines).toEqual([{ outTime: 1000, segments: [{ name: 'a', inTime: 0, outTime: 500 }] }]);
         expect(rawAnimator(r.doc).flows).toEqual([{ name: 'default', steps: [{ name: 'a', segment: 'a' }] }]);
     });
@@ -756,11 +759,11 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
 
     it('a 1.34 file arrives exactly in the 1.35 shape and validates (the keys 1.37 removed read as unknown)', () => {
         const r = convertWireDocument(at134());
-        expect(r.applied.map(s => s.to)).toEqual(['1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44', '1.46']);
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.45.0',
+                version: '1.46.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },
@@ -923,7 +926,7 @@ describe('1.37 (2026-12-02) — a change between flow steps is said by its conne
         const d = { type: 'svg', animator: { version: '1.36.0', timelines: [{ outTime: 1000 }], flows: [{ name: 'f', steps: [{ name: 'a' }, { name: 'b' }] }],
             actions: [{ name: 'flow.next', with: { flow: 'f', transition: { overlap: 300 } }, triggers: [{ event: 'click' }] }] } };
         const r = convertWireDocument(d);
-        expect(r.applied.map(s => s.to)).toEqual(['1.37', '1.38', '1.40', '1.43', '1.44']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.37', '1.38', '1.40', '1.43', '1.44', '1.46']);
         expect(rawAnimator(r.doc).actions).toEqual([{ name: 'flow.next', with: { flow: 'f', transition: { duration: 300 } }, triggers: [{ event: 'click' }] }]);
         expect(validateDocument(r.doc).findings).toEqual([]);
         const back = downgradeWireDocument(r.doc, { a: 1, b: 36, c: 0 });
@@ -997,7 +1000,7 @@ describe('1.40 (2026-12-08) — a file with one timeline needs no names to point
 
     it('a 1.39 file arrives as 1.40 with no finding; down to 1.39 its plain keyframes are its track again and its steps name it', () => {
         const r = convertWireDocument(at139());
-        expect(r.applied.map(s => s.to)).toEqual(['1.40', '1.43', '1.44']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.40', '1.43', '1.44', '1.46']);
         expect(validateDocument(r.doc).findings).toEqual([]);
         const back = downgradeWireDocument(r.doc, { a: 1, b: 39, c: 0 });
         assert(back.ok);
@@ -1092,7 +1095,7 @@ describe('1.43 (2026-12-09) — `flow.nextOrEntry` and `flow.previousOrLast`', (
 
     it('up: the words of 1.43 — and the file validates', () => {
         const r = convertWireDocument(at142());
-        expect(r.applied.map(s => s.to)).toEqual(['1.43', '1.44']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.43', '1.44', '1.46']);
         expect(namesOf(r.doc)).toEqual(['flow.nextOrEntry', 'flow.previousOrLast']);
         expect(validateDocument(r.doc).findings).toEqual([]);
     });
@@ -1128,7 +1131,7 @@ describe('1.44 (2026-12-09) — Show one child counts from the top: `when.positi
 
     it('up: counted from the other end of its children — a number, keyframes, a binding, the default; a binding with no options loses its index', () => {
         const r = convertWireDocument(at143());
-        expect(r.applied.map(s => s.to)).toEqual(['1.44']);
+        expect(r.applied.map(s => s.to)).toEqual(['1.44', '1.46']);
         expect([0, 1, 2, 3].map(i => whenOf(r.doc, i))).toEqual([
             { position: 3 },
             { position: { keyframes: [{ time: 0, value: 3 }, { time: 500, value: 1 }] } },

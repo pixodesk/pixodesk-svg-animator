@@ -85,16 +85,20 @@ describe('flows — the steps as a flow plays them', () => {
         const start = actionRulesOf([{ name: PxTriggerList.startPlayback, triggers: [{ event: PxStepEvent.finished }] }]);
         expect(atEndActionOf('a', next)).toEqual({ action: PxFlowAction.next, flow: 'f' });
         expect(atEndActionOf('a', start)).toBeUndefined();
-        expect(PxTimelineSegmentSchema.isValid({ name: 's', inTime: 0, outTime: 1, whenFinished: PxWhenFinished.hold })).toBe(true);
-        expect(PxTimelineSegmentSchema.isValid({ name: 's', inTime: 0, outTime: 1, whenFinished: { action: PxFlowAction.next } })).toBe(false);
+        // 1.46: a segment has no `whenFinished` at all — neither a picture word nor an action object is one of its keys
+        const strict = () => ({ errors: [], warnings: [], strict: true });
+        expect(PxTimelineSegmentSchema.isValid({ name: 's', inTime: 0, outTime: 1 }, strict(), [])).toBe(true);
+        expect(PxTimelineSegmentSchema.isValid({ name: 's', inTime: 0, outTime: 1, whenFinished: PxWhenFinished.hold }, strict(), [])).toBe(false);
+        expect(PxTimelineSegmentSchema.isValid({ name: 's', inTime: 0, outTime: 1, whenFinished: { action: PxFlowAction.next } }, strict(), [])).toBe(false);
     });
 
     it('a step plays its segment by the segment\'s settings; a step of the whole timeline by the timeline\'s (1.35)', () => {
+        // 1.46: a segment says its repeats and direction only — a `playbackSpeed` left in an older file is not read
         const views = flowStepViewsOf([{ name: 'f', initialStep: 'b', steps: [{ name: 'a', timeline: 't', segment: 'loop' }, { name: 'b', timeline: 't' }, { name: 'c', timeline: 't', segment: 'gone' }] }],
             [{ name: 't', outTime: 3000, segments: [{ name: 'in', inTime: 0, outTime: 500, iterationDirection: 'reverse' }, { name: 'loop', inTime: 500, outTime: 3000, iterations: 'infinite', playbackSpeed: 2 }] }]);
         // `c` names a segment its timeline lacks: not read
         expect(views).toEqual([
-            { id: k('f', 'a'), name: 'a', flow: 'f', timeline: 't', segment: 'loop', inTime: 500, outTime: 3000, iterations: 'infinite', playbackSpeed: 2 },
+            { id: k('f', 'a'), name: 'a', flow: 'f', timeline: 't', segment: 'loop', inTime: 500, outTime: 3000, iterations: 'infinite' },
             { id: k('f', 'b'), name: 'b', flow: 'f', timeline: 't', initial: true },
         ]);
     });

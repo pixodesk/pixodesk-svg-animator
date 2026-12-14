@@ -3169,12 +3169,6 @@
                   "outTime": {
                     "type": "number"
                   },
-                  "playbackSpeed": {
-                    "type": "number"
-                  },
-                  "delay": {
-                    "type": "number"
-                  },
                   "iterations": {
                     "anyOf": [
                       {
@@ -3192,69 +3186,6 @@
                       "alternate",
                       "alternateReverse"
                     ]
-                  },
-                  "whenFinished": {
-                    "enum": [
-                      "hold",
-                      "jumpToStart",
-                      "animateToStart"
-                    ]
-                  },
-                  "whenStopped": {
-                    "enum": [
-                      "jumpToStart",
-                      "animateToStart",
-                      "jumpToEnd",
-                      "animateToEnd",
-                      "animateToEndAndBack"
-                    ]
-                  },
-                  "jumpTransition": {
-                    "type": "object",
-                    "properties": {
-                      "duration": {
-                        "type": "number"
-                      },
-                      "easing": {
-                        "anyOf": [
-                          {
-                            "type": "string"
-                          },
-                          {
-                            "type": "array",
-                            "prefixItems": [
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "number"
-                              },
-                              {
-                                "type": "number"
-                              }
-                            ],
-                            "minItems": 4,
-                            "maxItems": 4
-                          },
-                          {
-                            "type": "object",
-                            "properties": {
-                              "type": {
-                                "const": "step"
-                              }
-                            },
-                            "required": [
-                              "type"
-                            ],
-                            "additionalProperties": false
-                          }
-                        ]
-                      }
-                    },
-                    "additionalProperties": false
                   }
                 },
                 "required": [

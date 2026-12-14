@@ -1304,23 +1304,23 @@ export type PxHoldOnScreen = PxInfer<typeof PxHoldOnScreenSchema>;
 const PxTimelineEngineSchema = px.enum([PxTimelineEngineSetting.auto, PxTimelineEngineSetting.native, PxTimelineEngineSetting.js] as const, PxTimelineEngineSetting.auto).optional();
 
 /**
- * A TIMELINE SEGMENT (1.35) — a named part of its timeline: where it begins and ends (`inTime` – `outTime`), and any of
- * its timeline's settings it plays differently — how it repeats, its direction, speed and delay, what happens at its end,
- * how it is stopped and how its jumps are made. What it does not say: HOW it plays — speed, `whenStopped`, `whenFinished`,
- * `jumpTransition` — is its timeline's; HOW OFTEN is not — it plays once, forward, with no delay (2026-12-05). A step that
- * plays a whole timeline plays as the timeline does, loop and direction included, but not its delay. A
- * segment plays nothing by itself: a flow step plays it, or the page (`player.getTimeline(t).playSegment(s)`, the action
- * `timeline.playSegment`). A Lottie marker is one (a name, a time and a length). Only a time timeline has segments.
+ * A TIMELINE SEGMENT (1.35) — a named part of its timeline: where it begins and ends (`inTime` – `outTime`), how often it
+ * repeats and in which direction. Everything else of how it plays — speed, `whenStopped`, `whenFinished`, `jumpTransition`
+ * — is its timeline's; it never waits (1.46 — a segment could say those five until then). Left out, it plays once, forward.
+ * `inTime` = `outTime` is A POINT: it holds that frame, and a step on it never ends by itself (its `flowStep.finished`
+ * entries are not read) — it is left by an event. A step that plays a whole timeline plays as the timeline does, loop and
+ * direction included, but not its delay. A segment plays nothing by itself: a flow step plays it, or the page
+ * (`player.getTimeline(t).playSegment(s)`, the action `timeline.playSegment`). A Lottie marker is one (a name, a time and a
+ * length). Only a time timeline has segments.
  * @public
  */
-export interface PxTimelineSegment extends Partial<Pick<_PxTimeTimeline, 'playbackSpeed' | 'delay' | 'iterations' | 'iterationDirection'
-    | 'whenFinished' | 'whenStopped' | 'jumpTransition'>> {
+export interface PxTimelineSegment extends Partial<Pick<_PxTimeTimeline, 'iterations' | 'iterationDirection'>> {
     /** What a step, `show` and the page call it — and what the editor shows. Unique in its timeline: a later segment with
      *  a name already used there is not read, with a warning. */
     name: string;
     /** CONTENT ms where it begins. */
     inTime: number;
-    /** CONTENT ms where it ends. Equal to `inTime`: it holds that frame. */
+    /** CONTENT ms where it ends. Equal to `inTime`: a point — it holds that frame. */
     outTime: number;
 }
 
@@ -1329,16 +1329,9 @@ export const PxTimelineSegmentSchema = implementsInterface<PxTimelineSegment>()(
     name: px.string(),
     inTime: px.number(),
     outTime: px.number(),
-    // no stated defaults: speed and the three ends left out are its timeline's; repeats, direction and delay left out are
-    // once, forward, none — said by the rule above, the same for every segment
-    playbackSpeed: px.number().optional(),
-    delay: px.number().optional(),
+    // no stated defaults: repeats and direction left out are once, forward — said by the rule above, the same for every segment
     iterations: px.union([px.number(), px.literal('infinite')]).optional(),
     iterationDirection: px.enum([PxPlaybackDirection.normal, PxPlaybackDirection.reverse, PxPlaybackDirection.alternate, PxPlaybackDirection.alternateReverse] as const).optional(),
-    whenFinished: px.enum([PxWhenFinished.hold, PxWhenFinished.jumpToStart, PxWhenFinished.animateToStart] as const).optional(),
-    whenStopped: px.enum([PxStopPlaybackBehavior.jumpToStart, PxStopPlaybackBehavior.animateToStart, PxStopPlaybackBehavior.jumpToEnd,
-        PxStopPlaybackBehavior.animateToEnd, PxStopPlaybackBehavior.animateToEndAndBack] as const).optional(),
-    jumpTransition: PxJumpTransitionSchema.optional(),
 }));
 const _ck_PxTimelineSegment: KeysMatch<PxInfer<typeof PxTimelineSegmentSchema>, Required<PxTimelineSegment>> = true;
 
@@ -1369,11 +1362,10 @@ export const PxFlowStepSchema = implementsInterface<_PxFlowStep>()(px.object({
 export type PxFlowStep = PxInfer<typeof PxFlowStepSchema>;
 const _ck_PxFlowStep: KeysMatch<PxFlowStep, _PxFlowStep> = true;
 
-/** A step as the engines read it — the settings of what it plays laid flat on it (its segment's over its timeline's) and
- *  `initial` from its flow's `initialStep` (`flowStepViewsOf`). `id` is its KEY — unique in the
- *  file (`flowStepKey(flow, name)`); `name` is its own. NOT a wire shape. @public @advanced */
-export interface PxFlowStepView extends Partial<Pick<_PxTimeTimeline, 'inTime' | 'outTime' | 'playbackSpeed' | 'delay'
-    | 'iterations' | 'iterationDirection' | 'whenFinished' | 'whenStopped' | 'jumpTransition'>> {
+/** A step as the engines read it — its segment's range, repeats and direction laid flat on it and `initial` from its flow's
+ *  `initialStep` (`flowStepViewsOf`). `id` is its KEY — unique in the file (`flowStepKey(flow, name)`); `name` is its own.
+ *  NOT a wire shape. @public @advanced */
+export interface PxFlowStepView extends Partial<Pick<_PxTimeTimeline, 'inTime' | 'outTime' | 'iterations' | 'iterationDirection'>> {
     id: string;
     name: string;
     flow: string;

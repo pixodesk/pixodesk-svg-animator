@@ -1367,21 +1367,16 @@ export function segmentByName(timeline: Record<string, unknown> | undefined, nam
     for (const seg of list) {
         if (!isRecordValue(seg) || seg.name !== name || typeof seg.inTime !== 'number' || typeof seg.outTime !== 'number') continue;
         const out: PxTimelineSegment = { name, inTime: seg.inTime, outTime: seg.outTime };
-        if (typeof seg.playbackSpeed === 'number') out.playbackSpeed = seg.playbackSpeed;
-        if (typeof seg.delay === 'number') out.delay = seg.delay;
         if (typeof seg.iterations === 'number' || seg.iterations === 'infinite') out.iterations = seg.iterations;
         if (seg.iterationDirection === PxPlaybackDirection.normal || seg.iterationDirection === PxPlaybackDirection.reverse
             || seg.iterationDirection === PxPlaybackDirection.alternate || seg.iterationDirection === PxPlaybackDirection.alternateReverse) out.iterationDirection = seg.iterationDirection;
-        if (seg.whenFinished === PxWhenFinished.hold || seg.whenFinished === PxWhenFinished.jumpToStart || seg.whenFinished === PxWhenFinished.animateToStart) out.whenFinished = seg.whenFinished;
-        if (isStopBehavior(seg.whenStopped)) out.whenStopped = seg.whenStopped;
-        if (isRecordValue(seg.jumpTransition)) out.jumpTransition = seg.jumpTransition;
         return out;
     }
     return undefined;
 }
 
-/** The steps of every flow as the engines read them (1.35) — each with its material resolved: its segment's range and
- *  settings laid flat on it (a step of the whole timeline: none — its timeline's own), `initial` on the step its flow's
+/** The steps of every flow as the engines read them (1.35) — each with its material resolved: its segment's range,
+ *  repeats and direction laid flat on it (a step of the whole timeline: none — its timeline's own), `initial` on the step its flow's
  *  `initialStep` names; `id` its KEY ({@link flowStepKey}), `name` its own.
  *  Not read (the checks say why): a step of a flow with no name, a name used before in its flow, a step naming a timeline or a
  *  segment the file lacks. A step that leaves its timeline out plays the timeline with no name (1.36). @public @advanced */
@@ -1405,13 +1400,8 @@ export function flowStepViewsOf(flows: ReadonlyArray<PxFlow> | undefined, timeli
                 view.segment = seg.name;
                 view.inTime = seg.inTime;
                 view.outTime = seg.outTime;
-                if (seg.playbackSpeed !== undefined) view.playbackSpeed = seg.playbackSpeed;
-                if (seg.delay !== undefined) view.delay = seg.delay;
                 if (seg.iterations !== undefined) view.iterations = seg.iterations;
                 if (seg.iterationDirection !== undefined) view.iterationDirection = seg.iterationDirection;
-                if (seg.whenFinished !== undefined) view.whenFinished = seg.whenFinished;
-                if (seg.whenStopped !== undefined) view.whenStopped = seg.whenStopped;
-                if (seg.jumpTransition !== undefined) view.jumpTransition = seg.jumpTransition;
             }
             if (flow.initialStep === step.name) view.initial = true;
             out.push(view);

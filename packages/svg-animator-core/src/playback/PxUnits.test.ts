@@ -210,7 +210,8 @@ describe('a step\'s document', () => {
                     outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate', delay: 300, playbackSpeed: 2, whenFinished: 'jumpToStart',
                     segments: [
                         { name: 'bare', inTime: 0, outTime: 1000 },
-                        { name: 'own', inTime: 1000, outTime: 2000, iterations: 3, iterationDirection: 'reverse', delay: 50 },
+                        // 1.46: a segment says repeats and direction only — its `delay` (50 until then) is gone
+                        { name: 'own', inTime: 1000, outTime: 2000, iterations: 3, iterationDirection: 'reverse' },
                     ],
                 }],
                 flows: [{ name: 'f', steps: [{ name: 'bare', segment: 'bare' }, { name: 'own', segment: 'own' }, { name: 'whole' }] }],
@@ -225,7 +226,7 @@ describe('a step\'s document', () => {
         };
         expect([said(0), said(1), said(2)]).toEqual([
             [undefined, undefined, undefined, 2, 'jumpToStart'],
-            [3, 'reverse', 50, 2, 'jumpToStart'],
+            [3, 'reverse', undefined, 2, 'jumpToStart'],
             ['infinite', 'alternate', undefined, 2, 'jumpToStart'],
         ]);
         expect(switchStepsOf(plan.units[0], plan).map(s => s.endless)).toEqual([false, false, true]);

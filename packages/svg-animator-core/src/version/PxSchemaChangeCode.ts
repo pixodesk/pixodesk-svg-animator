@@ -425,6 +425,14 @@ export enum PxSchemaChangeCode {
      * `random()` starts from. Nothing in a 1.44 file changes. Down to 1.44: refused when a formula uses any of it.
      */
     formulaFunctions = 44,
+    /**
+     * 1.45 → 1.46 (2026-12-13): a segment says where it begins and ends, how often it repeats and in which direction — its
+     * `playbackSpeed`, `delay`, `whenFinished`, `whenStopped` and `jumpTransition` are gone: speed and the three ends are
+     * always its timeline's, and it never waits. A segment with `inTime` = `outTime` is a POINT: a step on it holds that
+     * frame and is left by an event only (its `flowStep.finished` entries are not read). A 1.45 file's five keys are left
+     * in place and read as unknown keys, with a warning (nothing was published with them). Down to 1.45: nothing changes.
+     */
+    segmentSettingsAndPoints = 45,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

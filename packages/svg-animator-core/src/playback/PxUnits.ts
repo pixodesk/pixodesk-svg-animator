@@ -116,14 +116,8 @@ function ownStepsOf(t: PxTimelineInfo): Array<PxPlannedStep> {
         seen.add(seg.name);
         const id = materialKey(t.name, seg.name);
         const view: PxFlowStepView = { id, name: seg.name, flow: '', segment: seg.name, inTime: seg.inTime, outTime: seg.outTime, ...(t.isDefault ? {} : { timeline: t.id }) };
-        if (typeof seg.playbackSpeed === 'number') view.playbackSpeed = seg.playbackSpeed;
-        if (typeof seg.delay === 'number') view.delay = seg.delay;
         if (typeof seg.iterations === 'number' || seg.iterations === 'infinite') view.iterations = seg.iterations;
         if (isDirection(seg.iterationDirection)) view.iterationDirection = seg.iterationDirection;
-        if (isPictureWord(seg.whenFinished)) view.whenFinished = seg.whenFinished;
-        if (isStopping(seg.whenStopped)) view.whenStopped = seg.whenStopped;
-        const jump = PxJumpTransitionSchema.castOrNull(seg.jumpTransition);
-        if (jump) view.jumpTransition = jump;
         out.push({ id, timeline: t.index, step: view, implied: true, initial: false });
     }
     return out;
@@ -131,6 +125,11 @@ function ownStepsOf(t: PxTimelineInfo): Array<PxPlannedStep> {
 
 const isDirection = (v: unknown): v is PxPlaybackDirection =>
     v === PxPlaybackDirection.normal || v === PxPlaybackDirection.reverse || v === PxPlaybackDirection.alternate || v === PxPlaybackDirection.alternateReverse;
+
+/** A step on A POINT (1.46): a segment with `inTime` = `outTime` — it holds that frame and is left by an event only. @internal */
+export function isPointStep(step: PxFlowStepView | undefined): boolean {
+    return step?.segment !== undefined && typeof step.inTime === 'number' && typeof step.outTime === 'number' && step.outTime <= step.inTime;
+}
 
 /** A step is a PART of its timeline when it says where it begins or ends. */
 const isPartOfTimeline = (step: PxFlowStepView): boolean => step.inTime !== undefined || step.outTime !== undefined;
@@ -409,9 +408,9 @@ export function stepDirectionOf(timeline: Readonly<Record<string, unknown>>, ste
     return step?.iterationDirection ?? timeline.iterationDirection;
 }
 
-/** A written step's timeline: its part, and what it says over the timeline (speed, how it is stopped, its end — an action
- *  at its end is the flow's, a finish that blends the switch's: the playback holds); its repeats and direction by rule 4
- *  (`stepIterationsOf`, `stepDirectionOf`). No delay of the timeline's — only its own; before anything plays, its first frame. */
+/** A written step's timeline: its part, its timeline's speed and ends (an action at its end is the flow's, a finish that
+ *  blends the switch's: the playback holds); its repeats and direction by rule 4 (`stepIterationsOf`, `stepDirectionOf`).
+ *  No delay (1.46: a segment's own until then); before anything plays, its first frame. */
 function stepTimeline(timeline: Record<string, unknown>, step: PxFlowStepView, goesOn: boolean): Record<string, unknown> {
     const out = asOnlyTimeline(timeline);
     if (typeof step.inTime === 'number') out.inTime = step.inTime;
@@ -425,13 +424,9 @@ function stepTimeline(timeline: Record<string, unknown>, step: PxFlowStepView, g
     const start = typeof out.inTime === 'number' ? out.inTime : 0;
     // a step of no length holds its first frame — once
     if (typeof out.outTime === 'number' && out.outTime <= start) { out.outTime = start + HELD_FRAME_MS; out.iterations = step.iterations ?? 1; }
-    if (step.playbackSpeed !== undefined) out.playbackSpeed = step.playbackSpeed;
-    if (step.whenStopped !== undefined) out.whenStopped = step.whenStopped;
     // it goes on at its end (a `finished` entry, 1.29): the flow's — the playback holds
     if (goesOn) out.whenFinished = PxWhenFinished.hold;
-    else if (isPictureWord(step.whenFinished)) out.whenFinished = step.whenFinished;
     delete out.delay;
-    if (typeof step.delay === 'number') out.delay = step.delay;
     out.whenIdle = PxWhenIdle.firstFrame;
     return out;
 }
@@ -595,14 +590,15 @@ const isStopping = (v: unknown): v is PxStopPlaybackBehavior => v === PxStopPlay
     || v === PxStopPlaybackBehavior.jumpToEnd || v === PxStopPlaybackBehavior.animateToEnd || v === PxStopPlaybackBehavior.animateToEndAndBack;
 
 /** A unit's steps as its flow switch reads them: its ways on at its end (the `flowStep.finished` rules, 1.29; each with its
- *  condition, 2026-12-04) and how (each entry's `transition`), how it is stopped, what its finish shows and how its jumps are made (its own `whenStopped` /
- *  `whenFinished` / `jumpTransition`, else its timeline's), where the flow starts (its flow's `initialStep`), whether it
- *  repeats for ever (its own `iterations`, else its timeline's). A timeline's own steps go nowhere at their end. @internal */
+ *  condition, 2026-12-04) and how (each entry's `transition`), how it is stopped, what its finish shows and how its jumps
+ *  are made (its timeline's — 1.46), where the flow starts (its flow's `initialStep`), whether it repeats for ever (its own
+ *  `iterations`, else its timeline's). A timeline's own steps, and a step on a point, go nowhere at their end. @internal */
 export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArray<PxActionRule> = []): Array<PxFlowSwitchStep> {
     const ids = unit.steps.map(s => s.id);
     return unit.steps.map((planned): PxFlowSwitchStep => {
         const step = planned.implied && planned.step.segment === undefined ? undefined : planned.step;
-        const ends = (planned.implied ? [] : atEndActionsOf(planned.id, rules)).flatMap((wf): Array<PxFlowStepEnd> => {
+        // a point is left by an event only — its `finished` entries are not read (2026-12-13, D4)
+        const ends = (planned.implied || isPointStep(planned.step) ? [] : atEndActionsOf(planned.id, rules)).flatMap((wf): Array<PxFlowStepEnd> => {
             const move = flowStepMoveOf(wf.action);
             const then: PxFlowStepEnd['then'] | undefined = move ? { move }
                 : wf.flowStep !== undefined && ids.includes(wf.flowStep) ? { flowStep: wf.flowStep } : undefined;
@@ -611,10 +607,9 @@ export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArr
         });
         const timeline = plan.timelines[planned.timeline].timeline;
         const iterations = stepIterationsOf(timeline, step);
-        const ownStop = step?.whenStopped, ownFinish = step?.whenFinished;
-        const stopping = isStopping(ownStop) ? ownStop : isStopping(timeline.whenStopped) ? timeline.whenStopped : undefined;
-        const finishing = isPictureWord(ownFinish) ? ownFinish : isPictureWord(timeline.whenFinished) ? timeline.whenFinished : undefined;
-        const jumpTransition: PxJumpTransition | undefined = step?.jumpTransition ?? PxJumpTransitionSchema.castOrNull(timeline.jumpTransition) ?? undefined;
+        const stopping = isStopping(timeline.whenStopped) ? timeline.whenStopped : undefined;
+        const finishing = isPictureWord(timeline.whenFinished) ? timeline.whenFinished : undefined;
+        const jumpTransition: PxJumpTransition | undefined = PxJumpTransitionSchema.castOrNull(timeline.jumpTransition) ?? undefined;
         return {
             id: planned.id,
             ends,

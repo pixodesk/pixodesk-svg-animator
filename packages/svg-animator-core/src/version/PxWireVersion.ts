@@ -566,6 +566,16 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // every formula of 1.44 reads the same; one that calls a function or reads `pi` cannot be said — refused
         down: (doc) => { refuseFormulaFunctions(doc); },
     },
+    {
+        from: '1.45',
+        to: '1.46',
+        code: PxSchemaChangeCode.segmentSettingsAndPoints,
+        kind: PxWireStepKind.converted,
+        // the five keys a segment loses are left in place: read as unknown keys, with a warning naming each (as 1.37 did)
+        up: () => { /* nothing to move */ },
+        // a 1.46 segment says nothing 1.45 could not; a point held the same frame (its at-end entries were read then)
+        down: () => { /* nothing to move */ },
+    },
 ];
 
 /** 1.44 ← 1.45 (see the step's `code`): refused when a binding outside `meta` calls a function or reads `pi`. */

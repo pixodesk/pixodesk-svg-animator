@@ -185,3 +185,7 @@ Timeline first, flows on top (2026-11-28, docs/library/playback-and-triggers.md)
 ## <a id="pxs44"></a>PXS44 · 1.44 → 1.45
 
 1.44 → 1.45 (2026-12-10): a formula (`calc(…)`) may call functions — `min` `max` `clamp` `round` `floor` `ceil` `abs` `sign` `mod` `sqrt` `pow` `exp` `log` `hypot` · `sin` `cos` `tan` `asin` `acos` `atan` `atan2` (angles in degrees, as `rotate`) · `mix` `map` · `random` — and read the constant `pi`; the predefined variable `player.random` is what every `random()` starts from. Nothing in a 1.44 file changes. Down to 1.44: refused when a formula uses any of it.
+
+## <a id="pxs45"></a>PXS45 · 1.45 → 1.46
+
+1.45 → 1.46 (2026-12-13): a segment says where it begins and ends, how often it repeats and in which direction — its `playbackSpeed`, `delay`, `whenFinished`, `whenStopped` and `jumpTransition` are gone: speed and the three ends are always its timeline's, and it never waits. A segment with `inTime` = `outTime` is a POINT: a step on it holds that frame and is left by an event only (its `flowStep.finished` entries are not read). A 1.45 file's five keys are left in place and read as unknown keys, with a warning (nothing was published with them). Down to 1.45: nothing changes.
