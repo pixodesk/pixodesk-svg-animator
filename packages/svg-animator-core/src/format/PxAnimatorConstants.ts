@@ -120,13 +120,6 @@ export type PxTriggerEventEntry = PxTriggerEvent | (PxTriggerEventObject & { eve
 /** One entry, or several — the house style of `animate`'s references. @public */
 export type PxTriggerEvents = PxTriggerEventEntry | Array<PxTriggerEventEntry>;
 
-/** How a pointer event was made — the browser's `pointerType` (2026-11-15). @public */
-export const PxPointerType = {
-    mouse: 'mouse',
-    touch: 'touch',
-    pen:   'pen',
-} as const;
-export type PxPointerType = typeof PxPointerType[keyof typeof PxPointerType];
 
 /** The flow actions (2026-11-20; the segment actions `timeline.segment.*` until then): go to a step (`flow.goTo` with a
  *  `flowStep`), to the next or the previous step of a flow. The `action` of an entry of `actions`; the same name is the
@@ -1032,7 +1025,6 @@ function filterKeyOf(filter: PxTriggerEventFilter | undefined): string {
     const add = (name: string, value: string | number | boolean | undefined): void => { if (value !== undefined) parts.push(name + '=' + String(value)); };
     add('key', filter.key); add('code', filter.code); add('ctrlKey', filter.ctrlKey); add('shiftKey', filter.shiftKey);
     add('altKey', filter.altKey); add('metaKey', filter.metaKey); add('metaOrCtrlKey', filter.metaOrCtrlKey);
-    add('button', filter.button); add('pointerType', filter.pointerType);
     return parts.join(';');
 }
 

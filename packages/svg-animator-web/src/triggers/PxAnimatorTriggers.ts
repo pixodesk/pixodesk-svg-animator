@@ -312,7 +312,6 @@ function matchesFilter(spec: PxTriggerEventSpec, e: Event): boolean {
     if (!f) return true;
     const keyed = e instanceof KeyboardEvent ? e : undefined;
     const mouse = e instanceof MouseEvent ? e : undefined;
-    const pointer = typeof PointerEvent !== 'undefined' && e instanceof PointerEvent ? e : undefined;
     const ctrl = keyed?.ctrlKey ?? mouse?.ctrlKey ?? false;
     const shift = keyed?.shiftKey ?? mouse?.shiftKey ?? false;
     const alt = keyed?.altKey ?? mouse?.altKey ?? false;
@@ -324,8 +323,6 @@ function matchesFilter(spec: PxTriggerEventSpec, e: Event): boolean {
     if (f.altKey !== undefined && alt !== f.altKey) return false;
     if (f.metaKey !== undefined && meta !== f.metaKey) return false;
     if (f.metaOrCtrlKey !== undefined && (meta || ctrl) !== f.metaOrCtrlKey) return false;
-    if (f.button !== undefined && mouse?.button !== f.button) return false;
-    if (f.pointerType !== undefined && pointer?.pointerType !== f.pointerType) return false;
     return true;
 }
 

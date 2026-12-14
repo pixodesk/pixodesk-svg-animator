@@ -14,7 +14,7 @@ import { getAnimatorConfig, INTERNAL_ATTRS, isPxDocument, PX_DEFAULT_DURATION_MS
     // Wire enums named in review §2.7 — used as VALUES by the schemas below.
     PxAlongPathMode, PxFillMode, PxStopPlaybackBehavior, PxWhenFinished, PxOutOfViewBehavior, PxWhenIdle, PxHoldAt, PxPlaybackDirection,
     PxScrollAxis, PxScrollFollows, PxScrollLine, PxScrollMoment, PxTriggerEvent, PxTriggerList, allowedTriggerEvents, PxValueKind, PxVariableType,
-    PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PxPointerType, PxFlowAction, PxTimelineAction, PxTransitionStart, PxSameAttribute, PxTransitionStepState, PxNextStepStart, PxIfInterrupted, type PxActionEvent } from './PxAnimatorConstants';
+    PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PxFlowAction, PxTimelineAction, PxTransitionStart, PxSameAttribute, PxTransitionStepState, PxNextStepStart, PxIfInterrupted, type PxActionEvent } from './PxAnimatorConstants';
 import type { PxActionName, PxPlaybackState, PxScrollSettings, PxTimelineEngine, PxTransformPartKey } from './PxAnimatorConstants';
 // Version stamps are parsed by the reader's own parser (review §2.10) so the validator and the
 // reader can never disagree on what counts as a stamp. `PxWireVersion` imports only
@@ -897,10 +897,6 @@ export interface _PxTriggerEventFilter {
     metaKey?: boolean;
     /** ⌘ or Ctrl, whichever is down — one entry for "⌘S on a Mac, Ctrl+S elsewhere". */
     metaOrCtrlKey?: boolean;
-    /** The pointer button: 0 left, 1 middle, 2 right. */
-    button?: number;
-    /** mouse · touch · pen. */
-    pointerType?: PxPointerType;
 }
 
 /** @public @advanced */
@@ -912,8 +908,6 @@ export const PxTriggerEventFilterSchema = implementsInterface<_PxTriggerEventFil
     altKey: px.boolean().optional(),
     metaKey: px.boolean().optional(),
     metaOrCtrlKey: px.boolean().optional(),
-    button: px.number().optional(),
-    pointerType: px.enum([PxPointerType.mouse, PxPointerType.touch, PxPointerType.pen] as const).optional(),
 }));
 /** @public */
 export type PxTriggerEventFilter = PxInfer<typeof PxTriggerEventFilterSchema>;

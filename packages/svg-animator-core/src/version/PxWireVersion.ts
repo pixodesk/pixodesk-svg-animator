@@ -571,7 +571,8 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         to: '1.46',
         code: PxSchemaChangeCode.segmentSettingsAndPoints,
         kind: PxWireStepKind.converted,
-        // the five keys a segment loses are left in place: read as unknown keys, with a warning naming each (as 1.37 did)
+        // the five keys a segment loses and a trigger's two pointer fields are left in place: read as unknown keys, with a
+        // warning naming each (as 1.37 did)
         up: () => { /* nothing to move */ },
         // a 1.46 segment says nothing 1.45 could not; a point held the same frame (its at-end entries were read then)
         down: () => { /* nothing to move */ },

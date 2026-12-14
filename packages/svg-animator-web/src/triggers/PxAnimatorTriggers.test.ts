@@ -658,11 +658,9 @@ describe('setupAnimationTriggers', () => {
             expect(api.pause).toHaveBeenCalledTimes(1);              // out of it
         });
 
-        it('pointerDown narrowed by `with: { button }` — the other buttons do nothing', () => {
+        it('pointerDown counts any button — no `with` narrows it (2026-12-14: `button` / `pointerType` removed)', () => {
             const { api, root } = withParts();
-            setup(api, { actions: [{ name: 'timeline.start', triggers: [{ event: 'pointerDown', with: { button: 2 } }] }] });
-            root.dispatchEvent(pointer('pointerdown', { button: 0 }));
-            expect(api.play).not.toHaveBeenCalled();
+            setup(api, { actions: [{ name: 'timeline.start', triggers: [{ event: 'pointerDown' }] }] });
             root.dispatchEvent(pointer('pointerdown', { button: 2 }));
             expect(api.play).toHaveBeenCalledTimes(1);
         });

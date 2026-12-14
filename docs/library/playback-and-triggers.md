@@ -665,7 +665,7 @@ A trigger can be heard somewhere else than the whole picture, or narrowed (2026-
     { "event": "click", "selector": ".next-step" },
     { "event": "keyDown", "with": { "key": "ArrowRight" } }
   ] },
-  { "name": "timeline.pause", "triggers": [ { "event": "pointerDown", "with": { "button": 2 } } ] }
+  { "name": "timeline.pause", "triggers": [ { "event": "pointerDown" } ] }
 ]
 ```
 
@@ -692,8 +692,6 @@ word (the whole picture) or a `PxTriggerEventObject`; `with` is a `PxTriggerEven
 | `altKey` | Alt (⌥) down or up |
 | `metaKey` | ⌘ (Windows key) down or up |
 | `metaOrCtrlKey` | ⌘ or Ctrl — *⌘S on a Mac, Ctrl+S elsewhere* in one entry |
-| `button` | that pointer button: 0 left, 1 middle, 2 right |
-| `pointerType` | `mouse` · `touch` · `pen` (`PxPointerType`) |
 
 A key event is heard on the page — the animation has no focus of its own — while the animation is in view and no text
 field has the focus. A `hoverIn` with modifier keys (`ctrlKey`, `shiftKey`, `altKey`, `metaKey`, `metaOrCtrlKey`) fires

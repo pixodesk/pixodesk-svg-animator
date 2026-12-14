@@ -430,7 +430,9 @@ export enum PxSchemaChangeCode {
      * `playbackSpeed`, `delay`, `whenFinished`, `whenStopped` and `jumpTransition` are gone: speed and the three ends are
      * always its timeline's, and it never waits. A segment with `inTime` = `outTime` is a POINT: a step on it holds that
      * frame and is left by an event only (its `flowStep.finished` entries are not read). A 1.45 file's five keys are left
-     * in place and read as unknown keys, with a warning (nothing was published with them). Down to 1.45: nothing changes.
+     * in place and read as unknown keys, with a warning (nothing was published with them). A trigger's `with.button` and
+     * `with.pointerType` are gone too (2026-12-14): a click is the browser's click, a press any pointer's (left in place and
+     * read as unknown keys the same way). Down to 1.45: nothing changes.
      */
     segmentSettingsAndPoints = 45,
 }

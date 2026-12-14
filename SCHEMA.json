@@ -3798,16 +3798,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -3910,16 +3900,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -4077,16 +4057,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -4189,16 +4159,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -4301,16 +4261,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -4420,16 +4370,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -4626,16 +4566,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -4828,16 +4758,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -5030,16 +4950,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -5232,16 +5142,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
@@ -5434,16 +5334,6 @@
                             },
                             "metaOrCtrlKey": {
                               "type": "boolean"
-                            },
-                            "button": {
-                              "type": "number"
-                            },
-                            "pointerType": {
-                              "enum": [
-                                "mouse",
-                                "touch",
-                                "pen"
-                              ]
                             }
                           },
                           "additionalProperties": false
