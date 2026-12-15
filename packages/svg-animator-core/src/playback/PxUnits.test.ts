@@ -3,7 +3,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-// The plan (2026-11-22; units 2026-11-20; 1.35) — what plays: the file's flows not parked, else its timelines not parked;
+// The plan (2026-11-22; units 2026-11-20; 1.35; 1.47) — what plays: the file's one choice (`playByDefault`), else its first story, flow, timeline;
 // a timeline playing by itself is a unit of its own steps (the whole of it, a step per segment); one document per step over
 // the same picture, the clash rule, the page's lists.
 
@@ -24,6 +24,9 @@ function bell(): PxDocument {
     return {
         type: 'svg', viewBox: '0 0 100 100',
         animator: {
+            // 1.47: the four flows play together — a story, chosen (the file plays ONE thing)
+            playByDefault: { story: 'bell' },
+            stories: [{ name: 'bell', flows: ['ambient', 'pointer', 'notice', 'scrollIn'] }],
             timelines: [
                 { outTime: 4000, iterations: 'infinite' },
                 { name: 'grow', outTime: 150, segments: [{ name: 'idle', inTime: 0, outTime: 0 }] },
@@ -105,6 +108,7 @@ describe('the plan', () => {
         const doc = bell();
         doc.animator?.flows?.[1]?.steps?.push({ name: 'lost', timeline: 'nope' });
         doc.animator?.flows?.push({ name: 'other', steps: [{ name: 'taken', timeline: 'ring' }] });
+        doc.animator?.stories?.[0]?.flows?.push('other');
         const plan = planOf(plain(doc));
         expect(plan.units.flatMap(u => u.steps.map(s => s.id))).toEqual([k('ambient', 'shine'), k('pointer', 'idle'), k('pointer', 'hover'), k('pointer', 'press'),
             k('notice', 'calm'), k('notice', 'ringing'), k('scrollIn', 'shown')]);
@@ -126,11 +130,15 @@ describe('the plan', () => {
         ]);
     });
 
-    it('two timelines and no flow play side by side, each by itself (1.35) — a parked one does not', () => {
-        const plan = planOf(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }, { name: 'sun', outTime: 500 }] }, children: [] }));
-        expect(plan.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([[undefined, ['default']], [undefined, ['sun']]]);
-        const parked = planOf(plain({ type: 'svg', animator: { timelines: [{ outTime: 1000 }, { name: 'sun', outTime: 500, parked: true }] }, children: [] }));
-        expect(parked.units.map(u => u.steps.map(s => s.id))).toEqual([['default']]);
+    it('two timelines and no flow: the first plays — both, side by side, when a story holds them (1.47; `parked` until then)', () => {
+        const first = planOf(plain({ type: 'svg', animator: { timelines: [{ name: 'moon', outTime: 1000 }, { name: 'sun', outTime: 500 }] }, children: [] }));
+        expect(first.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([[undefined, ['moon']]]);
+        const chosen = planOf(plain({ type: 'svg', animator: { playByDefault: { timeline: 'sun' },
+            timelines: [{ name: 'moon', outTime: 1000 }, { name: 'sun', outTime: 500 }] }, children: [] }));
+        expect(chosen.units.map(u => u.steps.map(s => s.id))).toEqual([['sun']]);
+        const both = planOf(plain({ type: 'svg', animator: { playByDefault: { story: 'sky' }, stories: [{ name: 'sky', timelines: ['moon', 'sun'] }],
+            timelines: [{ name: 'moon', outTime: 1000 }, { name: 'sun', outTime: 500 }] }, children: [] }));
+        expect(both.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([[undefined, ['moon']], [undefined, ['sun']]]);
     });
 
     it('a timeline that plays by itself is a unit of its own steps: the whole of it, then one per segment (1.35)', () => {
@@ -140,7 +148,7 @@ describe('the plan', () => {
         expect(c.units[0].steps.map(s => [s.id, s.implied, s.initial])).toEqual([
             ['default', true, true], [materialKey(PX_DEFAULT_TIMELINE, 'intro'), true, false], [materialKey(PX_DEFAULT_TIMELINE, 'loop'), true, false]]);
         expect(c.units[0].steps[2].step).toMatchObject({ segment: 'loop', inTime: 1000, outTime: 2000, iterations: 'infinite' });
-        // with a flow, the file plays its flows: the default timeline no flow plays is material
+        // with a flow and nothing chosen, the file plays its first flow: the default timeline no flow plays is material
         const d = planOf(plain({ type: 'svg', animator: {
             timelines: [{ outTime: 2000 }, { name: 'h', outTime: 150 }, { name: 'p', outTime: 200 }],
             flows: [{ name: 'pointer', steps: [{ name: 'hover', timeline: 'h' }, { name: 'press', timeline: 'p' }] }],
@@ -148,11 +156,12 @@ describe('the plan', () => {
         expect(d.units.map(u => [u.flow, u.steps.map(s => s.id)])).toEqual([['pointer', [k('pointer', 'hover'), k('pointer', 'press')]]]);
     });
 
-    it('a file plays its flows not parked — all parked: nothing plays; a flow with no name is not read (1.35)', () => {
+    it('a file plays its ONE choice — a flow; a chosen flow with no steps plays nothing; a flow with no name is not read (1.47; `parked` until then)', () => {
         const doc = bell();
-        for (const f of doc.animator?.flows ?? []) if (f.name !== 'notice') f.parked = true;
+        if (doc.animator) doc.animator.playByDefault = { flow: 'notice' };
         expect(planOf(plain(doc)).units.map(u => u.flow)).toEqual(['notice']);
-        for (const f of doc.animator?.flows ?? []) f.parked = true;
+        doc.animator?.flows?.push({ name: 'empty' });
+        if (doc.animator) doc.animator.playByDefault = { flow: 'empty' };
         expect(planOf(plain(doc)).units).toEqual([]);
         const unnamed = planOf(plain({ type: 'svg', animator: { timelines: [{ name: 't', outTime: 100 }],
             flows: [{ name: '', steps: [{ name: 'a', timeline: 't' }] }] }, children: [] }));
@@ -161,10 +170,12 @@ describe('the plan', () => {
 
     // the page names timelines by their names (1.36: `default` is no word for the one with no name — the player's own request
     // names that one by its empty name, PX_DEFAULT_TIMELINE); its own whole step has the id `default` (internal)
-    it('the page says what plays: its flows (a parked one too), its timelines whole and by themselves — by their names only (1.36)', () => {
+    it('the page says what plays: a story, its flows, its timelines whole and by themselves — by their names only (1.36; `story` 1.47)', () => {
         const doc = bell();
-        if (doc.animator?.flows?.[2]) doc.animator.flows[2].parked = true;
+        if (doc.animator) doc.animator.stories?.push({ name: 'quiet', flows: ['ambient'], timelines: ['grow'] });
         const prepared = plain(doc);
+        expect(planUnits(prepared, { story: 'quiet' })?.units.map(u => [u.flow, u.steps[0].id])).toEqual([['ambient', k('ambient', 'shine')], [undefined, 'grow']]);
+        expect(planUnits(prepared, { story: 'nope' })?.units).toEqual([]);
         expect(planUnits(prepared, { flows: ['notice'] })?.units.map(u => u.flow)).toEqual(['notice']);
         expect(planUnits(prepared, { flows: ['notice', 'ambient'] })?.units.map(u => u.flow)).toEqual(['notice', 'ambient']);
         const timelines = planUnits(prepared, { timelines: ['grow', PX_DEFAULT_TIMELINE] });
@@ -180,9 +191,15 @@ describe('the plan', () => {
         const plan = planOf(doc);
         // its name is '' (PX_DEFAULT_TIMELINE); its own whole step has the id `default`
         expect(plan.timelines.map(t => [t.name, t.isDefault])).toEqual([['first', false], [PX_DEFAULT_TIMELINE, true]]);
-        // no flows: each timeline plays by itself, in the file's order
-        expect(plan.units.map(u => u.steps[0].id)).toEqual(['first', 'default']);
-        const onDefault = stepDocumentOf(doc, plan, 1, 0, attributeOwnersOf(doc, plan));
+        // no flows, nothing chosen: the first timeline plays (1.47) — the page asks for the other
+        expect(plan.units.map(u => u.steps[0].id)).toEqual(['first']);
+        const both = planUnits(doc, { timelines: ['first', PX_DEFAULT_TIMELINE] });
+        expect(both?.units.map(u => u.steps[0].id)).toEqual(['first', 'default']);
+        const story = { type: 'svg', animator: { playByDefault: { timeline: PX_DEFAULT_TIMELINE }, timelines: [{ name: 'first', outTime: 300 }, { outTime: 1000 }] },
+            children: [{ type: 'rect', id: 'r', x: 0, animate: { x: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 10 }] } } }] } as PxDocument;
+        const onDefaultPlan = planOf(plain(story));
+        expect(onDefaultPlan.units.map(u => u.steps[0].id)).toEqual(['default']);
+        const onDefault = stepDocumentOf(plain(story), onDefaultPlan, 0, 0, attributeOwnersOf(plain(story), onDefaultPlan));
         expect(keyframesOf(onDefault, 'r', 'x')).toEqual([[0, 0], [1000, 10]]);
     });
 });
@@ -328,6 +345,8 @@ describe('a step\'s document', () => {
     it('the clash rule: an attribute two running flows move stays with the first — a node\'s transform parts count as one', () => {
         const doc = plain({ type: 'svg', animator: {
             timelines: [{ name: 'a', outTime: 100 }, { name: 'b', outTime: 100 }],
+            // 1.47: both play — a story of the two, chosen
+            playByDefault: { story: 'both' }, stories: [{ name: 'both', flows: ['f1', 'f2'] }],
             flows: [{ name: 'f1', steps: [{ name: 'one', timeline: 'a' }] }, { name: 'f2', steps: [{ name: 'two', timeline: 'b' }] }],
         }, children: [{ type: 'rect', id: 'r', opacity: 1, animate: {
             opacity: { byTimeline: [{ timeline: 'a', keyframes: [{ time: 0, value: 0 }, { time: 100, value: 1 }] }, { timeline: 'b', keyframes: [{ time: 0, value: 1 }, { time: 100, value: 0 }] }] },
@@ -351,6 +370,8 @@ describe('a step\'s document', () => {
     it('the clash rule on a pre-rendered file: by the binding\'s element — the second flow does not move what the first does', () => {
         const doc: PxDocument = { type: 'svg', animator: {
             timelines: [{ name: 'a', outTime: 100 }, { name: 'b', outTime: 100 }],
+            // 1.47: both play — a story of the two, chosen
+            playByDefault: { story: 'both' }, stories: [{ name: 'both', flows: ['f1', 'f2'] }],
             flows: [{ name: 'f1', steps: [{ name: 'one', timeline: 'a' }] }, { name: 'f2', steps: [{ name: 'two', timeline: 'b' }] }],
             definitions: { animations: { fade: {
                 opacity: { byTimeline: [{ timeline: 'a', keyframes: [{ time: 0, value: 0 }, { time: 100, value: 1 }] }, { timeline: 'b', keyframes: [{ time: 0, value: 1 }, { time: 100, value: 0 }] }] },

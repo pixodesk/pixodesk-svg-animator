@@ -134,6 +134,7 @@ export const svgAnimationPlayerProps = {
     // -- Flows (2026-11-22; `state` 11-20): the step the page holds — the file's rules for its flow rest while it is set
     flowSteps: { type: Array as PropType<Array<PxFlowStepRef>>, default: undefined },
     // -- What runs (2026-11-22): a change plans again over the same picture — no remount
+    story: { type: String, default: undefined },
     flows: { type: Array as PropType<Array<string>>, default: undefined },
     timelines: { type: Array as PropType<Array<string>>, default: undefined },
 
@@ -281,9 +282,9 @@ const SvgAnimationPlayer = defineComponent({
         // The `flowSteps` prop: one lever for the component's life — every player it builds holds it from its first frame
         const flowLever = createFlowLever(props.flowSteps);
         watch(() => props.flowSteps, next => flowLever.set(next), { deep: true });
-        // The `flows` / `timelines` props: what runs — a change plans again, the picture stays
-        const runLever = createRunLever({ flows: props.flows, timelines: props.timelines });
-        watch(() => [props.flows, props.timelines], () => runLever.set({ flows: props.flows, timelines: props.timelines }), { deep: true });
+        // The `story` / `flows` / `timelines` props: what runs — a change plans again, the picture stays
+        const runLever = createRunLever({ story: props.story, flows: props.flows, timelines: props.timelines });
+        watch(() => [props.story, props.flows, props.timelines], () => runLever.set({ story: props.story, flows: props.flows, timelines: props.timelines }), { deep: true });
 
         function createApi() {
             destroyApi();
@@ -428,6 +429,7 @@ const SvgAnimationPlayer = defineComponent({
             getFlow: (name: string) => apiRef.value?.getFlow(name),
             getTimeline: (name?: string) => apiRef.value?.getTimeline(name),
             // a play request (1.35) — a write like a button
+            playStory: (name: string) => { guardWrite('playStory'); apiRef.value?.playStory(name); },
             playFlows: (names: Array<string>) => { guardWrite('playFlows'); apiRef.value?.playFlows(names); },
             playTimelines: (names: Array<string>) => { guardWrite('playTimelines'); apiRef.value?.playTimelines(names); },
             variables: variablesApi,

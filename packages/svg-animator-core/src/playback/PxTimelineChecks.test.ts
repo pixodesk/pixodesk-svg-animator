@@ -17,6 +17,9 @@ function bell(): PxDocument {
     return {
         type: 'svg', viewBox: '0 0 100 100',
         animator: {
+            // 1.47: both flows play — a story of the two, chosen
+            playByDefault: { story: 'bell' },
+            stories: [{ name: 'bell', flows: ['pointer', 'notice'] }],
             timelines: [
                 { outTime: 4000, iterations: 'infinite' },
                 { name: 'grow', outTime: 150, segments: [{ name: 'idle', inTime: 0, outTime: 0 }] },
@@ -107,14 +110,26 @@ describe('timeline checks', () => {
         ]);
     });
 
-    it('a flow with no name; a rule that names a parked flow — it does nothing (1.35)', () => {
+    it('a flow with no name; a story with no name, a story twice; what a story and the choice name the file lacks (1.47; a rule on a parked flow until then)', () => {
         const doc = bell();
         doc.animator?.flows?.push({ name: '', steps: [{ name: 'a', timeline: 'dip' }] });
-        if (doc.animator?.flows?.[1]) doc.animator.flows[1].parked = true;
+        doc.animator?.stories?.push({ name: '' }, { name: 'bell' }, { name: 'gone', flows: ['nope'], timelines: ['lost'] });
+        if (doc.animator) doc.animator.playByDefault = { flow: 'missing' };
         expect(kinds(doc)).toEqual([
             [PxTimelineIssueKind.flowUnnamed, 'flows', '', ''],
-            [PxTimelineIssueKind.parkedFlowNamed, 'flow', 'notice', 'flow.next'],
+            [PxTimelineIssueKind.storyUnnamed, 'stories', '', ''],
+            [PxTimelineIssueKind.idDuplicate, 'stories', 'bell', ''],
+            [PxTimelineIssueKind.referenceNotFound, 'flow', 'nope', 'gone'],
+            [PxTimelineIssueKind.referenceNotFound, 'timeline', 'lost', 'gone'],
+            [PxTimelineIssueKind.referenceNotFound, 'flow', 'missing', 'playByDefault'],
         ]);
+    });
+
+    it('a story\'s timeline one of its flows plays — the flow keeps it (1.47)', () => {
+        const doc = bell();
+        doc.animator?.stories?.[0]?.flows?.splice(1);
+        doc.animator?.stories?.[0] && (doc.animator.stories[0].timelines = ['dip', 'ring']);
+        expect(kinds(doc)).toEqual([[PxTimelineIssueKind.timelineShared, '', 'dip', 'dip']]);
     });
 
     it('an attribute two flows move — `pointer` and `notice`; transform parts count as one', () => {

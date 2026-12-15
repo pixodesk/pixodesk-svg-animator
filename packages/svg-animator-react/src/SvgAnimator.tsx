@@ -98,7 +98,7 @@ export interface SvgAnimatorImplProps {
     /** The `flowSteps` prop's lever — attached to the player this component builds. */
     flowLever: PxFlowLever;
 
-    /** The `flows` / `timelines` props' lever (2026-11-22): a change plans again what runs — no remount. */
+    /** The `story` / `flows` / `timelines` props' lever (2026-11-22; `story` 1.47): a change plans again what runs — no remount. */
     runLever: PxRunLever;
 }
 
@@ -247,7 +247,7 @@ const SvgAnimatorImpl: FC<SvgAnimatorImplProps> = ({
             followedElement: followedRef.current?.(),
             // the `flowSteps` prop: held from the first frame, and across rebuilds
             flowLever,
-            // the `flows` / `timelines` props: what runs — a change plans again, the picture stays
+            // the `story` / `flows` / `timelines` props: what runs — a change plans again, the picture stays
             runLever,
             onReady:  cb('onReady'),
             onPlaybackStart:  cb('onPlaybackStart'),
@@ -334,7 +334,7 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
     onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onFlowStepChange, onDestroy,
 
     // Flows (2026-11-22; `state` 11-20): the step the page holds; what runs
-    flowSteps, flows, timelines,
+    flowSteps, story, flows, timelines,
 
     // Diagnostics (API review §5)
     onWarning, onError, suppressWarnings, suppressErrors
@@ -456,6 +456,7 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
             getFlow: (name: string) => apiHolderRef.current?.getFlow(name),
             getTimeline: (name?: string) => apiHolderRef.current?.getTimeline(name),
             // a play request (1.35) — a write like a button
+            playStory: (name: string) => { guardWrite('playStory'); apiHolderRef.current?.playStory(name); },
             playFlows: (names: Array<string>) => { guardWrite('playFlows'); apiHolderRef.current?.playFlows(names); },
             playTimelines: (names: Array<string>) => { guardWrite('playTimelines'); apiHolderRef.current?.playTimelines(names); },
             variables: runtime.api,
@@ -494,13 +495,13 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `flowStepsKey` is `flowSteps` by value: a new array of the same steps is no change
     useEffect(() => { flowLever.set(flowSteps); }, [flowLever, flowStepsKey]);
 
-    // The `flows` / `timelines` props: one lever per component — a change plans again what runs over the same picture
+    // The `story` / `flows` / `timelines` props: one lever per component — a change plans again what runs over the same picture
     const runLeverRef = useRef<PxRunLever | null>(null);
-    runLeverRef.current ??= createRunLever({ flows, timelines });
+    runLeverRef.current ??= createRunLever({ story, flows, timelines });
     const runLever = runLeverRef.current;
-    const runKey = JSON.stringify([flows ?? null, timelines ?? null]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `runKey` is the two lists by value
-    useEffect(() => { runLever.set({ flows, timelines }); }, [runLever, runKey]);
+    const runKey = JSON.stringify([story ?? null, flows ?? null, timelines ?? null]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `runKey` is the story and the two lists by value
+    useEffect(() => { runLever.set({ story, flows, timelines }); }, [runLever, runKey]);
 
     // Controlled-time mode: seek through the animator API. Scrubbing `showAtProgress` /
     // `showAtTime` only re-runs this effect — the animator is NOT recreated.

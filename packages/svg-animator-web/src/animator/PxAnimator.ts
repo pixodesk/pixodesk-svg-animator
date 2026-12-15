@@ -347,7 +347,7 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
     const flowLever = isInternalOptions(options) ? options.flowLever : undefined;
     const runLever = isInternalOptions(options) ? options.runLever : undefined;
     /** What runs (2026-11-22): the page's lists — a component's lever, else the options. */
-    const runLists = (): PxRunLists => runLever?.get() ?? { flows: options.flows, timelines: options.timelines };
+    const runLists = (): PxRunLists => runLever?.get() ?? { story: options.story, flows: options.flows, timelines: options.timelines };
     // The registry hears the playback events and the finish through the player callbacks, and names the PROXY
     // below — the object the caller holds — never the engine API behind it.
     let proxy: PxAnimationPlayerApi | undefined;
@@ -524,6 +524,7 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
         "getFlow": (name) => animator?.getFlow(name),
         "getTimeline": (name) => animator?.getTimeline(name),
         // a play request (1.35) — queued until the player exists, like a button
+        "playStory": (name) => enqueue('playStory', api => { api.playStory(name); variables?.onPlaybackActivity(); }),
         "playFlows": (names) => enqueue('playFlows', api => { api.playFlows(names); variables?.onPlaybackActivity(); }),
         "playTimelines": (names) => enqueue('playTimelines', api => { api.playTimelines(names); variables?.onPlaybackActivity(); }),
         "variables": variablesApi,

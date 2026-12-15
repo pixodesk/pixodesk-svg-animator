@@ -125,10 +125,11 @@ of view reads `paused` (or `off`, with `whenOutOfView: 'stop'`) and reports it.
 
 `animator.timelines` is a list of time axes. One entry is the usual file — **the file's only timeline is the default
 one**: it needs no `name`, plain keyframes ride it, and `player.getTimeline()` is its handle
-([the default timeline](#what-plays--flows-timelines-parked)). With several, every entry has a `name`, unique in the
-list, and the attributes that move on one say so with `byTimeline`
+([the default timeline](#what-plays--playbydefault-and-stories)). With several, every entry has a `name` (`id` until
+1.35), unique in the list, and the attributes that move on one say so with `byTimeline`
 ([Several timelines](#several-timelines-and-bytimeline)). A timeline may hold named parts, its `segments`
-([Flows](#flows--named-steps-of-the-animation)); `parked` takes it out of what plays by default (`id` until 1.35).
+([Flows](#flows--named-steps-of-the-animation)). Of several, what plays when the page says nothing is the file's one
+choice, `playByDefault` — none: the first ([What plays](#what-plays--playbydefault-and-stories)).
 
 A timeline says what *drives* the animation's progress, exactly like a Web Animations API timeline. Its `type`
 answers one question — who moves the playhead:
@@ -154,7 +155,6 @@ list, the [flows](#flows--named-steps-of-the-animation) and the lookup tables (`
 | Key | Values | Default | Meaning |
 |---|---|---|---|
 | `name` | text | — | what steps, actions, the page and `byTimeline` tracks call it — unique in `timelines`; none: the default timeline (at most one) (`id` until 1.35) |
-| `parked` | boolean | — | taken out of what plays by default — read only in a file with no flows ([What plays](#what-plays--flows-timelines-parked)) |
 | `segments` | list | — | its named parts, each `{ name, inTime, outTime, … }` with any of its settings changed ([Flows](#flows--named-steps-of-the-animation)) |
 | `inTime` | ms | `0` | where the content WINDOW begins. Keyframe times are absolute content ms |
 | `outTime` | ms | max keyframe time | …and where it ends — one pass plays `inTime` → `outTime`. The editor always writes it |
@@ -703,8 +703,9 @@ each time they come to hold together. React Native hears `click` and `pointerDow
 Timeline first, flows on top (1.35). The motion is made on **timelines**; a timeline's named parts are its
 **segments**. A **flow** is a set of **steps**: each step plays a timeline — the whole of it, or one of its segments.
 The steps of a flow play one at a time: exactly one is current, and while it is current it plays with the ordinary
-playback — off · playing · paused · finished — on its own timeline. Several flows play at the same time. The page, or
-the file's own `actions`, moves from step to step.
+playback — off · playing · paused · finished — on its own timeline. Several flows play at the same time when a
+**story** names them together ([What plays](#what-plays--playbydefault-and-stories)). The page, or the file's own
+`actions`, moves from step to step.
 
 ```json
 "animator": {
@@ -784,13 +785,36 @@ the step:
 
 (Until 1.29 the step's own `whenFinished` said where it goes on.)
 
-### What plays — flows, timelines, `parked`
+### What plays — `playByDefault` and stories
 
-**What plays when the page says nothing**: every flow that is not `parked`, side by side — and in a file with **no
-flows**, every timeline that is not `parked`, each by itself. With flows, a timeline plays through their steps; one no
-flow plays is material, and plays only when the page asks. A parked flow hears no rule of the file — only the page
-starts it ([What plays — the page's requests](#what-plays--the-pages-requests)). There is no default flow (1.35): every
-flow has a `name`, every flow action names its flow.
+**What plays when the page says nothing is one thing** (1.47): the file's `playByDefault` — a story, a flow or a
+timeline, by its `name`; the key says the kind. Everything else waits: a step plays it, or the page asks
+([What plays — the page's requests](#what-plays--the-pages-requests)). There is no default flow (1.35): every flow has
+a `name`, every flow action names its flow.
+
+<!-- px-check off what the file plays by default, prose -->
+| The file says | Plays |
+|---|---|
+| `"playByDefault": { "story": "bell" }` | the story `bell` — its flows and its timelines, side by side |
+| `"playByDefault": { "flow": "pointer" }` | the flow `pointer`, alone — a chosen flow with no steps plays nothing |
+| `"playByDefault": { "timeline": "intro" }` | the timeline `intro`, whole and by itself |
+| nothing, or a name the file does not have (`referenceNotFound`) | the first story with something in it — with none, the first flow that has steps — with none, the first timeline |
+
+**A story** is flows and timelines that play at the same time, under one name. In turns is a flow's job — its steps;
+side by side is a story's. The file plays one by default (`playByDefault`), the page asks for one by name
+(`player.playStory(name)`, the `story` option and prop).
+
+<!-- px-check schema PxStorySchema -->
+| Field | Means |
+|---|---|
+| `name` | what `playByDefault` and the page call it — unique in `stories`. A story with no name is not read |
+| `flows` | its flows, by `name` — side by side, each from its start |
+| `timelines` | its timelines, by `name` — each whole and by itself. A timeline one of its flows already plays stays that flow's (`timelineShared`) |
+
+The wire types are `PxStory` and `PxPlayByDefault`; their schemas `PxStorySchema` and `PxPlayByDefaultSchema` — a
+member per kind: `PxPlayStoryByDefaultSchema`, `PxPlayFlowByDefaultSchema`, `PxPlayTimelineByDefaultSchema`. (Until 1.47
+every flow not `parked` played, side by side — with no flows, every timeline not `parked`. A 1.46 file is read with
+`parked` dropped: with several flows it plays its first — a story plays them together.)
 
 **The default timeline** is the timeline with no `name` — wherever it stands in `timelines`; a file has at most one (a
 second one with no name is not read) — or the file's ONLY timeline, named or not (1.40). Keyframes that name no timeline
@@ -800,21 +824,26 @@ called `default` is just a timeline with that name (1.36). So a file with one ti
 did, whether that timeline has a name or not.
 
 ```json
-"timelines": [ { "outTime": 2000, "iterations": "infinite" }, { "name": "sparkle", "outTime": 800, "parked": true } ]
+"timelines": [ { "name": "idle", "outTime": 2000, "iterations": "infinite" }, { "name": "sparkle", "outTime": 800 } ]
 ```
 
-Two timelines, no flows: the first plays on load; `sparkle` waits for `player.getTimeline('sparkle').start()`.
+Two timelines, no flows, no `playByDefault`: the first, `idle`, plays; `sparkle` waits for
+`player.getTimeline('sparkle').start()`. Both at once are a story:
+
+```json
+"playByDefault": { "story": "all" },
+"stories": [ { "name": "all", "timelines": [ "idle", "sparkle" ] } ]
+```
 
 ### Several flows
 
 `animator.flows` lists flows by name, each with its steps. Flows do not know of each other: a button's pointer steps
-and its notification badge each have their own, and both play at once.
+and its notification badge each have their own, and a story plays both at once.
 
 <!-- px-check schema PxFlowSchema -->
 | Field | Means |
 |---|---|
 | `name` | what a flow action's `with.flow` and the page (`player.getFlow(name)`) call it — unique in the list (`id` until 1.35). A flow with no name is not read |
-| `parked` | taken out of what plays by default: only the page starts it — `player.playFlows`, the `flows` list; a rule that names it does nothing |
 | `initialStep` | the step it starts at, by its `name`. None: its first step (`initialFlowStep` until 1.35) |
 | `steps` | its steps, in order — `next` / `previous` follow it |
 
@@ -834,6 +863,8 @@ and its notification badge each have their own, and both play at once.
     { "name": "ringing", "timeline": "ring", "segment": "ringing" },
     { "name": "unread",  "timeline": "ring", "segment": "unread" } ] }
 ],
+"playByDefault": { "story": "bell" },
+"stories": [ { "name": "bell", "flows": [ "pointer", "notice" ] } ],
 "actions": [
   { "name": "flow.next", "with": { "flow": "notice" }, "triggers": [ { "event": "flowStep.finished" } ],
     "when": { "flowStep": { "flow": "notice", "step": "ringing" } } }
@@ -841,7 +872,8 @@ and its notification badge each have their own, and both play at once.
 ```
 
 `idle` and `hover` are `pointer`'s; `calm`, `ringing` and `unread` are `notice`'s, three segments of one timeline,
-`ring` — `notice` starts at `ringing`, then rests on `unread`. Both flows play at once.
+`ring` — `notice` starts at `ringing`, then rests on `unread`. The story `bell` plays both flows at once — without it,
+the file plays its first flow, `pointer`, alone.
 
 ### Several timelines and `byTimeline`
 
@@ -930,12 +962,13 @@ touches nothing beside it.
 <!-- px-check off the play requests and the steering calls, prose -->
 | Call | Plays |
 |---|---|
-| `player.playFlows(['one', 'two'])` | those flows, side by side, each from its start — a parked one too; `[]`: nothing |
+| `player.playStory('bell')` | that story — its flows and its timelines, side by side (1.47); a name the file lacks: nothing, with a warning (PX1507) |
+| `player.playFlows(['one', 'two'])` | those flows, side by side, each from its start; `[]`: nothing |
 | `player.playTimelines(['intro'])` | those timelines, each whole and by itself — the flows stop |
 | `player.getTimeline('intro').playSegment('loop')` | that segment, by its settings, and it rests where it ends — a play request when the timeline does not play by itself (the flows stop); on a timeline that does, it steers it. The action `timeline.playSegment` does the same: `{ "name": "timeline.playSegment", "with": { "timeline": "intro", "segment": "loop" } }` |
 | `player.getTimeline('intro').start()` | the whole timeline again — nothing is kept of a segment it played |
 | `player.getFlow('one').goTo('hover')` · `.next()` · a timeline's `pause()` / `resume()` / a seek / `stop()` | steer what plays: that flow, that timeline — the others go on |
-| the `flows` / `timelines` options and props | the same request said once — the file's `parked` is not read |
+| the `story` / `flows` / `timelines` options and props | the same request said once — the file's `playByDefault` is not read |
 
 A segment's name the timeline lacks does nothing, with a warning ([PX1509](../diagnostics.md#the-props-a-component-was-given)).
 `player.getTimeline(name)` is a `PxTimelineHandle` — the timeline controls and `playSegment`.
@@ -1072,16 +1105,18 @@ The web player, React and Vue read it, and so does a pre-rendered SVG + JS file;
 
 ### What runs — the page's lists
 
-With no word from the page the file says ([What plays](#what-plays--flows-timelines-parked)). The `flows` and
-`timelines` options and props (`PxRunListProps`) say exactly what runs instead — a play request said once, as
-`playFlows` / `playTimelines`: `flows` — those flows (a parked one too); `timelines` — each of those timelines whole, by
-itself, side by side. The lists hold names — the default timeline is not listed (`player.getTimeline().start()`). What does not run holds
+With no word from the page the file says — its `playByDefault` ([What plays](#what-plays--playbydefault-and-stories)).
+The `story`, `flows` and `timelines` options and props (`PxRunListProps`) say exactly what runs instead — a play request
+said once, as `playStory` / `playFlows` / `playTimelines`: `story` — a story of the file, its flows and its timelines
+(1.47); `flows` — those flows; `timelines` — each of those timelines whole, by itself, side by side. Given together,
+all of them run. The lists hold names — the default timeline is not listed (`player.getTimeline().start()`). What does not run holds
 nothing: its attributes show the elements' own values and its `actions` entries are not heard. A changed list plans again over the same picture — the element stays.
-A name the file does not have is ignored, with a warning ([PX1507](../diagnostics.md#the-props-a-component-was-given)).
+A name in `story`, `flows` or `timelines` the file does not have is ignored, with a warning ([PX1507](../diagnostics.md#the-props-a-component-was-given)).
 
 ```tsx
 <SvgAnimationPlayer document={bell} flows={['notice']} />                 // only the notification
 <SvgAnimationPlayer document={bird} timelines={['flap', 'glide']} />      // two timelines at once, no flow
+<SvgAnimationPlayer document={bird} story="flight" />                     // a story of the file — its flows and timelines
 ```
 
 ### How it plays
@@ -1097,7 +1132,8 @@ A name the file does not have is ignored, with a warning ([PX1507](../diagnostic
 | What shows before anything plays | a timeline that plays by itself: its `whenIdle`; a flow's step: its first frame; an attribute no running step moves: the node's own value |
 | A timeline's `delay` | waited only when the timeline plays by itself — a step of a segment never waits |
 | A scroll timeline | an entry with `"type": "scroll"`. The whole of it is a step, moved by the scrolling while the others go on; it has no segments |
-| Two flows on one attribute | the first that runs keeps it (a node's transform parts count as one attribute) — the page's order decides |
+| Two flows on one attribute | the first that runs keeps it (a node's transform parts count as one attribute) — the story's order, or the page's, decides |
+| A story's timeline that one of its flows plays | the flow keeps it — the timeline does not also play by itself (`timelineShared`) |
 
 ### Checks
 
@@ -1109,12 +1145,12 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 <!-- px-check values PxTimelineIssueKind pkg=core -->
 | `kind` | When | What the player does |
 |---|---|---|
-| `idDuplicate` | two timelines (also two with no name), two flows, or two segments of one timeline share a name | the first wins |
-| `referenceNotFound` | a `timeline`, `segment`, `initialStep`, `flow` or step names nothing — on a step, a flow, an entry's `with` or `when` or a `byTimeline` entry | it is not read |
-| `timelineShared` | steps of two flows are on one timeline | the first flow keeps it |
+| `idDuplicate` | two timelines (also two with no name), two flows, two stories, or two segments of one timeline share a name | the first wins |
+| `referenceNotFound` | a `timeline`, `segment`, `initialStep`, `flow`, `story` or step names nothing — on a step, a flow, an entry's `with` or `when`, a `byTimeline` entry, a story or `playByDefault` | it is not read — a `playByDefault` that names nothing reads as not written |
+| `timelineShared` | steps of two flows are on one timeline — or a story's timeline is one its flows play | the first flow keeps it — the flow, over the story's timeline |
 | `partOfScrollTimeline` | a step that plays a segment of a scroll timeline | not read |
 | `flowUnnamed` | a flow with no name | its steps are not read |
-| `parkedFlowNamed` | a rule acts on a parked flow | it does nothing — only the page starts a parked flow |
+| `storyUnnamed` | a story with no name | not read — nothing can play it |
 | `attributeSplit` | one attribute is moved by two flows. A node's transform parts (translate, rotate, scale, skew, origin) count as one attribute | the first wins |
 | `keyframesWithoutDefault` | plain `keyframes` in a file whose timelines all have a name | they are no timeline's: not played |
 | `unnamedAmongSeveral` | a timeline with no name in a file with several — with several, every timeline has a name | it plays, as the default one: plain `keyframes` and what names no timeline are its |
@@ -1127,13 +1163,13 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | One step — one timeline: two clocks of different length in one step cannot be said | two flows moved by the same event — or one timeline and a per-property `loop` |
 | A change asked for during a blend starts from the picture as it stands — a blend is never run back | `ifInterrupted: "finishFirst"` lets each change finish; a shorter `duration` |
 | A step's name is unique in its flow, a segment's in its timeline | a pointer from outside names both: `{ flow, step }`, `{ timeline, segment }` |
-| `playFlows` and `playTimelines` do not mix in one request | a timeline beside the flows is a flow of one step |
+| `playFlows` and `playTimelines` do not mix in one call | a story of the file: `playStory(name)` plays its flows and timelines side by side — or the `story` / `flows` / `timelines` options and props, given together |
 | The transform parts of one node are one attribute — `scale` in one flow and `rotate` in another: the first flow keeps both | a group around the node takes the second move, as in SVG itself |
 | An entry applies in every step of its flow | `when.flowStep` — [Only at one step](#only-at-one-step--whenflowstep) |
 | `getState()` naming the step | `flow.get()` beside it |
 | `timelineOptions` changing one segment | `timelineOptions` patches the default timeline only; segments are the file's |
 | Exports other than the players — SVG + CSS with no script, Lottie, video | one timeline, whole |
-| React Native | one flow — the first that runs ([PX1605](../diagnostics.md#react-native)); its steps change at once (no transitions — a `transition` is not played, nor a `jumpTransition`); no `flowSteps` prop, no play requests (`playFlows`, `playTimelines`, `getFlow`, `getTimeline` — they warn); a tap reads no entry's `when.flowStep` or `with.whenStopped` |
+| React Native | one flow — the first that runs ([PX1605](../diagnostics.md#react-native)); its steps change at once (no transitions — a `transition` is not played, nor a `jumpTransition`); no `flowSteps` prop, no play requests (`playStory`, `playFlows`, `playTimelines`, `getFlow`, `getTimeline` — they warn); a tap reads no entry's `when.flowStep` or `with.whenStopped` |
 
 ## Overriding from a player
 
@@ -1456,7 +1492,6 @@ that follow the scroll ride it through `byTimeline` ([Several timelines](#severa
 | Key | Values | Default | Meaning |
 |---|---|---|---|
 | `name` | text | — | what steps, actions and `byTimeline` tracks call it — unique in `timelines`; the first needs none (`id` until 1.35) |
-| `parked` | boolean | — | taken out of what plays by default — read only in a file with no flows |
 | `type` | `scroll` | — | the scrolling moves the playhead |
 | `follows` | `thisDomElement` · `parentDomElement` · `pageDomElement` · `pageScroll` · `containerScroll` | `thisDomElement` | what the playhead follows — [What it follows](#what-it-follows) |
 | `selector` | a CSS selector **in the page** | — | the element `pageDomElement` follows, or the scrolling box `containerScroll` follows (without one: the box around the animation) |

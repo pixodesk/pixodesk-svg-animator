@@ -119,10 +119,11 @@ function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxAnimatio
 interface PxAnimationPlayerOptions {
     document: string | PxDocumentJson;     // a URL to fetch the JSON document from, or the document
                                            //   itself (a .json import passes as-is). `src` / `doc` until 1.25
-    flows?: Array<string>;                 // what runs: those flows, by name (a parked one too); with neither
-                                           //   list the file says — every flow not parked, with no flows every
-                                           //   timeline not parked — Flows in Playback and triggers
-    timelines?: Array<string>;             // …or those timelines, each whole and by itself, side by side
+    story?: string;                        // what runs: a story of the file, by name — its flows and timelines (1.47);
+                                           //   with none of the three the file says — its playByDefault — Flows
+                                           //   in Playback and triggers
+    flows?: Array<string>;                 // …and / or those flows, by name
+    timelines?: Array<string>;             // …and / or those timelines, each whole and by itself, side by side
                                            //   (names — the timeline with no name: getTimeline().start())
     container?: string | Element;          // CSS selector or element to render into (its content is
                                            //   replaced). Omit it to animate an SVG already in the
@@ -261,6 +262,8 @@ interface PxAnimationPlayerApi {
     getTimeline(name?: string): PxTimelineHandle | undefined;  // one timeline by its name (none: the timeline
                                            //   with no name) — its controls act on what plays it, and
                                            //   playSegment(segment); undefined for a name the file does not have
+    playStory(name: string): void;         // a PLAY REQUEST (1.47): the story's flows and timelines play, side by
+                                           //   side — whatever played before stops; a name the file lacks plays nothing
     playFlows(names: Array<string>): void;     // a PLAY REQUEST (1.35): these flows play, each from its start —
                                            //   whatever played before stops; [] plays nothing
     playTimelines(names: Array<string>): void; // a PLAY REQUEST: these timelines play, each whole and by itself —
@@ -436,8 +439,8 @@ slider.addEventListener('input', () => {
 A file can hold more than one thing to play: several **timelines**, named parts of a timeline — its **segments** — and
 **flows**, whose **steps** each play a timeline or one of its segments
 ([Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation)). With no word from your page the file plays
-what it says: every flow that is not parked — with no flows, every timeline that is not parked. Your page steers what
-plays, or asks for something else:
+what it says: ONE thing, its `playByDefault` — a story (flows and timelines side by side), a flow or a timeline; not
+written, the first story, flow or timeline. Your page steers what plays, or asks for something else:
 
 ```js
 import { createSvgAnimationPlayer } from '@pixodesk/svg-animator-web';
@@ -476,7 +479,7 @@ player.playTimelines(['save']);
 | to know where it is | `get()` · `getAll()` · the `onFlowStepChange` callback | the flow is in the step asked for from the moment a change begins |
 | one timeline's handle | `player.getTimeline(name)` — no name: the default timeline | a `PxTimelineHandle`: every timeline control, and `playSegment` |
 | to play one segment | `playSegment(segment)` | it rests where the segment ends; a name the timeline lacks does nothing, with a warning ([PX1509](../diagnostics.md#the-props-a-component-was-given)) |
-| exactly these to play | `player.playFlows([…])` · `player.playTimelines([…])` — or the `flows` / `timelines` options, said once | a parked one plays too; what does not run holds nothing — its attributes show the elements' own values |
+| exactly these to play | `player.playStory(name)` · `player.playFlows([…])` · `player.playTimelines([…])` — or the `story` / `flows` / `timelines` options, said once | what does not run holds nothing — its attributes show the elements' own values |
 
 How one step hands over to the next (`transition`), what a step's end does, content shown only in some steps and the
 checks: [Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation). A value an attribute has on one

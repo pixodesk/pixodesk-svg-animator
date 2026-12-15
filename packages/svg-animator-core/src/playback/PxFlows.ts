@@ -212,7 +212,7 @@ export interface PxRunLever {
 export function createRunLever(initial: PxRunLists): PxRunLever {
     let lists = initial;
     let rerun: ((lists: PxRunLists) => void) | undefined;
-    const key = (l: PxRunLists): string => JSON.stringify([l.flows ?? null, l.timelines ?? null]);
+    const key = (l: PxRunLists): string => JSON.stringify([l.story ?? null, l.flows ?? null, l.timelines ?? null]);
     return {
         get: () => lists,
         set: (next) => { if (key(next) === key(lists)) return; lists = next; rerun?.(lists); },

@@ -17,6 +17,9 @@ const step = (flow: string, name: string) => ({ flow, step: name });
 const DOC: PxDocument = {
     type: 'svg',
     animator: {
+        // 1.47: both flows play — a story of the two, chosen
+        playByDefault: { story: 'both' },
+        stories: [{ name: 'both', flows: ['story', 'lamp'] }],
         timelines: [{ name: 'main', outTime: 2000, segments: [{ name: 'a', inTime: 0, outTime: 1000 }, { name: 'b', inTime: 1000, outTime: 2000 }] },
             { name: 'l', outTime: 2000, segments: [{ name: 'off', inTime: 0, outTime: 1000 }, { name: 'on', inTime: 1000, outTime: 2000 }] }],
         flows: [

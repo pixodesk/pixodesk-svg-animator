@@ -88,7 +88,8 @@ player.destroy();             // cleanup
 | ----------- | ------------------------- | -------------------------------------------------- |
 | `document`  | `string \| PxDocumentJson` | Required: a URL to fetch the animation document from (a string is always a URL), or the document object itself (a `.json` import passes as-is). `src` / `doc` until 1.25 |
 | `container` | `string \| Element`       | CSS selector or element to render the SVG into      |
-| `flows` | `Array<string>` | what runs: those [flows](../../docs/library/playback-and-triggers.md#what-runs--the-pages-lists) (`default` for the flow `default`); with neither list, every flow |
+| `story` | `string` | what runs: a story of the file, by name — its flows and timelines, side by side (1.47); with none of `story` / `flows` / `timelines`, the file's `playByDefault` ([What plays](../../docs/library/playback-and-triggers.md#what-plays--playbydefault-and-stories)) |
+| `flows` | `Array<string>` | what runs: those [flows](../../docs/library/playback-and-triggers.md#what-runs--the-pages-lists) (`default` for the flow `default`) |
 | `timelines` | `Array<string>` | …or those timelines, each whole and by itself, side by side |
 | `onReady` · `onPlaybackStart` · `onPlaybackStop` · `onPlaybackPause` · `onPlaybackResume` · `onPlaybackFinish` · `onDestroy` | `() => void` | the lifecycle callbacks, inline — the same names the components take (`onReady` fires once, async: the push twin of `isReady()`; the `onPlayback…` callbacks are the playback's events, told when the act is performed; `onPlaybackFinish` only when the last pass ends by playing); plus `onWarning`, `onError`, `suppressWarnings`, `suppressErrors` for diagnostics. See [Callbacks](#callbacks) | <!-- px names=onReady,onPlaybackStart,onPlaybackStop,onPlaybackPause,onPlaybackResume,onPlaybackFinish,onDestroy,onWarning,onError,suppressWarnings,suppressErrors -->
 | `onFlowStepChange` | `(flowStep: string, previous: string, flow: string) => void` | a flow went to another [step](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation) — the step's name, the one it left, the flow's name |
@@ -123,6 +124,7 @@ It returns a `PxAnimationPlayerApi` — the player's lifecycle, `timeline` and `
 | `flow`                 | The first playing [flow](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation)'s handle — a `PxFlowControls`: `goTo(step, { transition? })` · `next({ transition? })` · `previous({ transition? })` · `get()` (the current step's name) · `getAll()` |
 | `getFlow(name)`        | One flow by its `name` — the same handle; it steers the flow while it plays |
 | `getTimeline(name)`    | One timeline of the file by its `name` — the same controls as `timeline`, on that timeline alone, and `playSegment(segment)`; `undefined` for a name the file does not have |
+| `playStory(name)`      | A play request: the story's flows and timelines play, side by side — whatever played before stops (1.47) |
 | `playFlows(names)`     | A play request: these flows play, each from its start — whatever played before stops |
 | `playTimelines(names)` | A play request: these timelines play, each whole and by itself — whatever played before stops |
 | `variables`             | The document's variables — `get` / `set` / `setVariables` / `reset`, `setVariant` … (a `PxVariablesApi`); a change is drawn on the next frame and never touches the playback. See [Variables](../../docs/library/variables.md) |

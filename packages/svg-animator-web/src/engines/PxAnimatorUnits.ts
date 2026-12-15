@@ -183,6 +183,7 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
         },
         "getFlow": (name) => flowNames().includes(name) ? flowHandle(name) : undefined,
         "getTimeline": (name) => { const t = timelineByPageName(name); return t ? timelineHandle(t) : undefined; },
+        "playStory": (name) => { replace({ story: name }); current.timeline.start(); },
         "playFlows": (names) => { replace({ flows: [...names] }); current.timeline.start(); },
         "playTimelines": (names) => { replace({ timelines: [...names] }); current.timeline.start(); },
         "flowHolder": {

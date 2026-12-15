@@ -28,7 +28,9 @@ function buttonDoc(): PxDocument {
                 { name: 'grow', engine: 'js', outTime: 1000, segments: [{ name: 'idle', inTime: 0, outTime: 0 }] },
                 { name: 'dip', engine: 'js', outTime: 1000 },
             ],
-            // 1.35: with flows, a timeline plays through a flow's step — the shine has its own flow
+            // 1.35: with flows, a timeline plays through a flow's step — the shine has its own flow; 1.47: the two play together
+            playByDefault: { story: 'button' },
+            stories: [{ name: 'button', flows: ['ambient', 'pointer'] }],
             flows: [
                 { name: 'ambient', steps: [{ name: 'shine' }] },
                 { name: 'pointer', steps: [{ name: 'idle', timeline: 'grow', segment: 'idle' }, { name: 'hover', timeline: 'grow' }, { name: 'press', timeline: 'dip' }] },

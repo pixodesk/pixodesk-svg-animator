@@ -21,7 +21,7 @@
 // are fine — they are erased at build time and cannot create a runtime edge.
 // ============================================================================
 
-import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollMomentWire, PxTimeline, PxActions, PxActionRule, PxConditionRule, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxStepTransition, PxJumpTransition, PxTimelineSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
+import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollMomentWire, PxTimeline, PxActions, PxActionRule, PxConditionRule, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxPlayByDefault, PxStepTransition, PxJumpTransition, PxTimelineSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
 // (TYPES only from PxAnimatorTypes: it reads this module's constants while it loads.)
 import { animatorOf, prepOf, stageAtLeast, stampPrep, trustedView, PxDocStage, type PxDocPrep } from './PxDocStage';
 
@@ -1413,13 +1413,62 @@ export function initialFlowStepsOf(flows: ReadonlyArray<PxFlow> | undefined): Re
     return out;
 }
 
-/** The flows the file does not take out (1.35) — what plays when the page says nothing; in order. @internal */
-export function unparkedFlowNamesOf(flows: ReadonlyArray<PxFlow> | undefined): Array<string> {
-    const out: Array<string> = [];
-    for (const flow of Array.isArray(flows) ? flows : []) {
-        if (isRecordValue(flow) && typeof flow.name === 'string' && flow.name !== '' && flow.parked !== true && !out.includes(flow.name)) out.push(flow.name);
-    }
-    return out;
+/** The story `playByDefault` names (1.47) — `undefined` for a pointer of another kind. @internal */
+export function storyOfPlayByDefault(pick: unknown): string | undefined {
+    return isRecordValue(pick) && typeof pick.story === 'string' ? pick.story : undefined;
+}
+
+/** The flow `playByDefault` names (1.47) — `undefined` for a pointer of another kind. @internal */
+export function flowOfPlayByDefault(pick: unknown): string | undefined {
+    return isRecordValue(pick) && typeof pick.flow === 'string' ? pick.flow : undefined;
+}
+
+/** The timeline `playByDefault` names (1.47) — `''` (`PX_DEFAULT_TIMELINE`) for the one with no name; `undefined` for a
+ *  pointer of another kind. @internal */
+export function timelineOfPlayByDefault(pick: unknown): string | undefined {
+    return isRecordValue(pick) && typeof pick.timeline === 'string' ? pick.timeline : undefined;
+}
+
+// @px-importance important
+/**
+ * WHAT THE FILE PLAYS when the page says nothing (1.47) — the one rule, for the player and for an editor showing it:
+ *
+ * | the file | plays |
+ * |---|---|
+ * | `playByDefault` names a story, a flow or a timeline it has | that one — a chosen flow with no steps plays nothing |
+ * | it names nothing the file has, or is not written | the first story with something in it — with none, the first flow that has steps — with none, the first timeline |
+ *
+ * `{ timeline: '' }` is the timeline with no name (also a file that writes no `timelines`: one clock timeline). @internal
+ */
+export function playByDefaultOf(animator: unknown): PxPlayByDefault {
+    const a = isRecordValue(animator) ? animator : {};
+    const list = (v: unknown): Array<Record<string, unknown>> => Array.isArray(v) ? v.filter(isRecordValue) : [];
+    const named = (v: Record<string, unknown>): string | undefined => typeof v.name === 'string' && v.name !== '' ? v.name : undefined;
+    const timelines = list(a.timelines);
+    const flows = list(a.flows);
+    const stories = list(a.stories);
+    const hasTimeline = (name: string): boolean => name === PX_DEFAULT_TIMELINE
+        ? timelines.length === 0 || timelines.some(t => named(t) === undefined) : timelines.some(t => named(t) === name);
+    const hasFlow = (name: string): boolean => flows.some(f => named(f) === name);
+    const flowPlays = (name: string): boolean => flows.some(f => named(f) === name && list(f.steps).length > 0);
+    const storyPlays = (story: Record<string, unknown>): boolean =>
+        (Array.isArray(story.flows) && story.flows.some(n => typeof n === 'string' && flowPlays(n)))
+        || (Array.isArray(story.timelines) && story.timelines.some(n => typeof n === 'string' && n !== '' && hasTimeline(n)));
+
+    // the file's own choice, when it names something the file has
+    const pick = a.playByDefault;
+    const story = storyOfPlayByDefault(pick), flow = flowOfPlayByDefault(pick), timeline = timelineOfPlayByDefault(pick);
+    if (story !== undefined && stories.some(s => named(s) === story)) return { story };
+    if (flow !== undefined && hasFlow(flow)) return { flow };
+    if (timeline !== undefined && hasTimeline(timeline)) return { timeline };
+
+    // the fall-back — what can play, in this order
+    const firstStory = stories.find(s => named(s) !== undefined && storyPlays(s));
+    if (firstStory) return { story: named(firstStory) ?? '' };
+    const firstFlow = flows.find(f => named(f) !== undefined && list(f.steps).length > 0);
+    if (firstFlow) return { flow: named(firstFlow) ?? '' };
+    if (timelines.length === 0) return { timeline: PX_DEFAULT_TIMELINE };
+    return { timeline: named(timelines[0]) ?? PX_DEFAULT_TIMELINE };
 }
 
 // @px-area control

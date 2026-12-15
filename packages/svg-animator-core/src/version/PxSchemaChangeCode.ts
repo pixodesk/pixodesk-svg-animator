@@ -435,6 +435,14 @@ export enum PxSchemaChangeCode {
      * read as unknown keys the same way). Down to 1.45: nothing changes.
      */
     segmentSettingsAndPoints = 45,
+    /**
+     * 1.46 → 1.47 (2026-12-15): what plays when the page says nothing is ONE thing, said by `playByDefault` — a story, a
+     * flow or a timeline; not written: the first story, the first flow with steps, the first timeline. A STORY (`stories`)
+     * names flows and timelines that play at the same time. `parked` is gone: what is not chosen waits until the page asks.
+     * Up from 1.46: `parked` is dropped (nothing was published with it). Down to 1.46: what plays is said with `parked`;
+     * refused when a story plays flows and timelines together.
+     */
+    playByDefaultAndStories = 46,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

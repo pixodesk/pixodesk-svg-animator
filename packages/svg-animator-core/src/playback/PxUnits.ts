@@ -17,11 +17,12 @@
 // | `unitConfigOf` | what a unit's triggers are wired from: its rules, its steps, the gate of its first step's timeline |
 // | `attributeOwnersOf` | which unit moves each attribute (the clash rule) |
 //
-// What plays (1.35) — a play request says exactly what; whatever played before stops:
+// What plays (1.35; 1.47 — one choice) — a play request says exactly what; whatever played before stops:
 // | the request | plays |
 // |---|---|
-// | the file (the page says nothing) | its flows that have steps and are not `parked` — with no such flows, its timelines not `parked` |
-// | the page's `flows` / `timelines` lists, `playFlows` / `playTimelines` | what they name; `parked` is not read |
+// | the file (the page says nothing) | its `playByDefault` — a story, a flow or a timeline; not written: the first story, flow, timeline (`playByDefaultOf`) |
+// | the page's `story` / `flows` / `timelines`, `playStory` / `playFlows` / `playTimelines` | what they name |
+// | a story | its flows, then its timelines — a timeline a flow of it already plays stays that flow's (`droppedSteps`) |
 //
 // A timeline that plays by itself is a unit of its OWN steps: the whole of it (first), then one per segment — so the
 // page can play a segment (`playSegment`) on it. They are no flow's steps: nothing outside names them.
@@ -40,7 +41,7 @@
 // ============================================================================
 
 import { isCompiledAnimation, PxJumpTransitionSchema, type PxJumpTransition, type PxActionObject, type PxActionRule, type PxAnimationDefinition, type PxCompiledAnimation, type PxDefinitions, type PxDocument, type PxFlowStepView, type PxNode } from '../format/PxAnimatorTypes';
-import { PX_DEFAULT_TIMELINE, PxFlowAction, PxPlaybackDirection, actionEntryOf, trackKeyframesOf, conditionEntryOf, flowStepViewsOf, materialKey, unparkedFlowNamesOf, PxStopPlaybackBehavior, PxTriggerList, PxWhenFinished, PxWhenIdle, flowStepIndexAfter, flowStepMoveOf, fromStepOf, getAnimatorConfig, isPlaybackAction, resolveTimelineEngine } from '../format/PxAnimatorConstants';
+import { PX_DEFAULT_TIMELINE, PxFlowAction, PxPlaybackDirection, actionEntryOf, trackKeyframesOf, conditionEntryOf, flowStepViewsOf, materialKey, playByDefaultOf, storyOfPlayByDefault, flowOfPlayByDefault, timelineOfPlayByDefault, PxStopPlaybackBehavior, PxTriggerList, PxWhenFinished, PxWhenIdle, flowStepIndexAfter, flowStepMoveOf, fromStepOf, getAnimatorConfig, isPlaybackAction, resolveTimelineEngine } from '../format/PxAnimatorConstants';
 import { atEndActionsOf } from './PxFlows';
 import type { PxFlowStepEnd, PxFlowSwitchStep } from './PxFlowSwitch';
 import { timelinesOf, timelineWindowsOf, type PxTimelineInfo } from './PxTimelineWindows';
@@ -50,10 +51,12 @@ import { compileAnimationDefinition, STEP_JUMP_MS, type PxCompileContext } from 
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** What the page says plays (2026-11-22; a play request 1.35) — the `flows` and `timelines` options and props,
- *  `playFlows` / `playTimelines`. With neither, the file says (see the top of the file); with either, exactly what they
- *  name. The public face is `PxRunListProps`. @internal */
+/** What the page says plays (2026-11-22; a play request 1.35; `story` 1.47) — the `story`, `flows` and `timelines`
+ *  options and props, `playStory` / `playFlows` / `playTimelines`. With none, the file says (see the top of the file);
+ *  with any, exactly what they name. The public face is `PxRunListProps`. @internal */
 export interface PxRunLists {
+    /** A story, by name — its flows and its timelines. */
+    readonly story?: string;
     /** The flows that play, by name. */
     readonly flows?: ReadonlyArray<string>;
     /** The timelines that play, each whole and by itself, by name — `default` for the timeline with no name. */
@@ -61,7 +64,7 @@ export interface PxRunLists {
 }
 
 /** True when the page named what runs. */
-const hasRunLists = (run: PxRunLists | undefined): boolean => !!run && (run.flows !== undefined || run.timelines !== undefined);
+const hasRunLists = (run: PxRunLists | undefined): boolean => !!run && (run.story !== undefined || run.flows !== undefined || run.timelines !== undefined);
 
 /** One step as the player plays it: a flow's, or one of a timeline's own steps (the whole of it, a segment). @internal */
 export interface PxPlannedStep {
@@ -172,20 +175,30 @@ export function planUnits(doc: PxDocument, run?: PxRunLists): PxUnitPlan | undef
     const addTimeline = (t: PxTimelineInfo): void => {
         if (!running.some(u => u.flow === undefined && u.steps[0]?.timeline === t.index)) running.push({ steps: ownStepsOf(t) });
     };
+    const addFlow = (flow: string): void => {
+        // a flow with no steps plays nothing
+        if (flowNames.includes(flow) && !running.some(u => u.flow === flow)) running.push({ flow, steps: stepsOf(flow) });
+    };
+    // names only (1.36) — the one with no name is the player's own request (`getTimeline().start()`), or the file's choice
+    const addTimelineNamed = (name: string): void => { const t = timelines.find(x => x.name === name); if (t) addTimeline(t); };
+    // a story (1.47): its flows, then its timelines
+    const addStory = (name: string): void => {
+        const story = (isRecord(animator) && Array.isArray(animator.stories) ? animator.stories : []).find(s => isRecord(s) && s.name === name);
+        if (!isRecord(story)) return;
+        for (const flow of Array.isArray(story.flows) ? story.flows : []) if (typeof flow === 'string') addFlow(flow);
+        for (const t of Array.isArray(story.timelines) ? story.timelines : []) if (typeof t === 'string' && t !== '') addTimelineNamed(t);
+    };
     if (hasRunLists(run)) {
-        for (const flow of run?.flows ?? []) if (flowNames.includes(flow) && !running.some(u => u.flow === flow)) running.push({ flow, steps: stepsOf(flow) });
-        for (const name of run?.timelines ?? []) {
-            // names only (1.36) — the one with no name is the player's own request (`getTimeline().start()`)
-            const t = timelines.find(x => x.name === name);
-            if (t) addTimeline(t);
-        }
-    } else if (flowNames.length) {
-        // a file plays its flows — not one it parks
-        const unparked = unparkedFlowNamesOf(rawFlows);
-        for (const flow of flowNames) if (unparked.includes(flow)) running.push({ flow, steps: stepsOf(flow) });
+        if (run?.story !== undefined) addStory(run.story);
+        for (const flow of run?.flows ?? []) addFlow(flow);
+        for (const name of run?.timelines ?? []) addTimelineNamed(name);
     } else {
-        // a file with no flows plays its timelines — not one it parks
-        for (const t of timelines) if (t.timeline.parked !== true) addTimeline(t);
+        // the file's one choice (1.47) — or, not written, the first story, flow, timeline
+        const pick = playByDefaultOf(animator);
+        const story = storyOfPlayByDefault(pick), flow = flowOfPlayByDefault(pick), timeline = timelineOfPlayByDefault(pick);
+        if (story !== undefined) addStory(story);
+        else if (flow !== undefined) addFlow(flow);
+        else if (timeline !== undefined) { const at = indexOfTimeline(timelines, timeline); if (at >= 0) addTimeline(timelines[at]); }
     }
 
     // a timeline is the first playing flow's: a later flow's steps on it are not read
@@ -193,6 +206,12 @@ export function planUnits(doc: PxDocument, run?: PxRunLists): PxUnitPlan | undef
     const dropped: Array<{ timeline: number; flowStep: string }> = [];
     const units: Array<PxUnit> = [];
     running.forEach((u, i) => {
+        // a timeline by itself that a flow before it already plays (a story's, 1.47): that flow keeps it
+        if (u.flow === undefined) {
+            const t = u.steps[0]?.timeline;
+            if (t !== undefined && owner.has(t)) { dropped.push({ timeline: t, flowStep: u.steps[0].id }); return; }
+            if (t !== undefined) owner.set(t, i);
+        }
         const kept = u.flow === undefined ? u.steps : u.steps.filter(s => {
             const o = owner.get(s.timeline);
             if (o === undefined || o === i) { owner.set(s.timeline, i); return true; }
@@ -383,7 +402,7 @@ const TIMELINE_NAME_UNUSED = '';
 
 /** A timeline record as a step's only timeline — its name, segments and mark go (nothing refers to them inside). */
 function asOnlyTimeline(timeline: Record<string, unknown>): Record<string, unknown> {
-    const { name: _name, segments: _segments, parked: _parked, ...rest } = timeline;
+    const { name: _name, segments: _segments, ...rest } = timeline;
     return rest;
 }
 
@@ -623,13 +642,15 @@ export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArr
 }
 
 /** The names in the page's lists the file does not have (2026-11-22) — each ignored, with a warning. @internal */
-export function unknownRunNames(doc: PxDocument, run: PxRunLists | undefined): Array<{ list: 'flows' | 'timelines'; name: string }> {
+export function unknownRunNames(doc: PxDocument, run: PxRunLists | undefined): Array<{ list: 'story' | 'flows' | 'timelines'; name: string }> {
     if (!hasRunLists(run)) return [];
     const timelines = timelinesOf(doc);
     const animator = animatorOf(doc);
-    const flows = new Set<string>();
+    const flows = new Set<string>(), stories = new Set<string>();
     if (isRecord(animator)) for (const f of Array.isArray(animator.flows) ? animator.flows : []) if (isRecord(f) && typeof f.name === 'string') flows.add(f.name);
-    const out: Array<{ list: 'flows' | 'timelines'; name: string }> = [];
+    if (isRecord(animator)) for (const s of Array.isArray(animator.stories) ? animator.stories : []) if (isRecord(s) && typeof s.name === 'string') stories.add(s.name);
+    const out: Array<{ list: 'story' | 'flows' | 'timelines'; name: string }> = [];
+    if (run?.story !== undefined && !stories.has(run.story)) out.push({ list: 'story', name: run.story });
     for (const name of run?.flows ?? []) if (!flows.has(name)) out.push({ list: 'flows', name });
     for (const name of run?.timelines ?? []) if (!timelines.some(t => t.name === name)) out.push({ list: 'timelines', name });
     return out;

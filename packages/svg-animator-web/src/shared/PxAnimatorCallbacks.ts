@@ -48,6 +48,7 @@ export function createInertAnimator(): PxAnimationPlayerApi {
         flow: forwardFlowControls(() => undefined, () => {}),
         getFlow: () => undefined,
         getTimeline: () => undefined,
+        playStory: () => {},
         playFlows: () => {},
         playTimelines: () => {},
         // no document: no variables — every read empty, every write ignored

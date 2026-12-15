@@ -257,7 +257,10 @@ function SvgAnimationPlayer(props: SvgAnimationPlayerProps): ReactElement | null
 interface SvgAnimationPlayerProps {
     document: PxDocumentJson;             // required — the animation; a .json import passes as-is (inline only)
 
-    flows?: Array<string>;                // what runs: React Native plays the first of them (PX1605)
+    story?: string;                       // what runs: a story of the file (1.47) — React Native plays the first of
+                                          //   its flows and timelines (PX1605); with none of the three, the file's
+                                          //   playByDefault
+    flows?: Array<string>;                // …or those flows: React Native plays the first of them (PX1605)
     timelines?: Array<string>;            // …or those timelines, each whole and by itself — the first one only
 
     // Playback override — the same objects as React (Playback overrides below). `engine` and

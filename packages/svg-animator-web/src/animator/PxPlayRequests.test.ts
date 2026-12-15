@@ -3,7 +3,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-// What plays (1.35) — the file's flows not parked; a PLAY REQUEST (`playFlows`, `playTimelines`, a timeline's `start()` /
+// What plays (1.35; 1.47) — the file's one choice (`playByDefault`; not written, its first story, flow, timeline); a PLAY REQUEST (`playFlows`, `playTimelines`, a timeline's `start()` /
 // `playSegment()`, the action `timeline.playSegment`) says exactly what plays, and whatever played before stops; the calls
 // on a flow's handle steer it.
 
@@ -20,7 +20,8 @@ const createSvgAnimationPlayer: typeof createPlayer = (options) => {
 };
 
 /** `a` moves x 0 → 30 on timeline `ta` (segments `in` 0–1000, `out` 2000–3000); `b` moves x 0 → 30 on `tb`. The flow
- *  `one` plays `ta`, the flow `two` (parked unless said) plays `tb`. */
+ *  `one` plays `ta`, the flow `two` plays `tb`; the file plays a story of both (of both timelines, with no flows) — only
+ *  the first (`one`) when `parkTwo` (1.47: nothing chosen — `parked` until then). */
 function doc(options: { parkTwo?: boolean; noFlows?: boolean; actions?: PxActions } = {}): PxDocument {
     const track = (timeline: string) => ({ byTimeline: [{ timeline, keyframes: [{ time: 0, value: 0 }, { time: 3000, value: 30 }] }] });
     return {
@@ -32,8 +33,9 @@ function doc(options: { parkTwo?: boolean; noFlows?: boolean; actions?: PxAction
             ],
             ...(options.noFlows ? {} : { flows: [
                 { name: 'one', steps: [{ name: 'whole', timeline: 'ta' }] },
-                { name: 'two', ...(options.parkTwo ? { parked: true } : {}), steps: [{ name: 'only', timeline: 'tb' }] },
+                { name: 'two', steps: [{ name: 'only', timeline: 'tb' }] },
             ] }),
+            ...(options.parkTwo ? {} : { playByDefault: { story: 'both' }, stories: [options.noFlows ? { name: 'both', timelines: ['ta', 'tb'] } : { name: 'both', flows: ['one', 'two'] }] }),
             actions: options.actions ?? [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
         },
         children: [
@@ -57,14 +59,14 @@ describe('what plays, and the play requests (1.35)', () => {
         vi.useRealTimers();
     });
 
-    it('the file plays its flows not parked — a parked flow holds nothing', () => {
+    it('the file plays its one choice — a flow not chosen holds nothing (1.47; `parked` until then)', () => {
         createSvgAnimationPlayer({ document: doc({ parkTwo: true }), container: '#box' });
         vi.advanceTimersByTime(1000);
         expect(xOf(0)).toBeGreaterThan(8);
         expect(xOf(1)).toBeCloseTo(0, 1);
     });
 
-    it('a rule that names a parked flow does nothing — only the page starts it', () => {
+    it('a rule that names a flow that does not play does nothing — the page starts it (1.47; a parked flow until then)', () => {
         const api = createSvgAnimationPlayer({ document: doc({ parkTwo: true, actions: [
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
             { name: 'flow.goTo', with: { flow: 'two', step: 'only' }, triggers: [{ event: 'click' }] },
@@ -75,6 +77,38 @@ describe('what plays, and the play requests (1.35)', () => {
         api.playFlows(['two']);
         vi.advanceTimersByTime(1000);
         expect(xOf(1)).toBeGreaterThan(8);
+    });
+
+    it('playStory: the story\'s flows play — whatever played before stops and holds nothing (1.47)', () => {
+        const d = doc({ parkTwo: true });
+        // `one` is chosen — a story in the file would otherwise be the first thing it plays
+        if (d.animator) Object.assign(d.animator, { playByDefault: { flow: 'one' }, stories: [{ name: 'second', flows: ['two'] }] });
+        const api = createSvgAnimationPlayer({ document: d, container: '#box' });
+        vi.advanceTimersByTime(1000);
+        expect(xOf(0)).toBeGreaterThan(8);
+        expect(xOf(1)).toBeCloseTo(0, 1);
+        api.playStory('second');
+        vi.advanceTimersByTime(1000);
+        expect(xOf(1)).toBeGreaterThan(8);
+        expect(xOf(0)).toBeCloseTo(0, 1);
+    });
+
+    it('a story the file does not have plays nothing, with a warning (PX1507)', () => {
+        const warnings: Array<unknown> = [];
+        createSvgAnimationPlayer({ document: doc({ parkTwo: true }), container: '#box', story: 'nope', onWarning: (w) => warnings.push(w.code) });
+        vi.advanceTimersByTime(1000);
+        expect(xOf(0)).toBeCloseTo(0, 1);
+        expect(warnings).toContain(PxDiagnosticCode.runListNameUnknown);
+    });
+
+    it('the `story` option says what plays from the start — in place of the file\'s choice (1.47)', () => {
+        const d = doc({ parkTwo: true });
+        // `one` is chosen — a story in the file would otherwise be the first thing it plays
+        if (d.animator) Object.assign(d.animator, { playByDefault: { flow: 'one' }, stories: [{ name: 'second', flows: ['two'] }] });
+        createSvgAnimationPlayer({ document: d, container: '#box', story: 'second' });
+        vi.advanceTimersByTime(1000);
+        expect(xOf(1)).toBeGreaterThan(8);
+        expect(xOf(0)).toBeCloseTo(0, 1);
     });
 
     it('playFlows says exactly what plays: [one, two] side by side, then [two] — `one` stops', () => {

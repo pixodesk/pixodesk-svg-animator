@@ -176,10 +176,11 @@ export enum PxDiagnosticCode {
     flowStepIdDuplicate = 1115,
 
     /**
-     * A finding about timelines, segments, flows and flow steps (2026-11-20; flows 2026-11-22; 1.35): a repeated timeline,
-     * flow or segment name, a reference that names nothing, one timeline in two flows, a step on a segment of a
-     * scroll-driven timeline, an attribute two flows move, plain keyframes in a file with no default timeline, a flow with no
-     * name, a rule on a parked flow. The file plays — the first one wins.
+     * A finding about timelines, segments, flows, flow steps and stories (2026-11-20; flows 2026-11-22; 1.35; stories 1.47): a
+     * repeated timeline, flow, story or segment name, a reference that names nothing (also `playByDefault` and a story's
+     * member), one timeline in two flows, a story's timeline one of its flows plays, a step on a segment of a scroll-driven
+     * timeline, an attribute two flows move, plain keyframes in a file with no default timeline, a flow or a story with no
+     * name. The file plays — the first one wins.
      * @data the finding: `{ kind, key?, id?, at?, attribute? }` (`timelineIssues`)
      */
     timelineIssue = 1116,
@@ -305,9 +306,10 @@ export enum PxDiagnosticCode {
     showAsStaticIgnoresCall = 1506,
 
     /**
-     * A name in the `flows` or `timelines` option or prop — or of `playFlows` / `playTimelines` (1.35) — that the file
-     * does not have (2026-11-22) — ignored. The lists hold names (1.36: the timeline with no name is not listed — `getTimeline()`).
-     * @data the list (`flows` or `timelines`) · the name
+     * A name in the `story`, `flows` or `timelines` option or prop — or of `playStory` / `playFlows` / `playTimelines` (1.35;
+     * `story` 1.47) — that the file does not have (2026-11-22) — ignored. The lists hold names (1.36: the timeline with no name
+     * is not listed — `getTimeline()`).
+     * @data the list (`story`, `flows` or `timelines`) · the name
      */
     runListNameUnknown = 1507,
 

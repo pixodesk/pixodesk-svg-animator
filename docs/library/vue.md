@@ -264,6 +264,7 @@ interface PxAnimationPlayerHandle {
                                            //   get() · getAll() (each move emits `flowStepChange`)
     getFlow(name: string): PxFlowControls | undefined;  // one flow by its name — steers it while it plays
     getTimeline(name?: string): PxTimelineHandle | undefined;  // one timeline of the file by its `name` (none: the one with no name), and playSegment
+    playStory(name: string): void;         // a play request: the story's flows and timelines play, side by side (1.47)
     playFlows(names: Array<string>): void;     // a play request: these flows play — whatever played before stops
     playTimelines(names: Array<string>): void; // a play request: these timelines play, each by itself
     readonly variables: PxVariablesApi;    // the document's variables — get · set · setVariables · reset ·
@@ -420,8 +421,10 @@ const SvgAnimationPlayer: DefineComponent<{
     flowSteps?: Array<PxFlowStepRef>;     // holds these steps of the file — one { flow, step } per flow; a lever
                                           //   beside the others: the file's entries for that flow rest while it
                                           //   is set (`flowStep` until 1.35)
-    flows?: Array<string>;                // what runs: those flows, by name (a parked one too); a change re-plans, no remount
-    timelines?: Array<string>;            // …or those timelines, each whole and by itself
+    story?: string;                       // what runs: a story of the file — its flows and timelines (1.47); with none
+                                          //   of the three, the file's playByDefault. A change re-plans, no remount
+    flows?: Array<string>;                // …and / or those flows, by name
+    timelines?: Array<string>;            // …and / or those timelines, each whole and by itself
 
     // Variables — `PxVariablesOptions` (Variables above); a change never builds a new player
     variables?: Readonly<Record<string, PxVariableValue>>;   // values by name — they win over the file; a name that

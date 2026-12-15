@@ -41,6 +41,7 @@ file needs no package at all.
 | Change a colour, a size or a text from your app while it plays | `variables={{ … }}` · `player.variables.set(name, value)` — [Variables](./variables.md) |
 | Move a picture between its named steps — idle · loading · success | `flowSteps={[{ flow, step }]}` · `player.getFlow(name).goTo(step)` — [Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation) |
 | Play one timeline of several, or one named part of it | `player.getTimeline(name).start()` · `.playSegment(segment)` · the `timelines` / `flows` lists — [What plays](./playback-and-triggers.md#what-plays--the-pages-requests) |
+| Play several flows and timelines together | a story of the file — `player.playStory(name)` · the `story` prop; by default: `"playByDefault": { "story": name }` — [What plays](./playback-and-triggers.md#what-plays--playbydefault-and-stories) |
 | Check a generated document before shipping it | `validateDocument(doc)` |
 | Show the same JSON animation twice on one page | nothing extra — every player gives each render fresh ids (`generateNewIds(doc)` is for a renderer of your own) |
 | Feed a renderer of your own | `materializeAllInTree(doc, 'native')` (core) |
@@ -84,6 +85,7 @@ a number when it differs — the note with that number, under the table, says ho
 | `showAtProgress` | — | — | — | ✓ | ✓ | ✓ |
 | `showAtTime` | — | — | — | ✓ | ✓ | ✓ |
 | `flowSteps` | — | — | — | ✓ | ✓ | — |
+| `story` | ✓ | — | ✓ | ✓ | ✓ | 13 |
 | `flows` | ✓ | — | ✓ | ✓ | ✓ | 13 |
 | `timelines` | ✓ | — | ✓ | ✓ | ✓ | 13 |
 | **Variables** | | | | | | |
@@ -174,9 +176,11 @@ What some of the names mean:
   lever beside the others, one pointer per flow it holds: `flowSteps={[{ flow: 'button', step: status }]}`. While set,
   the file's entries for that flow rest; a change goes there at once — a cut. It combines with any control prop
   (`flowStep` until 1.35).
-- **`flows`** · **`timelines`** say what runs ([What runs](./playback-and-triggers.md#what-runs--the-pages-lists)):
-  those flows, or those timelines whole and by themselves; with neither, the file says — every flow that is not
-  `parked`, and with no flows every timeline that is not. A change plans again over the same picture — no remount.
+- **`story`** · **`flows`** · **`timelines`** say what runs ([What runs](./playback-and-triggers.md#what-runs--the-pages-lists)):
+  a story of the file — its flows and timelines side by side (1.47) —, those flows, or those timelines whole and by
+  themselves; with none of them, the file says — its one `playByDefault`
+  ([What plays](./playback-and-triggers.md#what-plays--playbydefault-and-stories)). A change plans again over the same
+  picture — no remount.
 - **`variables`** gives the file's [variables](./variables.md) values by name — `{ bg: '#111827', title: 'Hi' }`;
   they win over the file, and a name that leaves the prop goes back to the file's value. A change is drawn on the
   next frame and never restarts the animation. **`variant`** picks a named set of defaults from the file;
@@ -399,7 +403,7 @@ these are the props and calls of the players:
 | `timeline.play()` | start, or carry on — what a Play button wants, and the media word for it: nothing while playing, a resume while paused, a turn-around while the picture goes back, a start otherwise. Not an alias: no other button does that. The file's `"timeline.play"` list is the same act (since 1.26) |
 | `"timeline.start"` … in `actions` | the file names the same act the way the handle does: `{ "name": "timeline.start" }` ↔ `player.timeline.start()`, `{ "name": "flow.goTo", "with": { "flow": "pointer", "step": "hover" } }` ↔ `player.getFlow('pointer').goTo('hover')` — the entry's `with` names what the call names. They are ACTION NAMES — the `name` of an entry (its `action` until 1.33) — not fields of a structure, the VS Code settings pattern (`"editor.fontSize"`); the dot marks a built-in (`<noun>.<verb>`), which a custom action name (layer 2) never has: the two can never collide. `start` until 1.23, `startRun` in 1.24 |
 | `flowSteps` · `player.getFlow()` · `onFlowStepChange` | one family wherever a step is meant: a flow's `steps` in the file, `flow.goTo` the action, `player.getFlow(name).goTo(step)` the call, `flowSteps` the prop — plain words for a person who never heard of a state machine. A step is unique in its flow, so from outside it is a pointer, `{ flow, step }` — the prop's entries and an entry's `with` alike (1.35; the `flowStep` prop and `player.flow.goTo({ flowStep })` until then). `state` until 2026-11-22, `segment` until 2026-11-20 |
-| `player.getTimeline()` · `playSegment()` · `playFlows()` · `playTimelines()` | the file's nouns, by name: a timeline's handle is the same controls as `player.timeline` for that timeline alone, plus its segments (Lottie's "play a marker"); a `play…` call is a request for exactly what plays, where every other call steers what already does (1.35) |
+| `player.getTimeline()` · `playSegment()` · `playStory()` · `playFlows()` · `playTimelines()` | the file's nouns, by name: a timeline's handle is the same controls as `player.timeline` for that timeline alone, plus its segments (Lottie's "play a marker"); a `play…` call is a request for exactly what plays, where every other call steers what already does (1.35; `playStory` 1.47 — a story is what plays side by side, as a flow is what plays in turns) |
 | `whenFinished` | nobody presses the end of the playback — the clock gets there — so its rule is a timeline key beside `whenIdle`, like `whenStopped`, not a button; it names the state it governs and moves only the picture: the playback stays `finished`. `atEnd` until 1.25, `actions.finish` until 1.23 |
 | `showAtProgress` / `showAtTime` | `show…` because they show a frame and never play; ms as every time on this API (WAAPI's unit), so not `showAtMs` |
 | `timelineOptions` | not `timeline`: it is not a timeline of the file — the `actions` live on another prop, and it patches the default timeline only — and a prop sharing a file key's name would promise the same shape; "options" also says it MERGES, `whenStopped` included. `actions` keeps the file's name because it IS that list, and replaces it (`actionTriggers` until 1.29) |

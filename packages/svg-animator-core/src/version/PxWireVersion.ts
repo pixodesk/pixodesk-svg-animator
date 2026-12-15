@@ -29,7 +29,7 @@
 // ============================================================================
 
 import { PX_WIRE_SCHEMA_VERSION } from './PxSchemaVersion';
-import { isPxDocument, maxKeyframeTimeOf, PX_DEFAULT_DURATION_MS } from '../format/PxAnimatorConstants';
+import { flowOfPlayByDefault, isPxDocument, maxKeyframeTimeOf, playByDefaultOf, PX_DEFAULT_DURATION_MS, storyOfPlayByDefault, timelineOfPlayByDefault } from '../format/PxAnimatorConstants';
 // The 1.27 step's `down` evaluates bindings with the grammar itself — a module with no imports, so no cycle.
 import { bindingUsesFunctions, isBindingText, PxVariableBinding } from '../variables/PxFormula';
 import { PxSchemaChangeCode, schemaChangeRef } from './PxSchemaChangeCode';
@@ -577,7 +577,51 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // a 1.46 segment says nothing 1.45 could not; a point held the same frame (its at-end entries were read then)
         down: () => { /* nothing to move */ },
     },
+    {
+        from: '1.46',
+        to: '1.47',
+        code: PxSchemaChangeCode.playByDefaultAndStories,
+        kind: PxWireStepKind.converted,
+        // `parked` goes (nothing was published with it); a 1.46 file with several flows now plays its first — our own files
+        // got a story by a one-off script
+        up: (doc) => { dropParked(doc); },
+        // the one choice said with 1.46's rule: what the choice does not play is parked
+        down: (doc) => { parkWhatIsNotChosen(doc); },
+    },
 ];
+
+/** 1.46 → 1.47: every timeline's and flow's `parked` is dropped. */
+function dropParked(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    if (!isWireObject(animator)) return;
+    for (const key of ['timelines', 'flows']) {
+        const list = animator[key];
+        if (Array.isArray(list)) for (const item of list) if (isWireObject(item)) delete item['parked'];
+    }
+}
+
+/** 1.46 ← 1.47: what the file's choice plays (`playByDefaultOf`) said with `parked` — 1.46 plays its flows not parked, with
+ *  none its timelines not parked; refused when a story plays flows and timelines together (1.46 cannot). */
+function parkWhatIsNotChosen(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    if (!isWireObject(animator)) return;
+    const list = (v: unknown): Array<Record<string, unknown>> => Array.isArray(v) ? v.filter(isWireObject) : [];
+    const timelines = list(animator['timelines']), flows = list(animator['flows']);
+    const pick = playByDefaultOf(animator);
+    const story = list(animator['stories']).find(st => st['name'] === storyOfPlayByDefault(pick));
+    const names = (v: unknown): Array<string> => Array.isArray(v) ? v.filter((n): n is string => typeof n === 'string') : [];
+    const playingFlows = story ? names(story['flows']) : names([flowOfPlayByDefault(pick)]);
+    const chosenTimeline = timelineOfPlayByDefault(pick);
+    const playingTimelines = story ? names(story['timelines']) : chosenTimeline !== undefined ? [chosenTimeline] : [];
+    const hasSteps = (f: Record<string, unknown>): boolean => list(f['steps']).length > 0;
+    const flowsThatPlay = flows.filter(f => hasSteps(f) && playingFlows.includes(String(f['name'])));
+    if (flowsThatPlay.length > 0 && playingTimelines.length > 0) throw new Error('a story plays flows and timelines together — 1.46 plays timelines only when no flow plays');
+    for (const f of flows) if (!flowsThatPlay.includes(f)) f['parked'] = true;
+    const timelineName = (t: Record<string, unknown>): string => typeof t['name'] === 'string' ? t['name'] : '';
+    for (const t of timelines) if (flowsThatPlay.length > 0 || !playingTimelines.includes(timelineName(t))) t['parked'] = true;
+    delete animator['playByDefault'];
+    delete animator['stories'];
+}
 
 /** 1.44 ← 1.45 (see the step's `code`): refused when a binding outside `meta` calls a function or reads `pi`. */
 function refuseFormulaFunctions(doc: Record<string, unknown>): void {

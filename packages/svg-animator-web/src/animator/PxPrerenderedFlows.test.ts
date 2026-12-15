@@ -17,6 +17,9 @@ const DOC: PxDocumentJson = {
     animator: {
         timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }, { name: 'p', engine: 'js', outTime: 1000, iterations: 'infinite' }],
         flows: [{ name: 'ambient', steps: [{ name: 'glow' }] }, { name: 'pulse', steps: [{ name: 'beat', timeline: 'p' }] }],
+        // 1.47: both flows play — a story of the two, chosen
+        playByDefault: { story: 'both' },
+        stories: [{ name: 'both', flows: ['ambient', 'pulse'] }],
         actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
         definitions: { animations: {
             fade: { opacity: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] } },

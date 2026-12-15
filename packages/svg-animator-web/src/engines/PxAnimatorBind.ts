@@ -368,5 +368,5 @@ export function createPrerenderedWaapiAnimator(options: PxPrerenderedAnimationPl
 
 /** The page's lists of what runs (2026-11-22), from the options. */
 function runListsOf(options: PxRunListProps): PxRunLists {
-    return { flows: options.flows, timelines: options.timelines };
+    return { story: options.story, flows: options.flows, timelines: options.timelines };
 }

@@ -64,6 +64,22 @@ Most entries here are a name that changed between versions, newest first. Each t
 the version named in that entry — an entry further up may have changed it again, so read upwards from the version your
 code was written for.
 
+**`parked` is not read; a second flow no longer plays by itself.** Changed in 1.47 (2026-12-15): what plays when the
+page says nothing is ONE thing, the file's `playByDefault`; flows and timelines that play side by side are a **story**
+([What plays](./playback-and-triggers.md#what-plays--playbydefault-and-stories)).
+
+<!-- px-check off old and new spelling, prose -->
+| Was | Is |
+|---|---|
+| every flow not `"parked": true` played, side by side — with no flows, every timeline not parked | ONE thing plays: `"playByDefault": { "story": "…" }` · `{ "flow": "…" }` · `{ "timeline": "…" }`; not written, the first story, else the first flow that has steps, else the first timeline |
+| two flows that played at once by default | a story names them, and `playByDefault` chooses it: `"stories": [ { "name": "bell", "flows": [ "pointer", "notice" ] } ]`, `"playByDefault": { "story": "bell" }` |
+| `"parked": true` on a flow or a timeline | leave it out — what `playByDefault` does not choose waits for the page |
+| (new) | `player.playStory(name)`, the `story` option and prop; the types `PxStory`, `PxPlayByDefault` |
+
+Stamped 1.46 files are converted on read: `parked` is dropped — a file with several flows then plays its first; give it
+a story to play them together. Converting down to 1.46 says the choice with `parked`, and is refused when a story plays
+flows and timelines together.
+
 **An entry's `when.flowSteps` is not read; `PxActionWhen` has no `flowSteps`.** Changed in 1.38 (2026-12-05): an entry
 of `actions` is one connector — one arrow from one step — so its `when` names at most one:
 [Only at one step](./playback-and-triggers.md#only-at-one-step--whenflowstep).
@@ -405,8 +421,9 @@ same event as `timeline.pause`, or on its counterpart, collides, and so does `ti
 **A flow action — or a `goTo()` call — does nothing.** Check four things. Every flow action names its flow:
 `"with": { "flow": "menu" }` — there is no default flow (1.35), so an entry with none moves nothing. The step must
 be one of that flow's ([PX1114](../diagnostics.md#what-the-document-says)). A flow's handle steers a flow that
-**plays** — a `parked` one, or one left out of the `flows` list, does nothing and warns
-([PX1508](../diagnostics.md#the-props-a-component-was-given)); `player.playFlows(['menu'])` plays it. And `flow.next`
+**plays** — one the file does not play by default (its `playByDefault` is one story, flow or timeline), or one left
+out of the `flows` list, does nothing and warns ([PX1508](../diagnostics.md#the-props-a-component-was-given));
+`player.playFlows(['menu'])` plays it. And `flow.next`
 on the last step does nothing since 1.30 — `flow.nextOrEntry` goes round. While the `flowSteps` prop holds a flow, the
 file's entries for that flow rest.
 
@@ -416,11 +433,13 @@ belong to the timeline with no name — in a file whose timelines all have a nam
 ([PX1116](../diagnostics.md#what-the-document-says), `keyframesWithoutDefault`). A file with **one** timeline keeps
 plain `keyframes`, named or not — [Several timelines](./playback-and-triggers.md#several-timelines-and-bytimeline).
 
-**A second timeline never plays.** In a file with flows a timeline plays through a step; one no step plays is
-material, and plays when the page asks — `player.getTimeline('sparkle').start()`, `.playSegment('loop')`, or the
-`timelines` list. In a file with no flows every timeline plays side by side unless it is `parked`
-([What plays](./playback-and-triggers.md#what-plays--flows-timelines-parked)). React Native plays the default
-timeline only.
+**A second flow or timeline never plays.** A file plays ONE thing when the page says nothing — its `playByDefault`;
+not written, the first story, else the first flow that has steps, else the first timeline. To play two flows, or flows
+and timelines, together, name them in a story and choose it (1.47 — until then every flow not `parked` played):
+`"playByDefault": { "story": "bell" }, "stories": [ { "name": "bell", "flows": [ "pointer", "notice" ] } ]`. A timeline no
+step plays is material, and plays when the page asks — `player.getTimeline('sparkle').start()`, `.playSegment('loop')`,
+`player.playStory(name)`, or the `timelines` list ([What plays](./playback-and-triggers.md#what-plays--playbydefault-and-stories)).
+React Native plays the first that runs only.
 
 **An element with `show` never appears — or a `showOneChild` group is empty.** `show` shows an element only while one
 of its pointers holds: a flow at that step (`{ "flow": "deck", "step": "intro" }` — both names), or that segment or

@@ -322,7 +322,7 @@ function compileStep(compiled: Compiled, stepIndex: number): Compiled {
  */
 export function SvgAnimationPlayer({
     document: doc, timelineOptions,
-    showAsStatic, showAtProgress, showAtTime, playback, disableActions, actions, playerRef, variables, variant, flows, timelines,
+    showAsStatic, showAtProgress, showAtTime, playback, disableActions, actions, playerRef, variables, variant, story, flows, timelines,
     onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onDestroy, onError, fallback, onWarning, suppressWarnings, suppressErrors,
 }: SvgAnimationPlayerProps): ReactElement | null {
 
@@ -331,7 +331,7 @@ export function SvgAnimationPlayer({
     // The override props are objects: a fresh literal every render would otherwise recompile the
     // whole document (materialize + compile tracks), which is the expensive path. Key on their
     // CONTENT instead — the override is small, the document is not.
-    const overrideKey = JSON.stringify([timelineOptions ?? null, actions ?? null, flows ?? null, timelines ?? null]);
+    const overrideKey = JSON.stringify([timelineOptions ?? null, actions ?? null, story ?? null, flows ?? null, timelines ?? null]);
 
     // A re-created `doc` with the same content keeps the compiled tracks (core `deepEquals`, as in React and Vue).
     const docRef = useRef(doc);
@@ -400,7 +400,7 @@ export function SvgAnimationPlayer({
                 { timelineOptions, actions },
                 compMode === PxControlMode.playback,
                 makeDiag(),
-                { flows, timelines },
+                { story, flows, timelines },
             );
         } catch (e) {
             // A malformed document must not take the host screen down with it. This instance
@@ -663,6 +663,7 @@ export function SvgAnimationPlayer({
             // React Native plays the first unit only (2026-11-20; 1.35: no play requests, no other flow or timeline to find)
             getFlow: (): PxFlowControls | undefined => undefined,
             getTimeline: (): PxTimelineHandle | undefined => undefined,
+            playStory: (name: string) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, [name]); },
             playFlows: (names: Array<string>) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, names); },
             playTimelines: (names: Array<string>) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, names); },
             variables: runtime.api,

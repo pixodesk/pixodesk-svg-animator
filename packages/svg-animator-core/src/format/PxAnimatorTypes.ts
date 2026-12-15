@@ -1372,16 +1372,13 @@ export interface PxFlowStepView extends Partial<Pick<_PxTimeTimeline, 'inTime' |
 
 /**
  * A FLOW (2026-11-22; 1.35: it holds its steps) — of its steps exactly one is current, and events move it. Flows play at
- * the same time and do not know of each other. What plays when the page says nothing: every flow not `parked` — and with
- * no flows, every timeline not `parked`.
+ * the same time and do not know of each other. What plays when the page says nothing is ONE thing, the file's
+ * `playByDefault` (1.47): a story, a flow or a timeline — everything else waits until the page asks.
  * @public
  */
 export interface _PxFlow {
     /** What a rule and the page call it (`player.getFlow(name)`) — and what the editor shows. Unique in the list. */
     name: string;
-    /** Taken out of what plays by default — only the page starts it (`player.playFlows`, the `flows` list); a rule that
-     *  names it does nothing. WHY a word for the exception: a key is never written `false` to change a default (1.35). */
-    parked?: boolean;
     /** The step it starts at — a `name` of its `steps`. None: its first step. WHY on the flow: the start is said once, on
      *  the parent — as dotLottie's `initial`, XState's `initial` and SCXML's `initial`. */
     initialStep?: string;
@@ -1392,13 +1389,53 @@ export interface _PxFlow {
 /** @public @advanced */
 export const PxFlowSchema = implementsInterface<_PxFlow>()(px.object({
     name: px.string(),
-    parked: px.boolean().optional(),
     initialStep: px.string().optional(),
     steps: px.array(PxFlowStepSchema).optional(),
 }));
 /** @public */
 export type PxFlow = PxInfer<typeof PxFlowSchema>;
 const _ck_PxFlow: KeysMatch<PxFlow, _PxFlow> = true;
+
+/**
+ * A STORY (1.47) — flows and timelines that play AT THE SAME TIME, under one name: what the file plays by default
+ * (`playByDefault: { story }`) or the page asks for (`player.playStory(name)`, the `story` option). In turns is a flow's
+ * job (its steps); side by side is a story's.
+ * @public
+ */
+export interface _PxStory {
+    /** What `playByDefault` and the page call it. Unique in the list. */
+    name: string;
+    /** Its flows — `name`s of `animator.flows`, side by side, each from its start. */
+    flows?: Array<string>;
+    /** Its timelines — `name`s of `animator.timelines`, each whole and by itself. A timeline a flow of the story already
+     *  plays stays that flow's. */
+    timelines?: Array<string>;
+}
+
+/** @public @advanced */
+export const PxStorySchema = implementsInterface<_PxStory>()(px.object({
+    name: px.string(),
+    flows: px.array(px.string()).optional(),
+    timelines: px.array(px.string()).optional(),
+}));
+/** @public */
+export type PxStory = PxInfer<typeof PxStorySchema>;
+const _ck_PxStory: KeysMatch<PxStory, _PxStory> = true;
+
+/** `playByDefault` naming a story (1.47). @public @advanced */
+export const PxPlayStoryByDefaultSchema = px.object({ story: px.string() });
+/** `playByDefault` naming a flow (1.47). @public @advanced */
+export const PxPlayFlowByDefaultSchema = px.object({ flow: px.string() });
+/** `playByDefault` naming a timeline (1.47). @public @advanced */
+export const PxPlayTimelineByDefaultSchema = px.object({ timeline: px.string() });
+
+/** WHAT THE FILE PLAYS when the page says nothing (1.47) — ONE thing: a story, a flow or a timeline, by its `name`. The key
+ *  says the kind. Not written: the first story — with none, the first flow that has steps — with none, the first timeline.
+ *  Everything else waits until the page asks (`playStory`, `playFlows`, `playTimelines`) or a step plays it.
+ *  @public @advanced */
+export const PxPlayByDefaultSchema = px.union([PxPlayStoryByDefaultSchema, PxPlayFlowByDefaultSchema, PxPlayTimelineByDefaultSchema]);
+/** @public */
+export type PxPlayByDefault = PxInfer<typeof PxPlayByDefaultSchema>;
 
 /**
  * The time-driven timeline. Declared as an interface so a rename inside the schema below is a
@@ -1409,9 +1446,6 @@ export interface _PxTimeTimeline {
     /** What steps, tracks (`byTimeline`), rules and the page call it — and what the editor shows; unique in `timelines`
      *  (1.35; `id` until then). None: the default timeline — at most one, and nothing may name it. */
     name?: string;
-    /** Taken out of what plays by default (1.35) — only the page, or a flow's step, plays it. Read only when the file has
-     *  no flows: with flows, a timeline plays through their steps. */
-    parked?: boolean;
     /** Its named parts (1.35) — what flow steps and the page play. See {@link PxTimelineSegment}. */
     segments?: Array<PxTimelineSegment>;
     /** Optional: an absent `type` (or an absent `timeline`) already means this member. */
@@ -1478,7 +1512,6 @@ export interface _PxTimeTimeline {
  *  @public @advanced */
 export const PxTimeTimelineSchema = implementsInterface<_PxTimeTimeline>()(px.object({
     name: px.string().optional(),
-    parked: px.boolean().optional(),
     segments: px.array(PxTimelineSegmentSchema).optional(),
     type: px.literal('time').optional(),
     engine: PxTimelineEngineSchema,
@@ -1512,8 +1545,6 @@ export interface _PxScrollTimeline {
     /** What tracks (`byTimeline`), steps and rules call it — and what the editor shows; unique in `timelines` (1.35; `id`
      *  until then). None: the default timeline (at most one). */
     name?: string;
-    /** Taken out of what plays by default (1.35) — see {@link _PxTimeTimeline.parked}. */
-    parked?: boolean;
     type: 'scroll';
     /** What the playhead follows. Default `thisDomElement`. */
     follows?: PxScrollFollows;
@@ -1542,7 +1573,6 @@ export interface _PxScrollTimeline {
 /** The scroll member of {@link PxTimelineSchema}. @public @advanced */
 export const PxScrollTimelineSchema = implementsInterface<_PxScrollTimeline>()(px.object({
     name: px.string().optional(),
-    parked: px.boolean().optional(),
     type: px.literal('scroll'),
     follows: px.enum([PxScrollFollows.thisDomElement, PxScrollFollows.parentDomElement, PxScrollFollows.pageDomElement,
         PxScrollFollows.pageScroll, PxScrollFollows.containerScroll] as const, PxScrollFollows.thisDomElement).optional(),
@@ -1655,6 +1685,10 @@ export interface _PxAnimatorConfig {
     flowStepViews?: Array<PxFlowStepView>;
     /** The flows, as written (wire AND view; `stateMachines` 11-20) — each holds its steps (1.35). */
     flows?: Array<PxFlow>;
+    /** The one thing the file plays when the page says nothing (wire AND view, 1.47) — see {@link PxPlayByDefaultSchema}. */
+    playByDefault?: PxPlayByDefault;
+    /** Flows and timelines that play at the same time, by name (wire AND view, 1.47) — see {@link _PxStory}. */
+    stories?: Array<PxStory>;
     inViewThreshold?: number;
     inViewDebounce?: number;
 
@@ -1844,6 +1878,9 @@ export const PxAnimatorConfigSchema = implementsInterface<_PxAnimatorConfig>()(p
     // (`mode`, `duration` and `frameRate` live INSIDE `timeline` on the wire — §2.8; they exist
     // at this level only on the runtime view, like the rest of the playback dynamics.)
     // THE spelling of "what advances progress" — the clock or the scrolling (review §2.1); several since 2026-11-20.
+    // what plays when the page says nothing, and the sets of things that play together (1.47)
+    playByDefault: PxPlayByDefaultSchema.optional(),
+    stories: px.array(PxStorySchema).optional(),
     timelines: px.array(PxTimelineSchema).optional(),
     flows: px.array(PxFlowSchema).optional(),
     actions: PxActionsSchema.optional(),
@@ -3174,12 +3211,14 @@ export interface PxFlowStepProps {
     flowSteps?: Array<PxFlowStepRef>;
 }
 
-/** What runs, said by the page (2026-11-22) — the `flows` and `timelines` options and props of every surface. With
- *  neither, the file says: every flow not `parked`, side by side — with no flows, every timeline not `parked` (1.35). With either, exactly what they name runs: `flows` — those flows
- *  by name; `timelines` — each of those timelines whole, by itself (`"default"` for the timeline with no name). With
- *  either, the file's `parked` is not read. What does not run holds nothing: its attributes show the elements' own values and its rules are
- *  not heard. A changed list rebuilds the player's runners; the picture stays. @public */
+/** What runs, said by the page (2026-11-22) — the `story`, `flows` and `timelines` options and props of every surface. With
+ *  none, the file says: its `playByDefault` (1.47). With any, exactly what they name runs: `story` — that story's flows and
+ *  timelines (1.47); `flows` — those flows by name; `timelines` — each of those timelines whole, by itself, by name. What does
+ *  not run holds nothing: its attributes show the elements' own values and its rules are not heard. A changed list rebuilds
+ *  the player's runners; the picture stays. @public */
 export interface PxRunListProps {
+    /** A story of the file, by its `name` (1.47) — its flows and its timelines; with `flows` or `timelines`, theirs too. */
+    story?: string;
     flows?: Array<string>;
     timelines?: Array<string>;
 }
@@ -3384,6 +3423,9 @@ export interface PxAnimationPlayerApi<TRoot = unknown> {
      *  handle as `timeline`, acting on that timeline alone, and `playSegment` (1.35); `undefined` for a name the file does
      *  not have. */
     getTimeline(name?: string): PxTimelineHandle | undefined;
+    /** A PLAY REQUEST (1.47): the story's flows and timelines play, side by side — whatever played before stops. The same
+     *  as the components' `story` prop. A name the file lacks: nothing plays. */
+    playStory(name: string): void;
     /** A PLAY REQUEST (1.35): these flows play, side by side, each from its start — whatever played before stops.
      *  `[]`: nothing plays. The same as the components' `flows` list. */
     playFlows(names: Array<string>): void;

@@ -3152,9 +3152,6 @@
             "name": {
               "type": "string"
             },
-            "parked": {
-              "type": "boolean"
-            },
             "segments": {
               "type": "array",
               "items": {
@@ -3329,9 +3326,6 @@
           "properties": {
             "name": {
               "type": "string"
-            },
-            "parked": {
-              "type": "boolean"
             },
             "type": {
               "const": "scroll"
@@ -3686,6 +3680,73 @@
     "AnimatorConfig": {
       "type": "object",
       "properties": {
+        "playByDefault": {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "story": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "story"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "flow": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "flow"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "timeline": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "timeline"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "stories": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "flows": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "timelines": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
         "timelines": {
           "type": "array",
           "items": {
@@ -3699,9 +3760,6 @@
             "properties": {
               "name": {
                 "type": "string"
-              },
-              "parked": {
-                "type": "boolean"
               },
               "initialStep": {
                 "type": "string"

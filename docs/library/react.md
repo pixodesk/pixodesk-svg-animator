@@ -103,6 +103,7 @@ interface PxAnimationPlayerHandle {
     getTimeline(name?: string): PxTimelineHandle | undefined;  // one timeline of the file by its `name` (none: the
                                            //   timeline with no name): the same controls on that timeline alone, and
                                            //   playSegment(segment); undefined for a name it lacks
+    playStory(name: string): void;         // a play request: the story's flows and timelines play, side by side (1.47)
     playFlows(names: Array<string>): void;     // a play request: these flows play — whatever played before stops
     playTimelines(names: Array<string>): void; // a play request: these timelines play, each by itself
     readonly variables: PxVariablesApi;    // the document's variables — get · set · setVariables · reset ·
@@ -432,8 +433,10 @@ interface SvgAnimationPlayerProps {
     flowSteps?: Array<PxFlowStepRef>;     // holds these steps of the file — one { flow, step } per flow; a lever
                                           //   beside the others: the file's entries for that flow rest while it is
                                           //   set. See Flows in Playback and triggers (`flowStep` until 1.35)
-    flows?: Array<string>;                // what runs: those flows, by name (a parked one too); a change re-plans, no remount
-    timelines?: Array<string>;            // …or those timelines, each whole and by itself
+    story?: string;                       // what runs: a story of the file — its flows and timelines (1.47); with none
+                                          //   of the three, the file's playByDefault. A change re-plans, no remount
+    flows?: Array<string>;                // …and / or those flows, by name
+    timelines?: Array<string>;            // …and / or those timelines, each whole and by itself
     playback?: 'off' | 'on' | 'paused';    // a LEVER (`PxPlayback`): its position is held, a change presses one
                                           //   button — off → on timeline.start(), on → paused timeline.pause(), paused → on
                                           //   timeline.resume(), → off timeline.stop() — how a stop looks is the

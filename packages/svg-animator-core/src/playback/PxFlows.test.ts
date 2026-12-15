@@ -69,10 +69,9 @@ describe('flows — the steps as a flow plays them', () => {
 
     it('a scroll timeline: a part of it is no step; the whole of it is one (2026-11-22)', () => {
         const scroll = { type: 'scroll', outTime: 1000 };
-        // a part of a scroll timeline is not read — no flow plays: the timeline plays by itself
+        // a part of a scroll timeline is not read — the flow is the file's first (1.47), and it has no step it can play
         const part = flowOf([{ name: 'a', segment: { inTime: 0, outTime: 500 } }], scroll);
-        expect(part.unit?.flow).toBeUndefined();
-        expect(part.unit?.steps.map(s => s.id)).toEqual(['t']);
+        expect(part.unit).toBeUndefined();
         // the whole of it is a step, and the flow is moved by the scrolling
         const whole = flowOf([{ name: 'a' }], scroll);
         expect(whole.unit?.steps.map(s => s.id)).toEqual([k('f', 'a')]);

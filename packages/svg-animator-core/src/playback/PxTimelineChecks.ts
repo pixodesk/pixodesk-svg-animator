@@ -12,15 +12,15 @@
 //
 // | kind | when |
 // |---|---|
-// | `idDuplicate` | two timelines (also two with no name), two flows, or two segments of one timeline share a name — the first wins |
-// | `referenceNotFound` | a step's `timeline` / `segment` / transition segment, a flow's `initialStep`, an entry's `timeline` / `segment` / `flow` / step, a track's `timeline` names nothing |
-// | `timelineShared` | steps of two flows are on one timeline — the first flow keeps it |
+// | `idDuplicate` | two timelines (also two with no name), two flows, two stories, or two segments of one timeline share a name — the first wins |
+// | `referenceNotFound` | a step's `timeline` / `segment` / transition segment, a flow's `initialStep`, an entry's `timeline` / `segment` / `flow` / step, a track's `timeline`, `playByDefault`, a story's flow or timeline names nothing |
+// | `timelineShared` | steps of two flows are on one timeline — the first flow keeps it; a story's timeline one of its flows plays — the flow keeps it |
 // | `partOfScrollTimeline` | a step plays a part of a scroll timeline (a segment, a transition) — not read; the whole of one is a step |
 // | `attributeSplit` | an attribute (a node's transform parts count as one) is moved by two flows — the first wins |
 // | `keyframesWithoutDefault` | plain keyframes in a file whose timelines all have a name — they are no timeline's: not played |
 // | `unnamedAmongSeveral` | a timeline with no name in a file with several — it plays as the default one, nothing may name it |
 // | `flowUnnamed` | a flow with no name — its steps are not read |
-// | `parkedFlowNamed` | a rule acts on a parked flow — it does nothing (only the page starts a parked flow) |
+// | `storyUnnamed` | a story with no name — nothing can play it (1.47) |
 //
 // Duplicate step names in a flow and a `flow.goTo` naming no step have their own codes (PX1115, PX1114).
 // ============================================================================
@@ -41,7 +41,7 @@ export const PxTimelineIssueKind = {
     keyframesWithoutDefault: 'keyframesWithoutDefault',
     unnamedAmongSeveral:     'unnamedAmongSeveral',
     flowUnnamed:             'flowUnnamed',
-    parkedFlowNamed:         'parkedFlowNamed',
+    storyUnnamed:            'storyUnnamed',
 } as const;
 /** @public @advanced */
 export type PxTimelineIssueKind = typeof PxTimelineIssueKind[keyof typeof PxTimelineIssueKind];
@@ -49,17 +49,19 @@ export type PxTimelineIssueKind = typeof PxTimelineIssueKind[keyof typeof PxTime
 /** One finding — structured, so a caller decides on `kind`, never on text. @public @advanced */
 export interface PxTimelineIssue {
     readonly kind: PxTimelineIssueKind;
-    /** The list the name is in (`timelines`, `flows`, `segments`), or the reference's field (`timeline`, `segment`, `step`, `flow`). */
+    /** The list the name is in (`timelines`, `flows`, `stories`, `segments`), or the reference's field (`timeline`, `segment`, `step`, `flow`, `story`). */
     readonly key?: string;
     /** The name: the repeated one, the one named, the shared timeline (`PX_DEFAULT_TIMELINE`, '', for the timeline with no name). */
     readonly id?: string;
-    /** Where: a step (`flow › step`), a rule's action, an element's id, a timeline. */
+    /** Where: a step (`flow › step`), a rule's action, an element's id, a timeline, a story, `playByDefault`. */
     readonly at?: string;
     /** The attribute (`attributeSplit`, `keyframesWithoutDefault`). */
     readonly attribute?: string;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** Where a finding of the file's choice is (`PxTimelineIssue.at`) — the key's own name. */
+const PLAY_BY_DEFAULT = 'playByDefault';
 const listOf = (v: unknown): Array<Record<string, unknown>> => Array.isArray(v) ? v.filter(isRecord) : [];
 const nameOf = (v: Record<string, unknown>): string | undefined => typeof v.name === 'string' ? v.name : undefined;
 
@@ -98,6 +100,14 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
         if (seenFlows.has(name)) issues.push({ kind: PxTimelineIssueKind.idDuplicate, key: 'flows', id: name });
         seenFlows.add(name);
     }
+    const stories = listOf(animator.stories);
+    const seenStories = new Set<string>();
+    for (const s of stories) {
+        const name = nameOf(s);
+        if (name === undefined || name === '') { issues.push({ kind: PxTimelineIssueKind.storyUnnamed, key: 'stories' }); continue; }
+        if (seenStories.has(name)) issues.push({ kind: PxTimelineIssueKind.idDuplicate, key: 'stories', id: name });
+        seenStories.add(name);
+    }
 
     const timelines = timelinesOf(doc);
     const hasDefault = timelines.some(t => t.isDefault);
@@ -109,7 +119,6 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
         !!timeline && listOf(timeline.timeline.segments).some(seg => nameOf(seg) === name);
     const stepKeys = new Set<string>();
     for (const f of flows) for (const st of listOf(f.steps)) { const fn = nameOf(f), sn = nameOf(st); if (fn && sn) stepKeys.add(flowStepKey(fn, sn)); }
-    const parked = new Set(flows.filter(f => f.parked === true).map(nameOf).filter((n): n is string => n !== undefined));
     const notFound = (key: string, id: string, at?: string): void => { issues.push({ kind: PxTimelineIssueKind.referenceNotFound, key, id, at }); };
 
     // the steps: their material and the scroll rule — the segment (on the step's timeline; a part of a scroll timeline is
@@ -150,8 +159,20 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
         }
         if (action !== undefined && (action === PxFlowAction.goTo || flowStepMoveOf(action))) {
             if (typeof args.flow !== 'string' || !seenFlows.has(args.flow)) notFound('flow', typeof args.flow === 'string' ? args.flow : '', action);
-            else if (parked.has(args.flow)) issues.push({ kind: PxTimelineIssueKind.parkedFlowNamed, key: 'flow', id: args.flow, at: action });
         }
+    }
+
+    // what plays (1.47): the stories' members and the one choice name what the file has
+    for (const s of stories) {
+        const at = nameOf(s);
+        for (const f of Array.isArray(s.flows) ? s.flows : []) if (typeof f === 'string' && !seenFlows.has(f)) notFound('flow', f, at);
+        for (const t of Array.isArray(s.timelines) ? s.timelines : []) if (typeof t === 'string' && !timelineNames.has(t)) notFound('timeline', t, at);
+    }
+    const pick = isRecord(animator.playByDefault) ? animator.playByDefault : undefined;
+    if (pick) {
+        if (typeof pick.story === 'string' && !seenStories.has(pick.story)) notFound('story', pick.story, PLAY_BY_DEFAULT);
+        if (typeof pick.flow === 'string' && !seenFlows.has(pick.flow)) notFound('flow', pick.flow, PLAY_BY_DEFAULT);
+        if (typeof pick.timeline === 'string' && !timelineNames.has(pick.timeline)) notFound('timeline', pick.timeline, PLAY_BY_DEFAULT);
     }
 
     // the tracks' references, and plain keyframes with no default timeline to be on
