@@ -15,6 +15,7 @@ import { describe, expect, it } from 'vitest';
 import { PxValueKind } from '../../format/PxAnimatorConstants';
 import { PxTransformValueWrapperSchema, type PxCompiledAnimation, type PxNode, type PxTransformByEffect, type PxTransformParts } from '../../format/PxAnimatorTypes';
 import { collectByType, compiledEntry, entryOf, materialize, materializeEngine, noEffectsRemain, normalizeGeneratedIds, PxTimelineEngine, transformKfTimes } from '../effectTestKit';
+import { PX_TRANSFORM_PART_MARK, PX_VARIABLE_NODE_MARK } from '../../variables/PxVariableBindings';
 
 const rect = (): PxNode => ({ type: 'rect', id: 'r', width: 100, height: 50 });
 const wrap = (transformBy: PxTransformByEffect): PxNode =>
@@ -390,3 +391,26 @@ describe('transformationEffect — id ownership (B4/A1)', () => {
         expect(out.children?.[0].id).toBe('r');
     });
 });
+
+
+// transform-parts-mix S2: a part bound to a variable (the resolver noted it on the node in the web player's live mode) —
+// its wrapper gets an id and `meta.pxVariableNode`, so a change is written to it without a rebuild
+describe('transformationEffect — a bound part\'s wrapper is marked', () => {
+    it('each marked wrapper has its own id and key — the origin\'s two halves too', () => {
+        const node: PxNode = { ...rect(), meta: { [PX_TRANSFORM_PART_MARK]: { rotate: '0', origin: '0' } }, effects: { transformBy: {
+            translate: { keyframes: [{ time: 0, value: [0, 0] }, { time: 1000, value: [100, 0] }] }, rotate: 30, origin: [5, 5],
+        } } };
+        const out = materialize({ type: 'svg', children: [node] });
+        const marked = collectByType(out, 'g').filter(g => g.meta && typeof g.meta === 'object' && PX_VARIABLE_NODE_MARK in g.meta);
+        const keys = marked.map(g => (g.meta as { [k: string]: unknown })[PX_VARIABLE_NODE_MARK]);
+        expect(keys.sort()).toEqual(['0|origin+', '0|origin-', '0|rotate']);
+        const ids = marked.map(g => g.id);
+        expect(new Set(ids).size).toBe(3);
+    });
+
+    it('an unmarked node: no ids, no meta on its wrappers', () => {
+        const out = materialize(wrap({ rotate: 30, origin: [5, 5] }));
+        expect(collectByType(out, 'g').some(g => g.meta !== undefined)).toBe(false);
+    });
+});
+

@@ -17,6 +17,7 @@
 
 import { PxVariableType } from '../format/PxAnimatorConstants';
 import { PxEffectsSchema, PxShowOneChildEffectSchema, PxShowOneChildWhenSchema, type PxDocument, type PxNode, type PxVariableDefinition } from '../format/PxAnimatorTypes';
+import { TransformPart } from '../effects/shared/transformParts';
 import { schemaKeys } from '../schema/PxSchema';
 import { isBindingText, PxFormulaResultType, PxVariableBinding, type PxVariableReader, type PxVariableValue } from './PxFormula';
 import { PX_RANDOM_BASE_VARIABLE } from './PxFormulaFunctions';
@@ -39,6 +40,10 @@ export const PX_VARIABLE_NODE_MARK = 'pxVariableNode';
 /** The `meta` key a group's bound `showOneChild` position keeps its binding text under in the web player's live mode (1.42) —
  *  the index itself is resolved (the document validates), the text read again as the variables change; in memory only. @internal */
 export const PX_SHOW_ONE_CHILD_POSITION_MARK = 'pxShowOneChildPosition';
+
+/** The `meta` key a node keeps its bound `effects.transformBy` parts under in the web player's live mode — part → the node's
+ *  key; `applyTransformByEffect` marks each such part's wrapper, so a change is written to it, no rebuild. In memory only. @internal */
+export const PX_TRANSFORM_PART_MARK = 'pxTransformParts';
 
 /** CSS properties a variable can be delivered to as a CSS custom property (§8): presentation properties whose value is
  *  one whole value. camelCase, as the node's keys. @internal */
@@ -64,6 +69,34 @@ export interface PxBindingSite {
  *  `show`, 1.33 — it changes no geometry), outside `effects`. Everything else is rebuilt (§7). @internal */
 export function isDirectWriteSite(site: PxBindingSite, node: { readonly effects?: unknown }): boolean {
     return (node.effects === undefined || hasOnlyShow(node.effects)) && site.keyPath[0] !== EFFECTS_KEY;
+}
+
+/** The `effects.transformBy` part a site stands in (`rotate`, or an item of `translate`) — `undefined` anywhere else. The keys are
+ *  read at call time (see `hasOnlyShow`). @internal */
+export function transformByPartOf(site: Pick<PxBindingSite, 'keyPath'>): TransformPart | undefined {
+    const path = site.keyPath;
+    if (path.length < 3 || path[0] !== EFFECTS_KEY || path[1] !== schemaKeys(PxEffectsSchema).transformBy) return undefined;
+    return Object.values(TransformPart).find(part => part === path[2]);
+}
+
+/** True when a bound `effects.transformBy` part can be written straight to its wrapper: the node's effects are `transformBy`
+ *  (and `show`) alone — any other effect (a repeater, a reference) shapes the tree, so a change rebuilds. @internal */
+export function isDirectWriteTransformPartSite(site: PxBindingSite, node: { readonly effects?: unknown }): boolean {
+    if (transformByPartOf(site) === undefined || typeof node.effects !== 'object' || node.effects === null) return false;
+    const keys = Object.keys(node.effects);
+    const effects = schemaKeys(PxEffectsSchema);
+    return keys.includes(effects.transformBy) && keys.every(key => key === effects.transformBy || key === effects.show);
+}
+
+/** The keys a bound part's wrappers are found by (`meta.pxVariableNode`): one per part; the origin is two wrappers, `+` and `-`
+ *  (four with a motion-path turn — two of each). @internal */
+export function transformPartWrapperKeys(nodeKey: string, part: TransformPart): Array<string> {
+    return part === TransformPart.Origin ? [transformPartWrapperKey(nodeKey, part, false), transformPartWrapperKey(nodeKey, part, true)] : [transformPartWrapperKey(nodeKey, part, false)];
+}
+
+/** One wrapper's key: the node's key, the part, and for the origin its sign (`invert`: the `-origin` wrapper). @internal */
+export function transformPartWrapperKey(nodeKey: string, part: TransformPart, invert: boolean): string {
+    return nodeKey + '|' + part + (part === TransformPart.Origin ? (invert ? '-' : '+') : '');
 }
 
 /** A `showOneChild` position bound to a variable (`effects.showOneChild.when.position`, 1.44) — the web player reads it live: a change
@@ -198,6 +231,16 @@ export function resolveVariableBindings(doc: PxDocument, sites: ReadonlyArray<Px
         if (options.markDirectWriteNodes && isShowOneChildPositionSite(site)) {
             const meta = copy.own(isRecord(node[META_KEY]) ? node[META_KEY] : {});
             meta[PX_SHOW_ONE_CHILD_POSITION_MARK] = site.text;
+            node[META_KEY] = meta;
+            continue;
+        }
+        // a bound `transformBy` part (transform-parts-mix S2): its wrapper is marked by the effect — the part noted on the node
+        const part = transformByPartOf(site);
+        if (options.markDirectWriteNodes && part !== undefined && isDirectWriteTransformPartSite(site, node)) {
+            const meta = copy.own(isRecord(node[META_KEY]) ? node[META_KEY] : {});
+            const parts = copy.own(isRecord(meta[PX_TRANSFORM_PART_MARK]) ? meta[PX_TRANSFORM_PART_MARK] : {});
+            parts[part] = nodeKeyOf(site.nodePath);
+            meta[PX_TRANSFORM_PART_MARK] = parts;
             node[META_KEY] = meta;
             continue;
         }

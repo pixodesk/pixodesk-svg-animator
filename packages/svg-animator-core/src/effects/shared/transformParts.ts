@@ -22,7 +22,7 @@ import type { ApplyContext } from './types';
 /**
  * Names of the transform parts emitted into a `PxTransformParts` record. The
  * enum's STRING VALUES double as the wire-format object keys, so callers can
- * write `rec[TransformPart.Translate] = …` and produce `{translate: …}`.
+ * write `rec[TransformPart.Translate] = …` and produce `{translate: …}`. @internal
  */
 export enum TransformPart {
     Translate = 'translate',

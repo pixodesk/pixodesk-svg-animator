@@ -185,4 +185,28 @@ describe('when.condition (1.33)', () => {
         frames();
         expect(api.flow.get()).toEqual('done');
     });
+
+    // transform-parts-mix S4.1: the editor writes a lone `=name` on a CSS property as `var(--name, value)` — the pre-rendered
+    // player sets `--name` on the root when the variable changes; nothing at the start (the file holds those values)
+    it('pre-rendered: a variable\'s change is set on the root as --name', () => {
+        document.body.innerHTML = '<svg id="pic" viewBox="0 0 10 10"><rect id="r" style="fill: var(--bg, #2a7fff)"/></svg>';
+        const pre: PxDocumentJson = {
+            id: 'pic', type: 'svg',
+            animator: {
+                timelines: [{ engine: 'js', outTime: 1000 }],
+                definitions: { variables: { bg: { type: 'color', defaultValue: '#2a7fff' }, size: { type: 'number', defaultValue: 3 } } },
+            },
+        };
+        const api = createPrerenderedAnimator({ document: pre });
+        made.push(api);
+        const root = document.getElementById('pic');
+        if (!(root instanceof SVGElement)) throw new Error('no root');
+        frames();
+        expect(root.style.getPropertyValue('--bg')).toBe('');
+        api.variables.set('bg', 'red');
+        frames();
+        expect(root.style.getPropertyValue('--bg')).toBe('red');
+        expect(root.style.getPropertyValue('--size')).toBe('');         // not changed — not written
+    });
 });
+

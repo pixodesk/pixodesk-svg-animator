@@ -160,4 +160,40 @@ describe('variables on the web player', () => {
         expect(codes).toEqual([PxDiagnosticCode.variableTypeMismatch, PxDiagnosticCode.variableUnknown]);
         player.destroy();
     });
+
+    // a bound part beside an animated one: the parts as wrappers (`effects.transformBy`) — a change is written to the bound
+    // part's own wrapper, the moving one keeps playing
+    it('a bound transformBy part is written to its own wrapper — no rebuild, the moving part keeps playing', () => {
+        const box = stage();
+        const json: unknown = JSON.parse(JSON.stringify({
+            type: 'svg', viewBox: '0 0 400 200',
+            animator: {
+                timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite', whenOutOfView: 'continue' }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+                definitions: { variables: { angle: { type: 'number', defaultValue: 10 }, pivot: { type: 'vector', defaultValue: [5, 6] } } },
+            },
+            children: [{
+                type: 'rect', id: 'card', width: 20, height: 20,
+                effects: { transformBy: {
+                    translate: { keyframes: [{ time: 0, value: [0, 0] }, { time: 1000, value: [100, 0] }] },
+                    rotate: '=angle * 2',
+                    origin: '=pivot',
+                } },
+            }],
+        }));
+        const player = createSvgAnimationPlayer({ document: json as PxDocument, container: box });
+        const transforms = (): Array<string | null> => [...box.querySelectorAll('g')].map(g => g.getAttribute('transform'));
+        expect(transforms()).toContain('rotate(20)');
+        expect(transforms()).toContain('translate(5,6)');
+        expect(transforms()).toContain('translate(-5,-6)');
+        const rect = box.querySelector('rect');
+        player.variables.setVariables({ angle: 30, pivot: [1, 2] });
+        nextFrame();
+        expect(transforms()).toContain('rotate(60)');
+        expect(transforms()).toContain('translate(1,2)');
+        expect(transforms()).toContain('translate(-1,-2)');
+        expect(box.querySelector('rect')).toBe(rect);                      // the same element — not built again
+        expect(player.timeline.isPlaying()).toBe(true);
+        player.destroy();
+    });
 });
+

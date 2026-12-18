@@ -99,6 +99,8 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, callbacks: Px
     const sources = callbacks?.conditionSources;
     const live: PxPrerenderedVariables | undefined = variables ?? (sources ? { read: name => sources.read(name), onChange: listener => sources.onChange(listener) } : undefined);
     const showOneOf = watchShowOneOf(doc, () => current.getRootElement() ?? lastRoot, hider, live);
+    // a pre-rendered SVG: its `var(--name, value)` follow the variables (transform-parts-mix S4.1)
+    if (variables) watchCssCustomProperties(doc, () => current.getRootElement() ?? lastRoot, variables);
 
     /** A play request: what `lists` name plays — whatever played before stops. */
     const replace = (lists: PxRunLists): void => {
@@ -209,6 +211,38 @@ function watchShowOneOf(doc: PxDocument, root: () => Element | null, hider: PxHi
     const oneOf = createShowOneOfWeb(doc, root, hider, variables ? name => variables.read(name) : undefined);
     if (oneOf && variables) variables.onChange(() => oneOf.update());
     return oneOf;
+}
+
+/**
+ * A pre-rendered SVG writes a lone `=name` on a CSS property as `fill: var(--name, value)` (the file's value the fallback): a
+ * declared variable's value is set on the root as `--name` when it changes — one write, the browser does the rest. Nothing
+ * at the start: the file holds those values. The page's own CSS can set `--name` too.
+ */
+function watchCssCustomProperties(doc: PxDocument, root: () => Element | null, variables: PxPrerenderedVariables): void {
+    const declared = getAnimatorConfig(doc)?.definitions?.variables;
+    const names = declared ? Object.keys(declared) : [];
+    if (!names.length) return;
+    const written = new Map<string, string | undefined>(names.map(name => [name, cssCustomPropertyText(variables.read(name))]));
+    variables.onChange(() => {
+        const el = root();
+        if (!(el instanceof SVGElement || el instanceof HTMLElement)) return;
+        for (const name of names) {
+            const text = cssCustomPropertyText(variables.read(name));
+            if (written.get(name) === text) continue;
+            written.set(name, text);
+            if (text === undefined) el.style.removeProperty(CSS_CUSTOM_PROPERTY_PREFIX + name);
+            else el.style.setProperty(CSS_CUSTOM_PROPERTY_PREFIX + name, text);
+        }
+    });
+}
+
+/** `--name`: the custom property the editor delivers a variable to. */
+const CSS_CUSTOM_PROPERTY_PREFIX = '--';
+
+/** A variable's value as a CSS custom property holds it — a list space-separated, as the editor writes the fallback. */
+function cssCustomPropertyText(value: PxVariableValue | undefined): string | undefined {
+    if (value === undefined) return undefined;
+    return Array.isArray(value) ? value.join(' ') : String(value);
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

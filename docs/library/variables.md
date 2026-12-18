@@ -378,9 +378,10 @@ What a change costs on the web:
 | Bound to | The player |
 |---|---|
 | an attribute, a transform part, an item of a pair, a `style` declaration or the text — on a node without `effects` | writes it straight to the rendered element |
+| a part of the `transformBy` effect, on a node with no other effect | writes it straight to that part's own wrapper — the other parts keep playing their keyframes |
 | a place delivered as CSS | rewrites the fallback in `var(--name, value)` |
 | a `player.timeline.…` variable | makes the same writes on every frame while it plays |
-| a player effect's setting, or anything on a node with `effects` | builds the player again from the new values — the playback state, time and speed kept, no playback callbacks, `load` triggers not fired again |
+| another player effect's setting, or anything else on a node with `effects` | builds the player again from the new values — the playback state, time and speed kept, no playback callbacks, `load` triggers not fired again |
 | a variable whose default is animated, when your code first gives it a value or resets it | the same rebuild — once, not per frame |
 
 So bind values that change all the time — `player.pointer`, `player.timeline.…`, a value your code streams — to
@@ -406,7 +407,7 @@ The mistakes the player reports, once each — the full text is on the
 <!-- px-check off accepted limits, prose -->
 | Limit | |
 |---|---|
-| The pre-rendered `bind` (an SVG + JS export) | `player.variables` reads the file's declarations and stores values, but does not draw them — the export wrote the values in |
+| The pre-rendered `bind` (an SVG + JS export) | `player.variables` reads the file's declarations and stores values; it draws only a bare `=name` the export delivered as CSS (`var(--name, value)` — it sets `--name` on the root), Show one child and conditions. Any other bound value is fixed at export |
 | React Native | a change compiles the document again; no `cssVariables`; the predefined variables are not fed yet |
 | A formula is never delivered as CSS | operators and [functions](../format/README.md#functions) are computed by the player; `cssVariables` delivers only a bare `=name` |
 | A value that must literally start with `=` | written as a formula giving that text — `"='= 5'"`; `textContent` is always text |

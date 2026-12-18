@@ -16,14 +16,19 @@
  * | a change never seeks, pauses or restarts the animation: a bound attribute is never an animated one            |
  * | nothing playing: a change asks for one frame, no loop keeps running                                           |
  *
- * A value on a node with no effects is written straight to its element(s). Anything else — an effect's setting, an
- * animated default switching on or off — builds the player again, its state and time kept (the host's `rebuild`).
+ * A value on a node with no effects is written straight to its element(s); so is a bound part of `effects.transformBy` on a
+ * node with no other effect — to that part's own wrapper (its keyframed neighbours untouched). Anything else — another
+ * effect's setting, an animated default switching on or off — builds the player again, its state and time kept (the
+ * host's `rebuild`).
  */
 
 import type { PxDocument, PxNode, PxTimelineControls } from '@pixodesk/svg-animator-core';
 import { PxPredefinedVariable, type PxVariableValue } from '@pixodesk/svg-animator-core';
 import type { PxBindingSite, PxVariablesRuntime } from '@pixodesk/svg-animator-core/engine';
-import { bindingPlaceOf, cssVarValue, domAttributeOf, isDirectWriteSite, isShowOneChildPositionSite, nodeKeyOf, PX_VARIABLE_NODE_MARK, camelCaseToKebabWordIfNeeded } from '@pixodesk/svg-animator-core/internal';
+import {
+    bindingPlaceOf, cssVarValue, domAttributeOf, isDirectWriteSite, isDirectWriteTransformPartSite, isShowOneChildPositionSite, nodeKeyOf, PX_VARIABLE_NODE_MARK,
+    camelCaseToKebabWordIfNeeded, transformByPartOf, transformByPartWrapperTransform, transformPartWrapperKey, transformPartWrapperKeys, TransformPart,
+} from '@pixodesk/svg-animator-core/internal';
 import { webRaf } from '../shared/PxWebRaf';
 
 /** What the player gives its variables. @internal */
@@ -40,6 +45,9 @@ const POINTER_PREFIX = 'player.pointer';
 const PLAYBACK_PREFIX = 'player.timeline.';
 const PREFERS_PREFIX = 'player.prefers.';
 const STYLE_KEY = 'style';
+const TRANSFORM_KEY = 'transform';
+/** `effects.transformBy.<part>` — the depth of a part's own value in a site's key path. */
+const TRANSFORM_PART_DEPTH = 3;
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)';
 
@@ -128,18 +136,48 @@ export class PxWebVariables {
         const written = new Set<string>();
         for (const site of sites) {
             const key = String(site.keyPath[0]);
-            const group = nodeKeyOf(site.nodePath) + '|' + key + (key === STYLE_KEY ? '|' + String(site.keyPath[1]) : '');
+            const part = transformByPartOf(site);
+            const group = nodeKeyOf(site.nodePath) + '|' + key + (key === STYLE_KEY ? '|' + String(site.keyPath[1]) : part !== undefined ? '|' + part : '');
             if (written.has(group)) continue;
             written.add(group);
-            this.write(site, key);
+            if (part !== undefined) this.writeTransformPart(site, part);
+            else this.write(site, key);
         }
         this.host.changed?.();
     }
 
     private canWriteDirectly(site: PxBindingSite): boolean {
         const node = this.runtime.sourceNodeAt(site.nodePath);
-        return !!node && isDirectWriteSite(site, node) && this.elements.has(nodeKeyOf(site.nodePath))
+        if (!node) return false;
+        // a bound `transformBy` part: its wrapper(s) drawn — none (no value when it was built): rebuild
+        const part = transformByPartOf(site);
+        if (part !== undefined) {
+            return isDirectWriteTransformPartSite(site, node) && transformPartWrapperKeys(nodeKeyOf(site.nodePath), part).every(key => this.elements.has(key));
+        }
+        return isDirectWriteSite(site, node) && this.elements.has(nodeKeyOf(site.nodePath))
             && (site.keyPath[0] !== STYLE_KEY || site.keyPath.length === 2);
+    }
+
+    /** A bound `transformBy` part: its value with every binding inside it, written to its wrapper(s) as the effect draws them
+     *  (`transformByPartWrapperTransform`) — no value: the wrapper is the identity. */
+    private writeTransformPart(site: PxBindingSite, part: TransformPart): void {
+        const read = (name: string): PxVariableValue | undefined => this.runtime.valueOf(name);
+        const node = this.runtime.sourceNodeAt(site.nodePath);
+        const raw: unknown = node ? transformByPartRawOf(node, part) : undefined;
+        const sitesOfPart = this.runtime.sites.filter(s => sameNode(s, site) && transformByPartOf(s) === part);
+        const value = valueWithBindings(raw, sitesOfPart, read, (s, v) => this.runtime.noteValue(s, v), TRANSFORM_PART_DEPTH);
+        const nodeKey = nodeKeyOf(site.nodePath);
+        const wrappers: Array<[string, boolean]> = part === TransformPart.Origin
+            ? [[transformPartWrapperKey(nodeKey, part, false), false], [transformPartWrapperKey(nodeKey, part, true), true]]
+            : [[transformPartWrapperKey(nodeKey, part, false), false]];
+        for (const [key, invert] of wrappers) {
+            const transform = value === undefined ? undefined : transformByPartWrapperTransform(part, value, invert);
+            const attr = transform === undefined ? undefined : domAttributeOf(TRANSFORM_KEY, transform);
+            for (const el of this.elements.get(key) ?? []) {
+                if (!attr) el.removeAttribute(TRANSFORM_KEY);
+                else el.setAttribute(attr.name, attr.value);
+            }
+        }
     }
 
     private write(site: PxBindingSite, key: string): void {
@@ -259,10 +297,11 @@ function attributeOf(node: PxNode, key: string): unknown {
 }
 
 /** An attribute's value with every binding inside it evaluated: the whole value, or the items / parts of a
- *  structured one. `undefined` when one of them has no value — the attribute then reads as absent. */
+ *  structured one. `undefined` when one of them has no value — the attribute then reads as absent. `depth`: how many keys of
+ *  a site's path lead to the value (1: an attribute; 3: a `transformBy` part). */
 function valueWithBindings(raw: unknown, sites: ReadonlyArray<PxBindingSite>, read: (name: string) => PxVariableValue | undefined,
-    note: (site: PxBindingSite, value: PxVariableValue | undefined) => void): unknown {
-    const whole = sites.find(s => s.keyPath.length === 1);
+    note: (site: PxBindingSite, value: PxVariableValue | undefined) => void, depth = 1): unknown {
+    const whole = sites.find(s => s.keyPath.length === depth);
     if (whole) {
         const v = whole.binding?.evaluate(read, bindingPlaceOf(whole));
         note(whole, v);
@@ -273,9 +312,17 @@ function valueWithBindings(raw: unknown, sites: ReadonlyArray<PxBindingSite>, re
         const v = site.binding?.evaluate(read, bindingPlaceOf(site));
         note(site, v);
         if (v === undefined) return undefined;
-        value = setIn(value, site.keyPath.slice(1), v);
+        value = setIn(value, site.keyPath.slice(depth), v);
     }
     return value;
+}
+
+/** A node's `effects.transformBy.<part>` as written (bindings included). */
+function transformByPartRawOf(node: PxNode, part: TransformPart): unknown {
+    const transformBy = node.effects?.transformBy;
+    if (!transformBy || typeof transformBy !== 'object') return undefined;
+    const record: { readonly [k: string]: unknown } = transformBy;
+    return record[part];
 }
 
 function cloneJson(value: unknown): unknown {
