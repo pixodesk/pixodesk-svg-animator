@@ -31,7 +31,7 @@
 import { PX_WIRE_SCHEMA_VERSION } from './PxSchemaVersion';
 import { flowOfPlayByDefault, isPxDocument, maxKeyframeTimeOf, playByDefaultOf, PX_DEFAULT_DURATION_MS, storyOfPlayByDefault, timelineOfPlayByDefault } from '../format/PxAnimatorConstants';
 // The 1.27 step's `down` evaluates bindings with the grammar itself — a module with no imports, so no cycle.
-import { bindingUsesFunctions, isBindingText, PxVariableBinding } from '../variables/PxFormula';
+import { bindingUsesFunctions, isBindingText, PX_FORMULA_MARK, PxVariableBinding } from '../variables/PxFormula';
 import { PxSchemaChangeCode, schemaChangeRef } from './PxSchemaChangeCode';
 
 /** The wire key, under the animator config block. @public @advanced */
@@ -588,6 +588,15 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // the one choice said with 1.46's rule: what the choice does not play is parked
         down: (doc) => { parkWhatIsNotChosen(doc); },
     },
+    {
+        from: '1.47',
+        to: '1.48',
+        code: PxSchemaChangeCode.formulaEqualsSign,
+        kind: PxWireStepKind.converted,
+        // the spelling of a formula changed; nothing was published with the old one, so nothing converts (owner, 2026-12-18)
+        up: () => { /* no conversion */ },
+        down: () => { /* no conversion */ },
+    },
 ];
 
 /** 1.46 → 1.47: every timeline's and flow's `parked` is dropped. */
@@ -779,9 +788,11 @@ function timelineRefHolders(doc: Record<string, unknown>): Array<Record<string, 
 export function flipShowOneChildCount(doc: Record<string, unknown>, from: 'index' | 'position', to: 'index' | 'position'): void {
     const absent = from === 'index' ? 0 : 1;
     const flipNumber = (v: number, n: number): number => n - Math.floor(v);
+    // the formula spelled as the current files write it (1.48: `=` first, bare names)
     const flipText = (text: string, n: number): string => {
-        const inner = text.startsWith('calc(') && text.endsWith(')') ? '(' + text.slice(5, -1) + ')' : text;
-        return 'calc(' + n + ' - ' + inner + ')';
+        const body = text.slice(PX_FORMULA_MARK.length);
+        const inner = PxVariableBinding.parse(text).binding?.isFormula ? '(' + body + ')' : body;
+        return PX_FORMULA_MARK + n + ' - ' + inner;
     };
     const flipValue = (v: unknown, n: number): unknown => typeof v === 'number' ? flipNumber(v, n) : typeof v === 'string' ? flipText(v, n) : v;
     const flipKeyframes = (kfs: unknown, n: number): void => {

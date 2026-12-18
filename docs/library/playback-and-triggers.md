@@ -244,7 +244,7 @@ are converted on read.)
 | `name` | what to do — the table below |
 | `with` | what the action is given — by name, what it acts on, and how — [below](#what-an-action-is-given--with). None: its defaults |
 | `triggers` | the events that set it off — any one of them. Each is an object: its `event` — `load` · `hoverIn` · `hoverOut` · `click` · `pointerDown` · `pointerUp` · `keyDown` · `keyUp`, or `flowStep.finished`: a flow step reached its end ([Moving between steps](#moving-between-steps)) — and where it is heard and with which fields ([below](#an-event-on-one-element-a-page-element-or-a-key)). None: nothing sets it off yet |
-| `when` | what must hold for it to act — all of it: `flowStep`, a flow is at this step ([Only at one step](#only-at-one-step--whenflowstep)); `condition`, a formula on variables that must be true ([formulas](../format/README.md#bindings--varname-and-calc)). None: it always acts |
+| `when` | what must hold for it to act — all of it: `flowStep`, a flow is at this step ([Only at one step](#only-at-one-step--whenflowstep)); `condition`, a formula on variables that must be true ([formulas](../format/README.md#formulas)). None: it always acts |
 
 <!-- px-check schema PxActionEntrySchema values=name -->
 | `name` | Does | Acts while the playback is… | Editor label |
@@ -1082,8 +1082,8 @@ Read cold: one click opens, the next closes — each entry waits at its own step
 `{ flow, step }`; an entry with none acts at every step; from several steps — an entry each, one connector each. Any
 action takes it — a `timeline.pause` that only the loading loop hears is `{ "name": "timeline.pause", "triggers": [{ "event": "click" }], "when": { "flowStep": { "flow": "button", "step": "loading" } } }`.
 On a `flowStep.finished` entry, it names the step whose end it is. Beside it, `when.condition` is a formula on
-variables that must be true as well — `"when": { "condition": "calc(var(progress) >= 1)" }`
-([formulas](../format/README.md#bindings--varname-and-calc)). Only `true` counts: a number, a text, a name with no value
+variables that must be true as well — `"when": { "condition": "=progress >= 1" }`
+([formulas](../format/README.md#formulas)). Only `true` counts: a number, a text, a name with no value
 or a formula that does not parse is not true. The type of `when` is `PxActionWhen`.
 
 **An entry with no triggers** acts at the moment its `when` becomes true — the condition turns true, or the flow arrives
@@ -1092,7 +1092,7 @@ on the next frame after a variable or the step changes, so two entries that are 
 frame. A loading step that ends when the page says so:
 
 ```json
-{ "name": "flow.goTo", "with": { "flow": "button", "step": "done" }, "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "calc(var(progress) >= 1)" } }
+{ "name": "flow.goTo", "with": { "flow": "button", "step": "done" }, "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "=progress >= 1" } }
 ```
 
 The web player, React and Vue read it, and so does a pre-rendered SVG + JS file; React Native reads no `condition` yet.
@@ -1101,7 +1101,7 @@ The web player, React and Vue read it, and so does a pre-rendered SVG + JS file;
 | `when` field | The entry acts only… |
 |---|---|
 | `flowStep` | while a flow is at this step — a pointer `{ flow, step }` |
-| `condition` | while this formula on variables is true — `"var(unlocked)"`, `"calc(var(progress) >= 1)"` |
+| `condition` | while this formula on variables is true — `"=unlocked"`, `"=progress >= 1"` |
 
 ### What runs — the page's lists
 

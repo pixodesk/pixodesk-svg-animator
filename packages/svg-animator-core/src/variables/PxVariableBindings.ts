@@ -7,9 +7,10 @@
 /**
  * WHERE a document uses its variables, and the document with their values written in (docs/library/variables.md).
  *
- * - A binding may stand wherever a STATIC value is written: a node attribute, an item of a pair or a list, a part of a
- *   `transform` record, a `style` declaration, a player effect's setting. Never inside `animate` / `keyframes`, never
- *   in `meta`, never in the keys that name or structure a node (`type`, `id`, `children`).
+ * - A formula (`=…`, 1.48) may stand wherever a STATIC value is written: a node attribute, an item of a pair or a list,
+ *   a part of a `transform` record, a `style` declaration, a player effect's setting. Never inside `animate` /
+ *   `keyframes`, never in `meta`, never in the keys that name or structure a node (`type`, `id`, `children`), never in
+ *   `textContent` — text is always text (1.48).
  * - Resolving writes each binding's current value in its place, in a COPY that shares every untouched subtree. Every
  *   stage after it — validation, materialization, rendering — sees plain values, as before variables existed.
  */
@@ -21,7 +22,7 @@ import { isBindingText, PxFormulaResultType, PxVariableBinding, type PxVariableR
 import { PX_RANDOM_BASE_VARIABLE } from './PxFormulaFunctions';
 
 /** Node keys a binding never stands in. @internal */
-const STRUCTURAL_NODE_KEYS: ReadonlySet<string> = new Set(['type', 'id', 'children', 'animate', 'meta', 'animator', 'domType']);
+const STRUCTURAL_NODE_KEYS: ReadonlySet<string> = new Set(['type', 'id', 'children', 'animate', 'meta', 'animator', 'domType', 'textContent']);
 /** Keys of an animated value — inside them a string is a keyframe value, not a binding. */
 const ANIMATED_VALUE_KEYS: ReadonlySet<string> = new Set(['keyframes', 'loop']);
 const EFFECTS_KEY = 'effects';
@@ -143,6 +144,8 @@ export interface PxResolveBindingsOptions {
      *  `meta.pxVariableNode` — so the player finds the rendered element after materialization (§7). The web player's live
      *  mode: a bound `showOneChild` position keeps its text too (1.42, `meta.pxShowOneChildPosition` — read as it changes). */
     readonly markDirectWriteNodes?: boolean;
+    /** Told every value a formula gave — `undefined` when it gave none (1.48: the runtime reports that once per place). */
+    readonly onValue?: (site: PxBindingSite, value: PxVariableValue | undefined) => void;
 }
 
 /**
@@ -175,6 +178,7 @@ export function resolveVariableBindings(doc: PxDocument, sites: ReadonlyArray<Px
             continue;
         }
         const value = site.binding?.evaluate(options.read, bindingPlaceOf(site));
+        options.onValue?.(site, value);
 
         // CSS delivery: `fill: var(--bg, value)` in the style, the attribute itself dropped
         const cssProperty = name !== undefined ? options.cssPropertyOf?.(name) : undefined;
@@ -290,11 +294,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // ── PREDEFINED VARIABLES ─────────────────────────────────────────────────────────────────────────
 
 /** The variables the player provides (§5): every name starts with `player.`, so none can collide with a declared one
- *  (a declared name has no dot). @public */
+ *  (a declared name has no dot). The pointer's x and y are `player.pointer[0]` / `[1]` (1.48). @public */
 export const PxPredefinedVariable = {
     pointer:                  'player.pointer',
-    pointerX:                 'player.pointer.x',
-    pointerY:                 'player.pointer.y',
     pointerOver:              'player.pointer.over',
     pointerDown:              'player.pointer.down',
     playbackCurrentTime:      'player.timeline.currentTime',
@@ -321,8 +323,6 @@ export interface PxPredefinedDefinition {
 /** The table of predefined variables. @internal */
 export const PX_PREDEFINED_VARIABLES: ReadonlyArray<PxPredefinedDefinition> = [
     { name: PxPredefinedVariable.pointer, type: PxVariableType.vector, defaultValue: c => [c[0], c[1]] },
-    { name: PxPredefinedVariable.pointerX, type: PxVariableType.number, defaultValue: c => c[0] },
-    { name: PxPredefinedVariable.pointerY, type: PxVariableType.number, defaultValue: c => c[1] },
     { name: PxPredefinedVariable.pointerOver, type: PxVariableType.boolean, defaultValue: () => false },
     { name: PxPredefinedVariable.pointerDown, type: PxVariableType.boolean, defaultValue: () => false },
     { name: PxPredefinedVariable.playbackCurrentTime, type: PxVariableType.number, defaultValue: () => 0 },

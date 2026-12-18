@@ -13,7 +13,7 @@ import { isPredefinedVariableName } from './PxVariableBindings';
 
 const values = new Map<string, PxVariableValue>([['x', 3], ['size', 40], ['at', [10, 20]], ['bg', '#000000'], ['on', true], [PX_RANDOM_BASE_VARIABLE, 0.25]]);
 const read = (name: string): PxVariableValue | undefined => values.get(name);
-const value = (text: string, place?: string): PxVariableValue | undefined => PxVariableBinding.parse('calc(' + text + ')').binding?.evaluate(read, place);
+const value = (text: string, place?: string): PxVariableValue | undefined => PxVariableBinding.parse('=' + text).binding?.evaluate(read, place);
 const near = (text: string): number => { const v = value(text); if (typeof v !== 'number') throw new Error(text + ' gave ' + String(v)); return Math.round(v * 1e9) / 1e9; };
 
 describe('formula functions (1.45)', () => {
@@ -25,12 +25,12 @@ describe('formula functions (1.45)', () => {
     });
 
     it('computes the plain number functions', () => {
-        expect(near('min(5, var(x), 9)')).toBe(3);
-        expect(near('max(5, var(x), 9)')).toBe(9);
-        expect(near('clamp(0, var(x), 2)')).toBe(2);
+        expect(near('min(5, x, 9)')).toBe(3);
+        expect(near('max(5, x, 9)')).toBe(9);
+        expect(near('clamp(0, x, 2)')).toBe(2);
         expect(near('clamp(0, -1, 2)')).toBe(0);
         expect(near('round(2.5)')).toBe(3);
-        expect(near('round(var(size), 15)')).toBe(45);
+        expect(near('round(size, 15)')).toBe(45);
         expect(near('floor(2.7) + ceil(2.1)')).toBe(5);
         expect(near('abs(-4) * sign(-2)')).toBe(-4);
         expect(near('mod(-1, 3)')).toBe(2);
@@ -54,13 +54,13 @@ describe('formula functions (1.45)', () => {
         expect(value('log(0)')).toBeUndefined();
         expect(value('mod(1, 0)')).toBeUndefined();
         expect(value('round(1, 0)')).toBeUndefined();
-        expect(value('max(var(bg), 1)')).toBeUndefined();
+        expect(value('max(bg, 1)')).toBeUndefined();
         expect(value('map(1, 2, 2, 0, 1)')).toBeUndefined();
     });
 
     it('mixes numbers, lists and colours', () => {
         expect(near('mix(0, 10, 0.25)')).toBe(2.5);
-        expect(value('mix(var(at), var(at), 0.5)')).toEqual([10, 20]);
+        expect(value('mix(at, at, 0.5)')).toEqual([10, 20]);
         expect(value("mix('#000000', '#ffffff', 0.5)")).toBe('rgb(128,128,128)');
         expect(value("mix('#000000', 'red', 0.5)")).toBeUndefined();
         expect(near('mix(0, 10, 2)')).toBe(10);
@@ -85,37 +85,36 @@ describe('formula functions (1.45)', () => {
         expect(value('random()', 'n1:r')).not.toBe(a);
         values.set(PX_RANDOM_BASE_VARIABLE, 0.25);
         // it reads player.random — a predefined name
-        expect(PxVariableBinding.parse('calc(random())').binding?.names).toEqual([PX_RANDOM_BASE_VARIABLE]);
+        expect(PxVariableBinding.parse('=random()').binding?.names).toEqual([PX_RANDOM_BASE_VARIABLE]);
         expect(isPredefinedVariableName(PX_RANDOM_BASE_VARIABLE)).toBe(true);
     });
 
     it('prints, renames and checks the kinds of calls', () => {
-        const binding = PxVariableBinding.parse('calc( max( var(x) ,2 )*pi )').binding;
-        expect(binding?.print()).toBe('calc(max(var(x), 2) * pi)');
-        expect(binding?.rename('x', 'y').print()).toBe('calc(max(var(y), 2) * pi)');
+        const binding = PxVariableBinding.parse('= max( x ,2 )*pi ').binding;
+        expect(binding?.print()).toBe('=max(x, 2) * pi');
+        expect(binding?.rename('x', 'y').print()).toBe('=max(y, 2) * pi');
         const kinds = new Map<string, PxFormulaResultType>([['x', PxFormulaResultType.number], ['bg', PxFormulaResultType.string], ['on', PxFormulaResultType.boolean]]);
         const check = (text: string) => { const problems: Array<PxFormulaProblem> = []; const kind = PxVariableBinding.parse(text).binding?.resultType(n => kinds.get(n), problems); return { kind, problems: problems.map(p => p.message) }; };
-        expect(check('calc(max(var(x), 1))')).toEqual({ kind: 'number', problems: [] });
-        expect(check("calc(mix(var(bg), '#fff', 0.5))")).toEqual({ kind: 'string', problems: [] });
-        expect(check('calc(max(var(bg), 1))').problems).toEqual(['var(bg) is text — "max()" in a formula reads numbers']);
-        expect(check('calc(mix(var(x), var(bg), 0.5))').problems).toEqual(['var(x) is a number, var(bg) is text — "mix()" in a formula mixes two of one kind']);
+        expect(check('=max(x, 1)')).toEqual({ kind: 'number', problems: [] });
+        expect(check("=mix(bg, '#fff', 0.5)")).toEqual({ kind: 'string', problems: [] });
+        expect(check('=max(bg, 1)').problems).toEqual(['bg is text — "max()" in a formula reads numbers']);
+        expect(check('=mix(x, bg, 0.5)').problems).toEqual(['x is a number, bg is text — "mix()" in a formula mixes two of one kind']);
     });
 
     it('says what is wrong with a call, and where', () => {
         const wrong = (text: string) => PxVariableBinding.parse(text).problem;
-        expect(wrong('calc(clamp(1, 2))')).toEqual({ message: 'clamp() takes 3 values — clamp(min, value, max)', span: { start: 5, end: 10 } });
-        expect(wrong('calc(random(1))')?.message).toBe('random() takes 0, 2 or 3 values — random() · random(min, max) · random(min, max, step)');
-        expect(wrong('calc(foo(1))')).toEqual({ message: 'a function expected — "foo" is not one', span: { start: 5, end: 8 } });
-        expect(wrong('calc(size + 1)')?.message).toBe('var(size) expected — a variable is written so');
-        expect(wrong('calc(var(x) / * 2)')).toEqual({ message: 'a number, a variable, a function, text in quotes, true or false expected', span: { start: 14, end: 15 } });
-        // the old message keeps its words, with the position and the text
-        expect(PxVariableBinding.parse('calc(var(x) +)').error).toBe('a number, a variable, a function, text in quotes, true or false expected at 13 in "calc(var(x) +)"');
+        expect(wrong('=clamp(1, 2)')).toEqual({ message: 'clamp() takes 3 values — clamp(min, value, max)', span: { start: 1, end: 6 } });
+        expect(wrong('=random(1)')?.message).toBe('random() takes 0, 2 or 3 values — random() · random(min, max) · random(min, max, step)');
+        expect(wrong('=foo(1)')).toEqual({ message: 'a function expected — "foo" is not one', span: { start: 1, end: 4 } });
+        expect(wrong('=x / * 2')).toEqual({ message: 'a number, a name, a function, a list, text in quotes, true or false expected', span: { start: 5, end: 6 } });
+        // the message keeps its words, with the position and the text
+        expect(PxVariableBinding.parse('=x +').error).toBe('a number, a name, a function, a list, text in quotes, true or false expected at 4 in "=x +"');
     });
 
     it('places the nodes it reads, so a kind problem points at its operand', () => {
         const problems: Array<PxFormulaProblem> = [];
-        PxVariableBinding.parse('calc(var(bg) * 2)').binding?.resultType(n => n === 'bg' ? PxFormulaResultType.string : undefined, problems);
-        expect(problems[0]?.span).toEqual({ start: 5, end: 12 });
+        PxVariableBinding.parse('=bg * 2').binding?.resultType(n => n === 'bg' ? PxFormulaResultType.string : undefined, problems);
+        expect(problems[0]?.span).toEqual({ start: 1, end: 3 });
     });
 
     it('forms list each way of writing a function', () => {
@@ -133,17 +132,24 @@ describe('formula tokens (1.45)', () => {
     const kinds = (text: string) => formulaTokens(text).filter(t => t.kind !== PxFormulaTokenKind.space).map(t => t.kind + ':' + text.slice(t.start, t.end));
 
     it('cuts a formula into tokens that cover the text', () => {
-        const text = "clamp(0, var(side-gap) * 2, 10) >= 5 and not var(on) ? 'a' : pi";
+        const text = "clamp(0, sideGap * 2, 10) >= 5 && !on ? 'a' : pi";
         const tokens = formulaTokens(text);
         expect(tokens.map(t => text.slice(t.start, t.end)).join('')).toBe(text);
-        expect(kinds(text)).toEqual(['function:clamp', 'bracket:(', 'number:0', 'comma:,', 'variableMark:var(', 'variable:side-gap', 'variableMark:)',
-            'operator:*', 'number:2', 'comma:,', 'number:10', 'bracket:)', 'operator:>=', 'number:5', 'keyword:and', 'keyword:not', 'variableMark:var(',
-            'variable:on', 'variableMark:)', 'operator:?', "quoted:'a'", 'operator::', 'keyword:pi']);
+        expect(kinds(text)).toEqual(['function:clamp', 'bracket:(', 'number:0', 'comma:,', 'variable:sideGap',
+            'operator:*', 'number:2', 'comma:,', 'number:10', 'bracket:)', 'operator:>=', 'number:5', 'operator:&&', 'operator:!',
+            'variable:on', 'operator:?', "quoted:'a'", 'operator::', 'keyword:pi']);
+    });
+
+    it('a file\'s value: the leading =, a list, an index, % (1.48)', () => {
+        expect(kinds('=[player.pointer[0] + 10, 2] % 3')).toEqual(['operator:=', 'bracket:[', 'variable:player.pointer', 'bracket:[',
+            'number:0', 'bracket:]', 'operator:+', 'number:10', 'comma:,', 'number:2', 'bracket:]', 'operator:%', 'number:3']);
     });
 
     it('never fails on text that does not parse', () => {
-        expect(kinds('var(si')).toEqual(['variableMark:var(', 'variable:si']);
-        expect(kinds("ma && 'open")).toEqual(['word:ma', 'unknown:&', 'unknown:&', "quoted:'open"]);
+        expect(kinds('si')).toEqual(['variable:si']);
+        expect(kinds('player.')).toEqual(['variable:player.']);
+        expect(kinds("ma & 'open")).toEqual(['variable:ma', 'unknown:&', "quoted:'open"]);
         expect(kinds('foo(1)')).toEqual(['word:foo', 'bracket:(', 'number:1', 'bracket:)']);
+        expect(kinds('a and if')).toEqual(['variable:a', 'word:and', 'word:if']);
     });
 });

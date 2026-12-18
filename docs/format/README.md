@@ -414,7 +414,7 @@ interface SVG_JSON extends NODE {
                 glyphs: Record<string, { width: number; pathData: string }>;  // keyed by the character
             }>;
             // named, typed values (schema 1.27) — a static value anywhere may be written
-            // "var(name)" or "calc(…)" instead of the value; see Variables below
+            // "=name" or "=…" instead of the value; see Variables below
             variables?: Record<string, {
                 type: 'number' | 'vector' | 'color' | 'string' | 'boolean' | 'image' | 'numberList' | 'path';
                 defaultValue: unknown;     // required — the file draws without any code. Plain, or { keyframes: [...] }
@@ -472,7 +472,7 @@ interface TRIGGER {
 interface WHEN {
     flowStep?: { flow: string, step: string };  // a flow is at this step; none = at any step. With 'flowStep.finished':
                                 // the step whose end it is (`from` until 1.33; names until 1.35; a list until 1.38)
-    condition?: string;         // a formula on variables that must be true: "var(unlocked)", "calc(var(progress) >= 1)"
+    condition?: string;         // a formula on variables that must be true: "=unlocked", "=progress >= 1"
 }
 
 // How the previous step (the one left) hands over to the next step (the one entered) — a flow action's
@@ -518,7 +518,7 @@ interface NODE {
     type: string;       // SVG element tag: "rect", "g", "path", "ellipse", "use", …
     id?: string;        // DOM id; required for href="#id" refs or as a binding's `element`
     [camelCaseDomKey: string]: unknown; // SVG attrs by camelCase DOM name — cx, cy, r, fill, strokeWidth, fontSize, transform, … (kebab-case is accepted too); pass-through
-                        // any static value here, in `style` or in `effects` may be "var(name)" / "calc(…)" (schema 1.27)
+                        // any static value here, in `style` or in `effects` may be "=name" / "=…" (schema 1.27)
     domType?: string;   // the `type` ATTRIBUTE of the few elements that have one (feTurbulence, …):
                         // `type` is taken by the tag name, so the attribute travels here
     textContent?: string; // text content for <text>/<tspan>
@@ -556,7 +556,7 @@ interface EFFECTS {
                                                      // (1.33; `showIn` 1.31; pointers 1.35) — kept by the lowering; a
                                                      // pre-rendered SVG has it on the binding
     showOneChild?:    { when?: { position?: number | ANIMATE },   // on a group: only the child at this position is shown (1.33;
-                        options?: Array<{ element: '#id' }> };  // `showOneOf` 1.32) — var(name) or calc(…) too; keyframes
+                        options?: Array<{ element: '#id' }> };  // `showOneOf` 1.32) — name or =… too; keyframes
                                                      // (1.42): a sprite, each key a step; out of range — the first or
                                                      // the last; the others: opacity 0, no pointer events;
                                                      // `options`: listed by the lowering
@@ -1142,13 +1142,13 @@ every element that needs it:
 | `easings` | named easings — curves, or a kind such as `{ "type": "step" }` | a keyframe writes the name instead of the curve: `"easing": "smooth"` |
 | `animations` | named animations | a node writes the name instead of the keyframes: `"animate": "fadeIn"` (a bind-by-id document names them in its `bindings`) |
 | `fonts` | embedded fonts: for each FACE, the outline of every letter used, stored under that face's name (`"Roboto-Light"` — the same string the node's `fontFamily` carries). Each entry's own `glyphs` map holds the outlines | a `<text>` node with `effects.text.useGlyphs: true` is drawn from these outlines — its `fontFamily` names the face to use. `fontWeight` / `fontStyle` are styling on top of that face, not a way to select another one. No font file is needed on the viewer's machine |
-| `variables` | named, typed values with a default — [Variables](#variables) | a static value names one instead of holding the value: `"fill": "var(bg)"` |
+| `variables` | named, typed values with a default — [Variables](#variables) | a static value names one instead of holding the value: `"fill": "=bg"` |
 | `variableVariants` | named sets of default values for the declared variables — [Variants](#variants--animatordefinitionsvariablevariants) | a player picks one by name: the `variant` option or prop |
 
 ### Variables
 
 A **variable** is a named, typed value, declared once in `animator.definitions.variables`. A static value
-anywhere in the document can name it instead of holding the value — `"fill": "var(bg)"`. The file draws
+anywhere in the document can name it instead of holding the value — `"fill": "=bg"`. The file draws
 its defaults on its own; a page gives other values at runtime — from code, by picking a named variant, or from
 its stylesheet ([Variables guide](../library/variables.md)). Since schema 1.27.
 
@@ -1171,12 +1171,12 @@ its stylesheet ([Variables guide](../library/variables.md)). Since schema 1.27.
     }
   },
   "children": [
-    { "type": "circle", "cx": 100, "cy": 100, "r": "var(size)", "fill": "var(bg)",
+    { "type": "circle", "cx": 100, "cy": 100, "r": "=size", "fill": "=bg",
       "animate": { "transform": { "keyframes": [
         { "time": 0, "value": { "translate": [0, 0] } }, { "time": 1000, "value": { "translate": [200, 0] } } ] } } },
-    { "type": "text", "x": 200, "y": 190, "fontSize": 24, "textContent": "var(title)" },
-    { "type": "rect", "x": 0, "y": 0, "height": 4, "fill": "var(bg)",
-      "width": "calc(var(player.timeline.iterationProgress) * 400)" }
+    { "type": "text", "x": 200, "y": 190, "fontSize": 24, "textContent": "=title" },
+    { "type": "rect", "x": 0, "y": 0, "height": 4, "fill": "=bg",
+      "width": "=player.timeline.iterationProgress * 400" }
   ]
 }
 ```
@@ -1195,9 +1195,10 @@ same value.
 | `description` | optional; for whoever reads the file (the editor shows it) |
 | `defaultSource` | optional; a [predefined variable](#predefined-variables--player) this one follows while the page gives it no value — `"player.pointer"`. Its type must match |
 
-**Names** start with a letter, then letters, digits, `_` or `-` (`isVariableName(name)`), so every name is
-also a valid CSS custom property (`--bg`). A dot is not allowed: dotted names belong to the player
-(`player.pointer`).
+**Names** are stricter than JS names (`isVariableName(name)`): an English letter or `_`, then letters, digits or `_` —
+no `$`, no `-`, no other letters — and never a JS keyword (`if`, `class`), a formula word (`true`, `pi`) or a
+[function](#functions) name. Names are **unique ignoring letter case** (`bg` and `BG` clash): an SVG + CSS file writes
+them in lower case. A dot is not allowed: dotted names belong to the player (`player.pointer`).
 
 <!-- px-check values PxVariableType pkg=core -->
 | `type` | Value | Typical use |
@@ -1228,43 +1229,47 @@ defaults — nothing else: the type, the `defaultSource` and the description sta
 - One variant at a time — the player's `variant` option or prop picks it
   ([Variants](../library/variables.md#variants)).
 
-#### Bindings — `var(name)` and `calc(…)`
+#### Formulas
 
-A **binding** is a static value written as a reference instead of the value itself:
+A **formula** (a binding) is a static value written as a formula on variables instead of the value itself: a string
+whose **first character is `=`** (schema 1.48; `var(…)` and `calc(…)` are CSS's own again):
 
 <!-- px-check off binding grammar, prose -->
 | Written | Means |
 |---|---|
-| `"var(bg)"` | the variable's value, whatever its type |
-| `"var(player.pointer)"` | a [predefined variable](#predefined-variables--player) — nothing to declare |
-| `"calc(var(size) / 2)"` | a number computed from variables: numbers, `var(name)`, `+ - * /`, brackets, a leading minus and [functions](#functions) — `"calc(max(var(size), 10))"` |
-| `"calc(var(big) ? 40 : 20)"` | one of two values, picked by a condition — numbers here, but a colour or a text works the same: `"calc(var(mode) == 'dark' ? '#000' : var(bg))"` |
-| `"calc(var(progress) >= 1 and not var(muted))"` | true or false, from comparisons joined with `and` · `or` · `not` |
+| `"=bg"` | the variable's value, whatever its type |
+| `"=player.pointer"` | a [predefined variable](#predefined-variables--player) — nothing to declare |
+| `"=size / 2"` | a number computed from variables: numbers, names, `+ - * / %`, brackets, a leading minus and [functions](#functions) — `"=max(size, 10)"` |
+| `"=big ? 40 : 20"` | one of two values, picked by a condition — numbers here, but a colour or a text works the same: `"=mode == 'dark' ? '#000' : bg"` |
+| `"=progress >= 1 && !muted"` | true or false, from comparisons joined with `&&` · `\|\|` · `!` |
+| `"=[player.pointer[0] + 10, player.pointer[1] + 10]"` | a list of numbers, and an item of one by its index |
+| `"=dragging ? player.pointer : [0, 0]"` | one of two lists |
 
-- **The whole value** is the binding — nothing before or after it. A pair is written item by item:
-  `"translate": ["calc(var(x) + 5)", 60]`.
+- **The whole value** is the formula — `=` first, nothing before it. A pair is written whole or item by item:
+  `"translate": "=[x + 5, 60]"`, `"translate": ["=x + 5", 60]`.
 - **A formula is parsed, never run.** The text is read into a tree of operators once and the tree is
   evaluated — no code from a file is ever executed.
 - **No value, no attribute.** A binding that names an unknown variable, an operator that gets a value of the wrong
-  kind (`var(bg) + 1` with `bg` a colour), a division by zero: the place reads as if it were not written. For an
+  kind (`bg + 1` with `bg` a colour), a division by zero: the place reads as if it were not written. For an
   item of a pair or a list, the whole attribute goes.
 
-What a formula is made of — each operator reads its own kind of value:
+What a formula is made of — a **subset of JS**, each operator reading its own kind of value:
 
 <!-- px-check off formula grammar, prose -->
-| In `calc(…)`, loosest first | Reads → gives |
+| In `=…`, loosest first | Reads → gives |
 |---|---|
 | `a ? b : c` | true-or-false, then two values of one kind → that kind. Only the picked value is read; the last one may be a choice again: `a ? 1 : b ? 2 : 3` |
-| `a or b` · `a and b` | two true-or-false → true-or-false. The right side is read only when the left one does not decide |
-| `not a` | true-or-false → true-or-false. It holds looser than a comparison: `not var(n) > 1` is `not (var(n) > 1)` |
-| `a == b` · `a != b` | two numbers, two texts or two true-or-false → true-or-false. Never two lists, never two kinds |
+| `a \|\| b` · `a && b` | two true-or-false → true-or-false. The right side is read only when the left one does not decide |
+| `a == b` · `a != b` | two numbers, two texts or two true-or-false → true-or-false. Never two lists, never two kinds — so they never convert, as `===` does not |
 | `a < b` · `a <= b` · `a > b` · `a >= b` | two numbers → true-or-false. They do not chain — no `a < b < c` |
-| `a + b` · `a - b` · `a * b` · `a / b` · `-a` | numbers → a number |
-| `12.5` · `'text'` · `true` · `false` · `pi` · `var(name)` · `( … )` | text stands in single quotes; a quote or a backslash inside follows a backslash — `'it\'s'` |
-| `max(a, b)` · `clamp(0, var(x), 1)` · `random()` | a function's arguments → what the [table below](#functions) says |
+| `a + b` · `a - b` · `a * b` · `a / b` · `a % b` | numbers → a number; `%` as JS: the remainder with the sign of the left side (`mod()` takes the divisor's) |
+| `-a` · `!a` | a number → a number; true-or-false → the opposite. As JS, tighter than any operator between two: `!a == b` is `(!a) == b` |
+| `list[i]` | a list and a whole number in range → that item; out of range, negative or not whole → no value |
+| `12.5` · `'text'` · `true` · `false` · `pi` · `name` · `[a, b]` · `( … )` | text stands in single quotes; a quote or a backslash inside follows a backslash — `'it\'s'`. A list holds numbers |
+| `max(a, b)` · `clamp(0, x, 1)` · `random()` | a function's arguments → what the [table below](#functions) says |
 
-The words are `and`, `or`, `not` and `==` — `&&`, `||`, `!` and a single `=` do not parse, and the error says what to
-write.
+Another language's habit does not parse, and the error says what to write: `and` · `or` · `not` (write `&&` · `||` ·
+`!`), `===` (write `==`), a single `=` inside, `"double quotes"`, `calc( )`, `var( )`.
 
 ##### Functions
 
@@ -1276,55 +1281,56 @@ A formula may call functions (schema 1.45) — named and ordered as CSS names th
 | Function | Written | Gives |
 |---|---|---|
 | `min` | `min(a, b, …)` | the smallest |
-| `max` | `max(a, b, …)` | the largest — `max(var(size), 10)` |
+| `max` | `max(a, b, …)` | the largest — `max(size, 10)` |
 | `clamp` | `clamp(min, value, max)` | the value, kept between min and max |
-| `round` | `round(value)` · `round(value, step)` | the nearest whole number, or the nearest step — `round(var(x), 10)` |
+| `round` | `round(value)` · `round(value, step)` | the nearest whole number, or the nearest step — `round(x, 10)` |
 | `floor` | `floor(value)` | down to a whole number |
 | `ceil` | `ceil(value)` | up to a whole number |
 | `abs` | `abs(value)` | the value without its sign |
 | `sign` | `sign(value)` | −1, 0 or 1 |
-| `mod` | `mod(value, divisor)` | the remainder, with the sign of the divisor — a count that goes round: `mod(var(step), 3)` |
+| `mod` | `mod(value, divisor)` | the remainder, with the sign of the divisor — a count that goes round: `mod(step, 3)` |
 | `sqrt` | `sqrt(value)` | the square root |
 | `pow` | `pow(base, exponent)` | the base to the power of the exponent |
 | `exp` | `exp(value)` | e to the power of the value |
 | `log` | `log(value)` · `log(value, base)` | the logarithm — natural, or of a base |
-| `hypot` | `hypot(a, b, …)` | the length of a vector — `hypot(var(dx), var(dy))` |
-| `sin` | `sin(angle)` | the sine of an angle in degrees — `sin(var(player.timeline.iterationProgress) * 360) * 10` |
+| `hypot` | `hypot(a, b, …)` | the length of a vector — `hypot(dx, dy)` |
+| `sin` | `sin(angle)` | the sine of an angle in degrees — `sin(player.timeline.iterationProgress * 360) * 10` |
 | `cos` | `cos(angle)` | the cosine of an angle in degrees |
 | `tan` | `tan(angle)` | the tangent of an angle in degrees |
 | `asin` | `asin(value)` | the angle in degrees whose sine it is |
 | `acos` | `acos(value)` | the angle in degrees whose cosine it is |
 | `atan` | `atan(value)` | the angle in degrees whose tangent it is |
 | `atan2` | `atan2(y, x)` | the angle in degrees of a direction — turn something towards the pointer |
-| `mix` | `mix(a, b, amount)` | between a and b: 0 gives a, 1 gives b — two numbers, two lists of one length, or two colours (`#hex`, `rgb()`): `mix('#2a7fff', '#ef4444', var(load) / 100)` |
-| `map` | `map(value, inMin, inMax, outMin, outMax)` | the value from one range to another, kept inside it — `map(var(speed), 0, 60, 0.5, 2)` |
+| `mix` | `mix(a, b, amount)` | between a and b: 0 gives a, 1 gives b — two numbers, two lists of one length, or two colours (`#hex`, `rgb()`): `mix('#2a7fff', '#ef4444', load / 100)` |
+| `map` | `map(value, inMin, inMax, outMin, outMax)` | the value from one range to another, kept inside it — `map(speed, 0, 60, 0.5, 2)` |
 | `random` | `random()` · `random(min, max)` · `random(min, max, step)` | a number 0 – 1, between min and max, or in steps (`random(1, 6, 1)` is a die) |
 
-- **`pi`** is a word of its own, like `true`: `calc(2 * pi * var(r))`.
-- **A wrong argument gives no value**, as a wrong operand does: `max(var(bg), 1)` with `bg` a colour, `sqrt(-1)`,
+- The functions are global, as a page's own script would define them — no `Math.` in front.
+- **`pi`** is a word of its own, like `true`: `=2 * pi * r`.
+- **A wrong argument gives no value**, as a wrong operand does: `max(bg, 1)` with `bg` a colour, `sqrt(-1)`,
   `log(0)`, `mod(1, 0)`. A wrong number of arguments does not parse, and the error names the forms.
 - **`random()` gives one number per place** — one value of one element — and keeps it while the player lives: a
   formula read again (a variable in it changed) gives the same number. Two elements, or two attributes of one element,
   get two numbers; the same number in two places is a variable. Every random number starts from the predefined
   variable `player.random` (below): give it a value and every random value repeats — tests, screenshots.
 
-Where a binding may stand — wherever a static value is written:
+Where a formula may stand — wherever a static value is written:
 
 <!-- px-check off where bindings may stand, prose -->
 | Place | Example |
 |---|---|
-| a node attribute | `"r": "var(size)"`, `"textContent": "var(title)"` |
-| an item of a pair or a list | `"strokeDasharray": ["var(dash)", 8]` |
-| a part of a `transform` record | `"transform": { "translate": "var(player.pointer)", "rotate": "var(angle)" }` |
-| a `style` declaration | `"style": { "fill": "var(bg)" }` |
-| a player effect's setting | `"effects": { "repeater": { "copies": "var(count)" } }`, a gradient stop's `color` |
+| a node attribute | `"r": "=size"`, `"fill": "=bg"` |
+| an item of a pair or a list | `"strokeDasharray": ["=dash", 8]` |
+| a part of a `transform` record | `"transform": { "translate": "=player.pointer", "rotate": "=angle" }` |
+| a `style` declaration | `"style": { "fill": "=bg" }` |
+| a player effect's setting | `"effects": { "repeater": { "copies": "=count" } }`, a gradient stop's `color` |
 
 Never inside `animate` (keyframes cannot name a variable — animate the variable's default instead), never in
-`meta`, and never in the keys that name or structure a node: `type`, `id`, `children`, `domType`, `animator`.
+`meta`, never in the keys that name or structure a node: `type`, `id`, `children`, `domType`, `animator` — and never in
+`textContent`: **text is always text**, `"=5"` there reads `=5`.
 **An attribute is animated or bound, never both** — the animation wins, and validation says so.
 
-Text that must literally read `var(x)` (or start with `calc(`) cannot be written: it is always read as a
-binding.
+Any other value that must literally start with `=` is written as a formula giving that text: `"='= 5'"`.
 
 #### Predefined variables — `player.…`
 
@@ -1334,9 +1340,7 @@ declared one (a declared name has no dot):
 <!-- px-check values PxPredefinedVariable pkg=core -->
 | Name | Type | Default | Value |
 |---|---|---|---|
-| `player.pointer` | `vector` | the centre of the `viewBox` | the pointer over the drawing, in `viewBox` coordinates; keeps its last value when the pointer leaves |
-| `player.pointer.x` | `number` | the centre | its x |
-| `player.pointer.y` | `number` | the centre | its y |
+| `player.pointer` | `vector` | the centre of the `viewBox` | the pointer over the drawing, in `viewBox` coordinates; keeps its last value when the pointer leaves — its x is `player.pointer[0]`, its y `player.pointer[1]` |
 | `player.pointer.over` | `boolean` | `false` | the pointer is over the drawing |
 | `player.pointer.down` | `boolean` | `false` | a button is pressed over it |
 | `player.timeline.currentTime` | `number` | `0` | ms inside the iteration — what `timeline.getCurrentTime()` returns |
@@ -1350,11 +1354,11 @@ Two ways to use one:
 
 ```json
 // 1 — directly: nothing to declare, the predefined default applies
-{ "type": "circle", "r": 20, "transform": { "translate": "var(player.pointer)" } }
+{ "type": "circle", "r": 20, "transform": { "translate": "=player.pointer" } }
 
 // 2 — through a variable of your own: your name, your default, and a page can give it a value by that name
 "variables": { "spot": { "type": "vector", "defaultValue": [40, 40], "defaultSource": "player.pointer" } }
-{ "type": "circle", "r": 20, "transform": { "translate": "var(spot)" } }
+{ "type": "circle", "r": 20, "transform": { "translate": "=spot" } }
 ```
 
 <!-- px-check off direct use versus defaultSource, prose -->
@@ -1369,7 +1373,7 @@ Which players feed them: [Predefined variables](../library/variables.md#predefin
 #### Validation
 
 `validateDocument` checks a document with variables in two passes: the schema sees every binding replaced by
-its default (so `"copies": "var(title)"` in a repeater fails as a string `copies` would), and the variables
+its default (so `"copies": "=title"` in a repeater fails as a string `copies` would), and the variables
 are checked on their own:
 
 <!-- px-check off validation findings, prose -->
@@ -1381,9 +1385,9 @@ are checked on their own:
 | a `defaultSource` of another type | `typeMismatch` |
 | a variant entry naming no declared variable | `missingReference` |
 | a variant value that does not fit the variable's type | `typeMismatch` |
-| a binding that does not parse (`"calc(var(x) +)"`) | `invalidValue` |
+| a binding that does not parse (`"=x +"`) | `invalidValue` |
 | a binding naming a variable that is neither declared nor predefined | `missingReference` |
-| a formula whose operator gets a value of the wrong kind — `calc(var(bg) + 1)` with `bg` a colour, `calc(var(size) ? 1 : 2)` with `size` a number, two kinds on the sides of `==` or of `? :` | `typeMismatch` |
+| a formula whose operator gets a value of the wrong kind — `=bg + 1` with `bg` a colour, `=size ? 1 : 2` with `size` a number, two kinds on the sides of `==` or of `? :` | `typeMismatch` |
 | an attribute that is bound and animated on the same node | `invalidValue` — the animation wins |
 
 At runtime the player reports the same mistakes once, as [PX1701 – PX1704](../diagnostics.md#variables).
@@ -1470,7 +1474,7 @@ a document.
 - **Unknown attributes on a node** pass through to the DOM — that is how any SVG/CSS
   presentation attribute works. So a misspelled attribute with a plain value (`"fil": "red"`)
   is not an error and is not reported; one whose value is an object is.
-- **Bindings** (`"var(name)"`, `"calc(…)"`) are checked as the defaults they stand for, and on their
+- **Bindings** (`"=name"`, `"=…"`) are checked as the defaults they stand for, and on their
   own — [Validation](#validation); a binding with no value leaves its place as if it were not written.
 
 To check a generated document before it ships, call `validateDocument(doc)` — see
@@ -1948,7 +1952,7 @@ A pre-rendered SVG has no nodes: each element the player drives has a binding in
 | `element` | the element, `"#id"` |
 | `animateWith` | names into `definitions.animations`, played on it in order |
 | `show` | its [`show`](#show) |
-| `showOneChild` | a group's [`showOneChild`](#showonechild) — `when.position` may stay `var(name)` here: the player reads its variables; `options` left out: the group's children as rendered |
+| `showOneChild` | a group's [`showOneChild`](#showonechild) — `when.position` may stay `=name` here: the player reads its variables; `options` left out: the group's children as rendered |
 
 ### `showOneChild`
 
@@ -1958,7 +1962,7 @@ then). The others are hidden, at once (1.32; `"showOneOf": { "which": … }` unt
 
 ```json
 { "type": "g", "id": "mouth",
-  "effects": { "showOneChild": { "when": { "position": "var(mood)" } } },
+  "effects": { "showOneChild": { "when": { "position": "=mood" } } },
   "children": [ { "type": "path", "d": "…" }, { "type": "path", "d": "…" }, { "type": "path", "d": "…" } ] }
 ```
 
@@ -1966,7 +1970,7 @@ then). The others are hidden, at once (1.32; `"showOneOf": { "which": … }` unt
 | Field | Means |
 |---|---|
 | `when` | which child shows — the same word as `show`'s `when`: the test in one object |
-| `when.position` | the child shown, `1` the top one (the last in `children`) — a fraction is rounded down; out of range — the top or the bottom one (1.42). A number, `var(name)`, `calc(…)` or keyframes (1.42). Default `1` |
+| `when.position` | the child shown, `1` the top one (the last in `children`) — a fraction is rounded down; out of range — the top or the bottom one (1.42). A number, `=name`, `=…` or keyframes (1.42). Default `1` |
 | `options` | the children, as the lowering lists them (`{ "element": "#id" }` each) — written by the player's pipeline and by a pre-rendered SVG; leave it out |
 
 Its type is `PxShowOneChildEffect` (`PxShowOneChildEffectSchema`, its `when` `PxShowOneChildWhenSchema`).
@@ -2176,16 +2180,17 @@ the flat shape back into one.
 
 ### Variables in a tool of your own
 
-The grammar of [bindings](#bindings--varname-and-calc) is exported, so a tool reads, checks and rewrites
+The grammar of [bindings](#formulas) is exported, so a tool reads, checks and rewrites
 them the way the players do. Three checks are on the main entry:
 
 <!-- px-check signature pkg=core -->
 ```typescript
-// ● True when a raw value is written as a binding — it starts with `var(` or `calc(`; it may still fail
-//   to parse. A type guard: true narrows to string.
+// ● True when a raw value is written as a formula — a string whose first character is `=` (1.48). It may
+//   still fail to parse. A type guard: true narrows to string.
 function isBindingText(raw: unknown): boolean;
 
-// ● True for a valid name of a declared variable: a letter, then letters, digits, `_` or `-` — no dot.
+// ● True for a valid name of a declared variable: an English letter or `_`, then letters, digits, `_`; not a
+//   JS keyword, not a formula word or function (1.48).
 function isVariableName(name: string): boolean;
 
 // ● True when a value fits a variable of that type — a `vector` is 2 numbers (3 are kept open for a 3D vector).
@@ -2207,11 +2212,11 @@ for (const site of collectBindingSites(doc)) {
 }
 
 // one binding, parsed once, evaluated against any values — nothing is ever `eval`ed
-const { binding } = PxVariableBinding.parse('calc(var(size) / 2)');
+const { binding } = PxVariableBinding.parse('=size / 2');
 binding?.evaluate(name => (name === 'size' ? 80 : undefined));   // 40
 
-// a rename that reaches inside formulas
-renameInBinding('calc(var(size) / 2)', 'size', 'radius');     // 'calc(var(radius) / 2)'
+// a rename that reaches inside formulas — only the name changes, the spacing stays
+renameInBinding('=size/2', 'size', 'radius');       // '=radius/2'
 
 // a renderer of your own: the document with every binding's current value written in
 const drawn = new PxVariablesRuntime(doc, { variables: { bg: '#111827' } }, undefined).resolvedDocument(false);
@@ -2220,17 +2225,23 @@ const drawn = new PxVariablesRuntime(doc, { variables: { bg: '#111827' } }, unde
 - `collectBindingSites(root)` lists each `PxBindingSite`: `nodePath` (child indexes from the root), `keyPath`
   (keys from the node to the value — `['fill']`, `['transform', 'translate', 0]`, `['effects', 'repeater',
   'copies']`), the `text` as written, and the parsed `binding` — or the `error` that says why it does not parse.
-- `PxVariableBinding.parse(text)` answers a `PxVariableBindingParseResult`, `{ binding?, error? }`. A binding
-  knows the `names` it reads and whether it `isFormula`; `print()` writes it back normalised, and
+- `PxVariableBinding.parse(text)` answers a `PxVariableBindingParseResult`, `{ binding?, error?, problem? }`;
+  `PxVariableBinding.parseFormula(formula)` reads one without its `=` (an editor's text). A formula knows the `names`
+  it reads and whether it `isFormula` (false for a lone name); `print()` writes it back normalised, `printFormula()`
+  without the `=`, and
   `evaluate(read)` computes it through a `PxVariableReader` — `(name) => value | undefined`.
   `resultType(typeOf, problems)` tells the kind of its value without evaluating — a `PxFormulaResultType`:
   `number`, `boolean`, `string` or `list` — from a `PxFormulaTypeReader`, `(name) => kind | undefined`
   (`formulaResultTypeOf(type)` gives the kind of a declared type, `formulaResultTypeOfValue(value)` of a value),
   and adds a line to `problems` for every operator that gets the wrong kind. Its `root` is a tree of
   `PxFormulaNode`s: `PxFormulaNumber`, `PxFormulaBoolean`, `PxFormulaText`, `PxFormulaVariable`,
-  `PxFormulaNegate` (a leading minus), `PxFormulaNot`, `PxFormulaBinary` (two operands and a `PxFormulaOperator`:
-  `+` `-` `*` `/`, `<` `<=` `>` `>=`, `==` `!=`, `and` `or`) and `PxFormulaChoice` (`a ? b : c`).
-- `renameInBinding(text, from, to)` returns text that is not a binding, or does not name `from`, unchanged.
+  `PxFormulaNegate` (a leading minus), `PxFormulaNot` (`!`), `PxFormulaBinary` (two operands and a
+  `PxFormulaOperator`: `+` `-` `*` `/` `%`, `<` `<=` `>` `>=`, `==` `!=`, `&&` `||`), `PxFormulaChoice` (`a ? b : c`),
+  `PxFormulaList` (`[a, b]`) and `PxFormulaIndex` (`list[i]`).
+- `renameInBinding(text, from, to)` returns text that is not a formula, or does not name `from`, unchanged;
+  `renameInFormula(text, from, to)` does the same to a formula's text with or without its `=`.
+- `PX_FORMULA_MARK` is the `=` every formula in a file starts with; `variableNameKey(name)` is the key two names clash
+  on — names are unique ignoring letter case.
 - `isVariableReadName(name)` is true for any name a binding may read — a declared one, or a dotted predefined
   one; `isPredefinedVariableName(name)` only for the player's own (`player.pointer`, …).
 - `PxVariableDefinitionSchema` is the schema of one declaration, a `PxVariableDefinition` — cast one with it like

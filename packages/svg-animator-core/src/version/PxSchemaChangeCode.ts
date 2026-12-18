@@ -443,6 +443,15 @@ export enum PxSchemaChangeCode {
      * refused when a story plays flows and timelines together.
      */
     playByDefaultAndStories = 46,
+    /**
+     * 1.47 → 1.48 (2026-12-18): a formula is a string whose first character is `=`, with bare names — `"=size"`,
+     * `"=x + 5"`, `"=[player.pointer[0] + 10, 20]"`; `var(…)` and `calc(…)` are gone (free to mean CSS again). The
+     * language is a subset of JS: `&&` `||` `!` (not `and` `or` `not`), `%`, lists `[a, b]` and an item by index `a[i]`;
+     * `player.pointer.x` / `.y` are `player.pointer[0]` / `[1]`. A name is an English letter or `_`, then letters, digits,
+     * `_` — not a JS keyword, a formula word or a function — and unique ignoring case. `textContent` is always text. Up
+     * from 1.47: nothing is converted (nothing was published with the old spelling). Down to 1.47: nothing is converted.
+     */
+    formulaEqualsSign = 47,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

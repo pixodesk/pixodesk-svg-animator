@@ -363,14 +363,14 @@ export enum PxDiagnosticCode {
     // ── 1700 · variables ─────────────────────────────────────────────────────────────────────
 
     /**
-     * A binding (`var(name)`, `calc(…)`) or a `variables.set()` call names a variable the document does not
+     * A formula (`=name`, `=x + 1`) or a `variables.set()` call names a variable the document does not
      * declare and the player does not provide — ignored; a binding's place reads as if it were not written.
      * @data the name
      */
     variableUnknown = 1701,
 
     /**
-     * A value written as a binding does not parse — its place reads as if it were not written.
+     * A value written as a formula (`=…`) does not parse — its place reads as if it were not written.
      * @data the text · why it does not parse
      */
     variableBindingInvalid = 1702,
@@ -386,4 +386,11 @@ export enum PxDiagnosticCode {
      * @data the variant name
      */
     variantUnknown = 1704,
+
+    /**
+     * A formula gives no value while the player runs — an operand of the wrong kind, a division by zero, an index out of
+     * range; its place reads as if it were not written. Told once per place for the player's life, never per frame (1.48).
+     * @data the formula's text
+     */
+    variableNoValue = 1705,
 }

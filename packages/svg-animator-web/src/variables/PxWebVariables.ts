@@ -40,7 +40,6 @@ const POINTER_PREFIX = 'player.pointer';
 const PLAYBACK_PREFIX = 'player.timeline.';
 const PREFERS_PREFIX = 'player.prefers.';
 const STYLE_KEY = 'style';
-const TEXT_KEY = 'textContent';
 const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 const DARK_SCHEME_QUERY = '(prefers-color-scheme: dark)';
 
@@ -151,18 +150,15 @@ export class PxWebVariables {
         if (key === STYLE_KEY) {
             const property = String(site.keyPath[1]);
             const value = site.binding?.evaluate(read, place);
+            this.runtime.noteValue(site, value);
             const css = this.runtime.isCssSite(site) && site.binding ? this.runtime.cssPropertyOf(site.binding.names[0]) : undefined;
             for (const el of elements) setStyle(el, camelCaseToKebabWordIfNeeded(property), css !== undefined ? cssVarValue(css, value) : value);
-            return;
-        }
-        if (key === TEXT_KEY) {
-            const value = site.binding?.evaluate(read, place);
-            for (const el of elements) el.textContent = value === undefined ? '' : String(value);
             return;
         }
         if (this.runtime.isCssSite(site) && site.binding) {
             const css = this.runtime.cssPropertyOf(site.binding.names[0]);
             const value = site.binding.evaluate(read, place);
+            this.runtime.noteValue(site, value);
             if (css !== undefined) for (const el of elements) setStyle(el, camelCaseToKebabWordIfNeeded(key), cssVarValue(css, value));
             return;
         }
@@ -170,7 +166,7 @@ export class PxWebVariables {
         const node = this.runtime.sourceNodeAt(site.nodePath);
         const raw: unknown = node ? attributeOf(node, key) : undefined;
         const sitesOfKey = this.runtime.sites.filter(s => sameNode(s, site) && String(s.keyPath[0]) === key);
-        const value = valueWithBindings(raw, sitesOfKey, read);
+        const value = valueWithBindings(raw, sitesOfKey, read, (s, v) => this.runtime.noteValue(s, v));
         const attr = value === undefined ? undefined : domAttributeOf(key, value);
         for (const el of elements) {
             if (!attr) el.removeAttribute(camelCaseToKebabWordIfNeeded(key));
@@ -192,8 +188,6 @@ export class PxWebVariables {
             const point = svg ? toViewBox(svg, e.clientX, e.clientY) : undefined;
             if (!point) return;
             rt.setPredefined(PxPredefinedVariable.pointer, point);
-            rt.setPredefined(PxPredefinedVariable.pointerX, point[0]);
-            rt.setPredefined(PxPredefinedVariable.pointerY, point[1]);
         };
         const onMove = (e: MouseEvent): void => moveTo(e);
         const onEnter = (e: MouseEvent): void => { rt.setPredefined(PxPredefinedVariable.pointerOver, true); moveTo(e); };
@@ -266,12 +260,18 @@ function attributeOf(node: PxNode, key: string): unknown {
 
 /** An attribute's value with every binding inside it evaluated: the whole value, or the items / parts of a
  *  structured one. `undefined` when one of them has no value — the attribute then reads as absent. */
-function valueWithBindings(raw: unknown, sites: ReadonlyArray<PxBindingSite>, read: (name: string) => PxVariableValue | undefined): unknown {
+function valueWithBindings(raw: unknown, sites: ReadonlyArray<PxBindingSite>, read: (name: string) => PxVariableValue | undefined,
+    note: (site: PxBindingSite, value: PxVariableValue | undefined) => void): unknown {
     const whole = sites.find(s => s.keyPath.length === 1);
-    if (whole) return whole.binding?.evaluate(read, bindingPlaceOf(whole));
+    if (whole) {
+        const v = whole.binding?.evaluate(read, bindingPlaceOf(whole));
+        note(whole, v);
+        return v;
+    }
     let value = cloneJson(raw);
     for (const site of sites) {
         const v = site.binding?.evaluate(read, bindingPlaceOf(site));
+        note(site, v);
         if (v === undefined) return undefined;
         value = setIn(value, site.keyPath.slice(1), v);
     }

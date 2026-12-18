@@ -187,7 +187,7 @@ describe('effects.showOneChild (1.33; showOneOf 1.32)', () => {
     });
 
     it('a variable: picked by the page, again when it changes', () => {
-        api = createSvgAnimationPlayer({ container: '#box', document: face('var(mood)'), variables: { mood: 1 } });
+        api = createSvgAnimationPlayer({ container: '#box', document: face('=mood'), variables: { mood: 1 } });
         expect(mouths()).toEqual([false, false, true]);
         api.variables.set('mood', 2);
         vi.advanceTimersByTime(50);
@@ -214,7 +214,7 @@ describe('effects.showOneChild (1.33; showOneOf 1.32)', () => {
     it('pre-rendered: the binding carries it — a bound `when.position` follows the player\'s variables', () => {
         document.body.innerHTML = '<svg id="pic" viewBox="0 0 10 10"><g><rect id="m0"/><rect id="m1"/></g></svg>';
         // a pre-rendered binding keeps `when.position` as binding text — the type says number (bindings are resolved before validation)
-        const showOneChild = { when: Object.assign({ position: 1 }, { position: 'var(mood)' }), options: [{ element: '#m0' }, { element: '#m1' }] };
+        const showOneChild = { when: Object.assign({ position: 1 }, { position: '=mood' }), options: [{ element: '#m0' }, { element: '#m1' }] };
         const pre: PxDocumentJson = {
             id: 'pic', type: 'svg',
             animator: {
@@ -242,7 +242,7 @@ describe('effects.showOneChild (1.33; showOneOf 1.32)', () => {
     });
 
     it('a variable: switched in place — the same elements, no rebuild (1.42)', () => {
-        api = createSvgAnimationPlayer({ container: '#box', document: face('var(mood)'), variables: { mood: 3 } });
+        api = createSvgAnimationPlayer({ container: '#box', document: face('=mood'), variables: { mood: 3 } });
         const before = Array.from(document.querySelectorAll('#box g rect'));
         api.variables.set('mood', 1);
         vi.advanceTimersByTime(50);

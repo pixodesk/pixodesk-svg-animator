@@ -23,7 +23,7 @@ import { parseWireVersion } from '../version/PxWireVersion';
 import { animatorOf } from './PxDocStage';
 // Variables (schema 1.27): the validator checks the document with every binding replaced by its default, plus the
 // bindings themselves. These modules import only TYPES from here, so the edges create no cycle.
-import { isVariableName, type PxFormulaProblem, type PxVariableValue } from '../variables/PxFormula';
+import { isVariableName, variableNameKey, type PxFormulaProblem, type PxVariableValue } from '../variables/PxFormula';
 import type { PxVariablesApi } from '../variables/PxVariablesRuntime';
 import type { PxFlowControls, PxFlowRuntime } from '../playback/PxFlows';
 import { collectBindingSites, firstKeyframeValue, formulaResultTypeOf, isAnimatedVariableValue, nodeAtPath, predefinedVariableOf, resolveVariableBindings, variableDefaultFits, viewBoxCenterOf, type PxBindingSite } from '../variables/PxVariableBindings';
@@ -800,7 +800,7 @@ export interface _PxActionWhen {
     /** The flow is at this step (1.35: pointers — a flow and a step). None: at any step. WHY one (1.38 — a list until then): an
      *  entry is one connector, one arrow from one step; from several steps — an entry each. */
     flowStep?: PxFlowStepRef;
-    /** A formula on variables that must be true — `"var(unlocked)"`, `"calc(var(progress) >= 1)"`. */
+    /** A formula on variables that must be true — `"=unlocked"`, `"=progress >= 1"`. */
     condition?: string;
 }
 
@@ -874,7 +874,7 @@ export interface _PxConditionRule {
     transition?: PxStepTransition;
     /** A stop's jump transition, for this rule alone — its `with.jumpTransition`. */
     jumpTransition?: PxJumpTransition;
-    /** The formula on variables — `var(name)` or `calc(…)`; it acts when this turns true. */
+    /** The formula on variables — `=name` or `=…`; it acts when this turns true. */
     condition: string;
 }
 /** @public @advanced */
@@ -1163,8 +1163,8 @@ const _ck_PxGlyphFont: KeysMatch<PxGlyphFont, _PxGlyphFont> = true; // the key s
 
 /**
  * One declared variable (`definitions.variables.<name>`, schema 1.27; docs/library/variables.md):
- * a named, typed value with a default. A static value anywhere in the document may be written `"var(name)"`
- * or `"calc(…)"` instead of the value itself — see `PxBinding`.
+ * a named, typed value with a default. A static value anywhere in the document may be written `"=name"`
+ * or `"=…"` instead of the value itself — see `PxBinding`.
  */
 export interface _PxVariableDefinition {
     /** What kind of value it holds — {@link PxVariableType}. */
@@ -1813,7 +1813,7 @@ export interface _PxShowOneChildEffect {
 export interface _PxShowOneChildWhen {
     /** The child shown, counted as a designer's layer list shows them (1.44): `1` the child drawn on TOP — the LAST in
      *  `children` — `2` the one under it, … (`index` until then: `0` the first in `children`). A fraction is rounded down;
-     *  out of range: the top or the bottom one (1.42). Static, `var(name)`, `calc(…)` or keyframes (1.42 — a sprite; each
+     *  out of range: the top or the bottom one (1.42). Static, `=name`, `=…` or keyframes (1.42 — a sprite; each
      *  key switches at once, as a step easing). Default `1`. */
     position?: number | _PxPropertyAnimation;
 }
@@ -1852,7 +1852,7 @@ export interface _PxBinding {
     animateWith: Array<string>;
     /** The element's `effects.show` (1.33; `showIn` 1.31) — a pre-rendered SVG has no nodes, so it rides here. */
     show?: _PxShowEffect;
-    /** The group's `effects.showOneChild` (1.33; `showOneOf` 1.32) — `when.position` may be written as a binding (`var(name)`)
+    /** The group's `effects.showOneChild` (1.33; `showOneOf` 1.32) — `when.position` may be written as a binding (`=name`)
      *  here: the pre-rendered player reads it from its variables. */
     showOneChild?: _PxShowOneChildEffect;
 }
@@ -2800,7 +2800,7 @@ function collectDocumentProblems(doc: unknown, options?: { strict?: boolean }): 
     // wants: an unknown key usually means a newer writer — worth a warning, never a refusal.
     const strict = options?.strict !== false;
     const ctx = newCollectingContext(strict);
-    // Bindings (`"var(x)"`, `"calc(…)"`) stand for values: the schema checks the document as it reads with the
+    // Bindings (`"=x"`, `"=…"`) stand for values: the schema checks the document as it reads with the
     // defaults written in, and the bindings are checked on their own below.
     const sites = doc && typeof doc === 'object' ? collectBindingSites(doc as PxNode) : [];
     const subject = sites.length ? withDefaultsWrittenIn(doc as PxDocument, sites) : doc;
@@ -2847,12 +2847,18 @@ function collectVariableProblems(root: PxNode, defs: PxDefinitions | undefined, 
         (Object.prototype.hasOwnProperty.call(declared, name) ? declared[name].type : undefined) ?? predefinedVariableOf(name)?.type;
     const defsPath = [PX_VALIDATION_ROOT_SEGMENT, 'animator', 'definitions'];
 
+    // names are unique ignoring case — an SVG + CSS file lower-cases them (1.48)
+    const firstOfKey = new Map<string, string>();
     for (const [name, definition] of Object.entries(declared)) {
         const path = [...defsPath, 'variables', name];
         if (!isVariableName(name)) {
             reportValidationError(ctx, path, PxValidationFindingKind.invalidValue,
-                '"' + name + '" is not a variable name — a letter, then letters, digits, _ or - (a dot is the player\'s)');
+                '"' + name + '" is not a variable name — an English letter or _, then letters, digits or _; not a JS keyword, a formula word or a function');
         }
+        const clash = firstOfKey.get(variableNameKey(name));
+        if (clash !== undefined) {
+            reportValidationError(ctx, path, PxValidationFindingKind.invalidValue, '"' + name + '" differs from "' + clash + '" only in letter case');
+        } else firstOfKey.set(variableNameKey(name), name);
         if (!variableDefaultFits(definition)) {
             reportValidationError(ctx, [...path, 'defaultValue'], PxValidationFindingKind.typeMismatch, 'does not fit the type "' + definition.type + '"');
         }

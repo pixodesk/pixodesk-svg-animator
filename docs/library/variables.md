@@ -28,15 +28,15 @@ animation. Since schema 1.27.
     }
   },
   "children": [
-    { "type": "circle", "cx": 100, "cy": 100, "r": "var(size)", "fill": "var(bg)",
+    { "type": "circle", "cx": 100, "cy": 100, "r": "=size", "fill": "=bg",
       "animate": { "transform": { "keyframes": [
         { "time": 0, "value": { "translate": [0, 0] } }, { "time": 1000, "value": { "translate": [200, 0] } } ] } } },
-    { "type": "text", "x": 200, "y": 190, "fontSize": 24, "textContent": "var(title)" }
+    { "type": "text", "x": 200, "y": 190, "fontSize": 24, "textContent": "=title" }
   ]
 }
 ```
 
-How to declare variables and write bindings — `"var(name)"`, `"calc(var(size) / 2)"`, where they may
+How to declare variables and write bindings — `"=name"`, `"=size / 2"`, where they may
 stand, what validation checks — is on the [JSON format page](../format/README.md#variables).
 
 ## Giving values
@@ -250,7 +250,7 @@ too:
 | `{ bg: 'brand-primary' }` | only `bg`, as `--brand-primary`; the others stay code-only |
 | `{ '*': 'card-*', bg: 'brand-primary' }` | `bg` as `--brand-primary`, the rest by the pattern — a named entry beats `*` |
 
-**Places.** A bare `var(name)` that is the whole value — not a formula, not an item of a pair — on one of
+**Places.** A bare `=name` that is the whole value — not a formula, not an item of a pair — on one of
 these properties, as an attribute or in `style`: `fill`, `stroke`, `opacity`, `fillOpacity`, `strokeOpacity`,
 `strokeWidth`, `stopColor`, `stopOpacity`, `color`. Every other place of the same variable gets the value from
 code or the file. Only declared variables travel as CSS, never `player.…`.
@@ -285,10 +285,10 @@ The player provides some variables itself, all named `player.…` — the table 
 
 ```json
 // a dot that follows the pointer
-{ "type": "circle", "r": 20, "fill": "var(bg)", "transform": { "translate": "var(player.pointer)" } }
+{ "type": "circle", "r": 20, "fill": "=bg", "transform": { "translate": "=player.pointer" } }
 
 // a progress bar with no keyframes
-{ "type": "rect", "x": 0, "y": 196, "height": 4, "width": "calc(var(player.timeline.iterationProgress) * 400)" }
+{ "type": "rect", "x": 0, "y": 196, "height": 4, "width": "=player.timeline.iterationProgress * 400" }
 ```
 
 <!-- px-check off who feeds the predefined variables, prose -->
@@ -312,8 +312,8 @@ an action acts:
 <!-- px-check off the two places a variable decides something, prose -->
 | Place | The variable decides | Written |
 |---|---|---|
-| a group's [`showOneChild`](../format/README.md#showonechild) effect | which one of the group's children is shown — the others are hidden | `"effects": { "showOneChild": { "when": { "position": "var(mood)" } } }` |
-| an action's [`when.condition`](./playback-and-triggers.md#only-at-one-step--whenflowstep) | whether the entry acts on its event — and, for an entry with no triggers, the moment it acts: when the formula turns true | `"when": { "condition": "calc(var(progress) >= 1)" }` |
+| a group's [`showOneChild`](../format/README.md#showonechild) effect | which one of the group's children is shown — the others are hidden | `"effects": { "showOneChild": { "when": { "position": "=mood" } } }` |
+| an action's [`when.condition`](./playback-and-triggers.md#only-at-one-step--whenflowstep) | whether the entry acts on its event — and, for an entry with no triggers, the moment it acts: when the formula turns true | `"when": { "condition": "=progress >= 1" }` |
 
 A face with three mouths, and a button whose loading step ends when the page says so:
 
@@ -330,7 +330,7 @@ A face with three mouths, and a button whose loading step ends when the page say
     "actions": [
       { "name": "timeline.start", "triggers": [ { "event": "load" } ] },
       { "name": "flow.goTo", "with": { "flow": "button", "step": "done" },
-        "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "calc(var(progress) >= 1)" } }
+        "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "=progress >= 1" } }
     ],
     "definitions": { "variables": {
       "mood":     { "type": "number", "defaultValue": 1, "description": "1 calm · 2 happy · 3 surprised — counted from the top mouth" },
@@ -338,7 +338,7 @@ A face with three mouths, and a button whose loading step ends when the page say
     } }
   },
   "children": [
-    { "type": "g", "id": "mouth", "effects": { "showOneChild": { "when": { "position": "var(mood)" } } },
+    { "type": "g", "id": "mouth", "effects": { "showOneChild": { "when": { "position": "=mood" } } },
       "children": [
         { "type": "circle", "cx": 100, "cy": 142, "r": 12, "fill": "#111827" },
         { "type": "path", "d": "M70,135Q100,165,130,135", "stroke": "#111827", "fill": "none" },
@@ -356,8 +356,8 @@ player.variables.set('progress', 1);    // the condition turns true: the flow `b
 - **`position`** counts the children as a layer list shows them — `1` the one drawn on top, the LAST in `children`; a
   fraction is rounded down, and a value past either end shows the top or the bottom one. The switch is sharp — no fade
   between the children.
-- **A condition is a formula that gives true or false** — `var(unlocked)`, `calc(var(progress) >= 1)`, comparisons
-  joined with `and` · `or` · `not` ([formulas](../format/README.md#bindings--varname-and-calc)). Only `true` counts.
+- **A condition is a formula that gives true or false** — `=unlocked`, `=progress >= 1`, comparisons
+  joined with `&&` · `||` · `!` ([formulas](../format/README.md#formulas)). Only `true` counts.
   It is checked on the next frame after a variable or the step changes.
 - The web player, React and Vue read both, and so does a pre-rendered SVG + JS file. React Native shows the picked
   child, and reads no `condition` yet.
@@ -399,6 +399,7 @@ The mistakes the player reports, once each — the full text is on the
 | [PX1702](../diagnostics.md#variables) | `document` | a binding does not parse |
 | [PX1703](../diagnostics.md#variables) | `usage` | a value from your code does not fit the variable's type |
 | [PX1704](../diagnostics.md#variables) | `usage` | the `variant` asked for is not in the file |
+| [PX1705](../diagnostics.md#variables) | `document` | a formula gives no value while the player runs (a wrong kind, a division by zero, an index out of range) — told once per place, never per frame |
 
 ## Accepted limits
 
@@ -407,8 +408,8 @@ The mistakes the player reports, once each — the full text is on the
 |---|---|
 | The pre-rendered `bind` (an SVG + JS export) | `player.variables` reads the file's declarations and stores values, but does not draw them — the export wrote the values in |
 | React Native | a change compiles the document again; no `cssVariables`; the predefined variables are not fed yet |
-| A formula is never delivered as CSS | operators and [functions](../format/README.md#functions) are computed by the player; `cssVariables` delivers only a bare `var(name)` |
-| Text that must literally read `var(x)` | cannot be written — it is read as a binding |
+| A formula is never delivered as CSS | operators and [functions](../format/README.md#functions) are computed by the player; `cssVariables` delivers only a bare `=name` |
+| A value that must literally start with `=` | written as a formula giving that text — `"='= 5'"`; `textContent` is always text |
 | An animated default bound to an item of a pair or a transform part | shows its first keyframe — only a whole attribute or a whole effect setting animates |
 | A rebuild while the playback is finished | comes back paused at the last frame |
 | A value set only in the page's CSS | `get()` does not see it |
@@ -456,8 +457,8 @@ What an input that edits a formula needs is exported from `@pixodesk/svg-animato
 <!-- px-check off naming rationale, prose -->
 | Name | Why |
 |---|---|
-| `"var(name)"` in place | one rule for every place — an attribute, an item of a pair, a transform part, an effect setting — where a separate map beside the value would need a new key in every kind of object, and could not name one number of a pair. The default lives once, in the declaration |
-| `calc(…)` | CSS's own word for a computed value; a formula is parsed into a tree and evaluated, never run |
+| `"=name"` in place | one rule for every place — an attribute, an item of a pair, a transform part, an effect setting — where a separate map beside the value would need a new key in every kind of object, and could not name one number of a pair. The default lives once, in the declaration |
+| `=…` | CSS's own word for a computed value; a formula is parsed into a tree and evaluated, never run |
 | `player.…` | the variables this player provides; a declared name has no dot, so the two can never collide, and new ones can be added without breaking a file |
 | `defaultSource` | like `defaultValue`, it is what the file gives when your code gives nothing — a value from code makes it irrelevant, and `reset()` brings it back |
 | `variant` / `variableVariants` | fits every use — a theme, a language, a size, an A/B pair; `theme` sounds like colours only, `mode` is taken by the control modes, `preset` by the editor's presets |

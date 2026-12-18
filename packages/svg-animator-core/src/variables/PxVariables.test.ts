@@ -13,7 +13,7 @@ import { PxDocStage } from '../format/PxDocStage';
 import { prepareDocument } from '../pipeline/PxPrepareDocument';
 import { createDiagnostics } from '../playback/PxDiagnostics';
 import { PxDiagnosticCode } from '../playback/PxDiagnosticCode';
-import { isBindingText, isVariableName, PxFormulaResultType, PxVariableBinding, renameInBinding, type PxFormulaProblem, type PxVariableValue } from './PxFormula';
+import { isBindingText, isVariableName, PxFormulaResultType, PxVariableBinding, renameInBinding, renameInFormula, type PxFormulaProblem, type PxVariableValue } from './PxFormula';
 import { collectBindingSites, formulaResultTypeOf, nodeAtPath, PX_VARIABLE_NODE_MARK, PxPredefinedVariable, resolveVariableBindings, variableValueFits } from './PxVariableBindings';
 import { PxVariablesRuntime } from './PxVariablesRuntime';
 import { untyped } from '../effects/effectTestKit';
@@ -27,7 +27,7 @@ const parse = (text: string) => {
 describe('the binding grammar — parsed into a tree, never eval', () => {
 
     it('a bare reference passes any value through', () => {
-        const b = parse('var(bg)');
+        const b = parse('=bg');
         expect(b.isFormula).toBe(false);
         expect(b.names).toEqual(['bg']);
         expect(b.evaluate(() => '#ff0')).toBe('#ff0');
@@ -37,151 +37,177 @@ describe('the binding grammar — parsed into a tree, never eval', () => {
     it('calc: + - * /, brackets, a leading minus, precedence', () => {
         const values: Record<string, number> = { x: 10, y: 4 };
         const read = (n: string) => values[n];
-        expect(parse('calc(var(x) + 5)').evaluate(read)).toBe(15);
-        expect(parse('calc(var(x) - var(y) * 2)').evaluate(read)).toBe(2);
-        expect(parse('calc((var(x) - var(y)) * 2)').evaluate(read)).toBe(12);
-        expect(parse('calc(-var(y) / 2)').evaluate(read)).toBe(-2);
-        expect(parse('calc(1.5e1 + .5)').evaluate(read)).toBe(15.5);
-        expect(parse('calc(var(x) / 0)').evaluate(read)).toBeUndefined();
-        expect(parse('calc(var(missing) + 1)').evaluate(read)).toBeUndefined();
+        expect(parse('=x + 5').evaluate(read)).toBe(15);
+        expect(parse('=x - y * 2').evaluate(read)).toBe(2);
+        expect(parse('=(x - y) * 2').evaluate(read)).toBe(12);
+        expect(parse('=-y / 2').evaluate(read)).toBe(-2);
+        expect(parse('=1.5e1 + .5').evaluate(read)).toBe(15.5);
+        expect(parse('=x / 0').evaluate(read)).toBeUndefined();
+        expect(parse('=missing + 1').evaluate(read)).toBeUndefined();
     });
 
     it('a formula reads numbers only — a string variable gives no value', () => {
-        expect(parse('calc(var(bg) + 1)').evaluate(() => '#fff')).toBeUndefined();
+        expect(parse('=bg + 1').evaluate(() => '#fff')).toBeUndefined();
     });
 
     it('prints normalised and keeps the brackets the tree needs', () => {
-        expect(parse('calc( var(x)+5 )').print()).toBe('calc(var(x) + 5)');
-        expect(parse('calc((var(a) + var(b)) * 2)').print()).toBe('calc((var(a) + var(b)) * 2)');
-        expect(parse('calc(var(a) - (var(b) - 1))').print()).toBe('calc(var(a) - (var(b) - 1))');
-        expect(parse('calc(var(a) * var(b) + 1)').print()).toBe('calc(var(a) * var(b) + 1)');
+        expect(parse('= x+5 ').print()).toBe('=x + 5');
+        expect(parse('=(a + b) * 2').print()).toBe('=(a + b) * 2');
+        expect(parse('=a - (b - 1)').print()).toBe('=a - (b - 1)');
+        expect(parse('=a * b + 1').print()).toBe('=a * b + 1');
     });
 
     it('malformed text is an error with a position — no code is run', () => {
-        expect(PxVariableBinding.parse('calc(var(x) +)').error).toMatch(/expected/);
-        expect(PxVariableBinding.parse('calc(alert(1))').error).toMatch(/expected/);
-        expect(PxVariableBinding.parse('var(1x)').error).toMatch(/not a variable name/);
-        expect(PxVariableBinding.parse('var(x) extra').error).toMatch(/unexpected/);
+        expect(PxVariableBinding.parse('=x +').error).toMatch(/expected/);
+        expect(PxVariableBinding.parse('=alert(1)').error).toMatch(/not one/);
+        expect(PxVariableBinding.parse('=1x').error).toMatch(/unexpected/);
+        expect(PxVariableBinding.parse('=x extra').error).toMatch(/unexpected/);
+    });
+
+    it('a formula starts with = and holds something (1.48); the old spellings say what to write', () => {
+        expect(PxVariableBinding.parse('x').error).toMatch(/starts with "="/);
+        expect(PxVariableBinding.parse(' =x').error).toMatch(/starts with "="/);
+        expect(PxVariableBinding.parse('=').error).toMatch(/the formula is empty/);
+        expect(PxVariableBinding.parse('=   ').error).toMatch(/the formula is empty/);
+        expect(PxVariableBinding.parse('=calc(1)').error).toMatch(/without "calc\( \)"/);
+        expect(PxVariableBinding.parse('=var(x)').error).toMatch(/without "var\( \)"/);
+        expect(PxVariableBinding.parse('=min + 1').error).toMatch(/"min" is a function/);
+        expect(PxVariableBinding.parseFormula('x + 1').binding?.print()).toBe('=x + 1');
+        expect(PxVariableBinding.parseFormula('x +').problem?.span).toEqual({ start: 3, end: 3 });
     });
 
     it('names: a declared one has no dot; predefined ones start with player.', () => {
-        expect(isVariableName('ball-Bg_2')).toBe(true);
+        expect(isVariableName('ballBg_2')).toBe(true);
         expect(isVariableName('player.pointer')).toBe(false);
-        expect(parse('var(player.pointer.x)').names).toEqual(['player.pointer.x']);
+        expect(parse('=player.pointer[0]').names).toEqual(['player.pointer']);
+    });
+
+    it('names (1.48): stricter than JS — English letters, digits, _; no JS keyword, formula word or function', () => {
+        for (const ok of ['x', '_x', 'ballBg', 'a1_b2', 'X']) expect(isVariableName(ok), ok).toBe(true);
+        for (const bad of ['ball-bg', 'a$', '$a', 'café', '1a', 'if', 'class', 'var', 'true', 'pi', 'and', 'not', 'min', 'random', 'player', 'undefined', ''])
+            expect(isVariableName(bad), bad).toBe(false);
     });
 
     it('rename rewrites the names inside a formula and leaves other text alone', () => {
-        expect(renameInBinding('calc(var(x) + var(y))', 'x', 'left')).toBe('calc(var(left) + var(y))');
-        expect(renameInBinding('var(x)', 'y', 'z')).toBe('var(x)');
+        expect(renameInBinding('=x + y', 'x', 'left')).toBe('=left + y');
+        expect(renameInBinding('=x', 'y', 'z')).toBe('=x');
         expect(renameInBinding('#fff', 'x', 'y')).toBe('#fff');
-        expect(isBindingText('var(x)')).toBe(true);
-        expect(isBindingText(' calc (1)')).toBe(true);
+        expect(renameInFormula('x+y *x', 'x', 'left')).toBe('left+y *left');          // only the names; the spacing stays
+        expect(renameInFormula('player.x + x', 'x', 'y')).toBe('player.x + y');        // a dotted name is another name
+        expect(isBindingText('=x')).toBe(true);
+        expect(isBindingText(' =x')).toBe(false);                                       // = must be the first character
+        expect(isBindingText('calc(1)')).toBe(false);
+        expect(isBindingText('var(x)')).toBe(false);
         expect(isBindingText('red')).toBe(false);
     });
 });
 
-describe('calc(…) — comparisons, and · or · not, a choice, text and true / false (2026-11-24)', () => {
+describe('=… — comparisons, and · or · not, a choice, text and true / false (2026-11-24)', () => {
     const values = new Map<string, PxVariableValue>([['x', 10], ['y', 4], ['on', true], ['off', false], ['mode', 'dark'], ['bg', '#fff'], ['at', [1, 2]]]);
     const read = (name: string) => values.get(name);
     const value = (text: string) => parse(text).evaluate(read);
 
     it('comparisons read two numbers and give true or false', () => {
-        expect(value('calc(var(x) > var(y))')).toBe(true);
-        expect(value('calc(var(x) < var(y))')).toBe(false);
-        expect(value('calc(var(x) >= 10)')).toBe(true);
-        expect(value('calc(var(x) <= 9.5)')).toBe(false);
-        expect(value('calc(var(mode) > 1)')).toBeUndefined();
+        expect(value('=x > y')).toBe(true);
+        expect(value('=x < y')).toBe(false);
+        expect(value('=x >= 10')).toBe(true);
+        expect(value('=x <= 9.5')).toBe(false);
+        expect(value('=mode > 1')).toBeUndefined();
     });
 
     it('== and != compare two of one kind — numbers, text, true-or-false; never lists, never two kinds', () => {
-        expect(value('calc(var(x) == 10)')).toBe(true);
-        expect(value('calc(var(x) != 10)')).toBe(false);
-        expect(value("calc(var(mode) == 'dark')")).toBe(true);
-        expect(value("calc(var(mode) != 'dark')")).toBe(false);
-        expect(value('calc(var(on) == true)')).toBe(true);
-        expect(value("calc(var(x) == '10')")).toBeUndefined();
-        expect(value('calc(var(at) == var(at))')).toBeUndefined();
+        expect(value('=x == 10')).toBe(true);
+        expect(value('=x != 10')).toBe(false);
+        expect(value("=mode == 'dark'")).toBe(true);
+        expect(value("=mode != 'dark'")).toBe(false);
+        expect(value('=on == true')).toBe(true);
+        expect(value("=x == '10'")).toBeUndefined();
+        expect(value('=at == at')).toBeUndefined();
     });
 
     it('and · or · not read true-or-false; the right side is read only when the left one does not decide', () => {
-        expect(value('calc(var(on) and var(off))')).toBe(false);
-        expect(value('calc(var(on) or var(off))')).toBe(true);
-        expect(value('calc(not var(on))')).toBe(false);
-        expect(value('calc(var(off) and var(missing))')).toBe(false);
-        expect(value('calc(var(on) or var(missing))')).toBe(true);
-        expect(value('calc(var(on) and var(missing))')).toBeUndefined();
-        expect(value('calc(var(x) and var(on))')).toBeUndefined();
-        expect(value('calc(not var(x))')).toBeUndefined();
+        expect(value('=on && off')).toBe(false);
+        expect(value('=on || off')).toBe(true);
+        expect(value('=!on')).toBe(false);
+        expect(value('=off && missing')).toBe(false);
+        expect(value('=on || missing')).toBe(true);
+        expect(value('=on && missing')).toBeUndefined();
+        expect(value('=x && on')).toBeUndefined();
+        expect(value('=!x')).toBeUndefined();
     });
 
     it('the levels: product, sum, comparison, equality, not, and, or, the choice', () => {
-        expect(value('calc(1 + 2 * 3 > 6 or false)')).toBe(true);
-        expect(value('calc(not var(x) > 5 and var(on))')).toBe(false);          // not (x > 5), then and
-        expect(value('calc(var(x) > 5 == var(on))')).toBe(true);                // (x > 5) == on
-        expect(value('calc(var(off) or var(on) and var(off))')).toBe(false);    // or is the loosest
-        expect(value('calc(var(x) > 5 ? var(x) - 5 : 0)')).toBe(5);
+        expect(value('=1 + 2 * 3 > 6 || false')).toBe(true);
+        expect(value('=!(x > 5) && on')).toBe(false);          // not (x > 5), then and
+        expect(value('=x > 5 == on')).toBe(true);                // (x > 5) == on
+        expect(value('=off || on && off')).toBe(false);    // or is the loosest
+        expect(value('=x > 5 ? x - 5 : 0')).toBe(5);
     });
 
     it('a choice gives one of two values of any kind, and reads only the one it picks', () => {
-        expect(value('calc(var(on) ? 10 : 20)')).toBe(10);
-        expect(value('calc(var(off) ? 10 : 20)')).toBe(20);
-        expect(value('calc(var(off) ? 1 : var(x) > 5 ? 2 : 3)')).toBe(2);
-        expect(value("calc(var(mode) == 'dark' ? '#000' : var(bg))")).toBe('#000');
-        expect(value("calc(var(mode) == 'light' ? '#000' : var(bg))")).toBe('#fff');
-        expect(value('calc(var(on) ? var(at) : var(at))')).toEqual([1, 2]);
-        expect(value('calc(var(on) ? 1 : var(missing) + 1)')).toBe(1);
-        expect(value('calc(var(x) ? 1 : 2)')).toBeUndefined();                  // a number is not true-or-false
+        expect(value('=on ? 10 : 20')).toBe(10);
+        expect(value('=off ? 10 : 20')).toBe(20);
+        expect(value('=off ? 1 : x > 5 ? 2 : 3')).toBe(2);
+        expect(value("=mode == 'dark' ? '#000' : bg")).toBe('#000');
+        expect(value("=mode == 'light' ? '#000' : bg")).toBe('#fff');
+        expect(value('=on ? at : at')).toEqual([1, 2]);
+        expect(value('=on ? 1 : missing + 1')).toBe(1);
+        expect(value('=x ? 1 : 2')).toBeUndefined();                  // a number is not true-or-false
     });
 
     it('text stands in single quotes; a quote or a backslash inside follows a backslash', () => {
-        expect(value("calc('it\\'s')")).toBe("it's");
-        expect(parse("calc('a\\\\b' == 'a\\\\b')").evaluate(read)).toBe(true);
-        expect(parse("calc( 'it\\'s'=='x' )").print()).toBe("calc('it\\'s' == 'x')");
+        expect(value("='it\\'s'")).toBe("it's");
+        expect(parse("='a\\\\b' == 'a\\\\b'").evaluate(read)).toBe(true);
+        expect(parse("= 'it\\'s'=='x' ").print()).toBe("='it\\'s' == 'x'");
     });
 
     it('prints normalised and keeps exactly the brackets the tree needs', () => {
         const same = (text: string) => expect(parse(text).print()).toBe(text);
-        expect(parse('calc( var(x)>1?2:3 )').print()).toBe('calc(var(x) > 1 ? 2 : 3)');
-        same('calc((var(a) or var(b)) and var(c))');
-        same('calc(var(a) or var(b) and var(c))');
-        same('calc(not (var(a) and var(b)))');
-        same('calc(not var(a) > 1)');
-        same('calc((not var(a)) == var(b))');
-        same('calc(-(var(a) + 1))');
-        same('calc(-var(a) * 2)');
-        same('calc((var(a) ? 1 : 2) + 1)');
-        same('calc(var(a) ? 1 : var(b) ? 2 : 3)');
-        same('calc((var(a) ? var(b) : var(c)) ? 1 : 2)');
-        same('calc(var(a) ? (var(b) ? 1 : 2) : 3)');
-        same('calc(var(a) < var(b) == var(c) < var(d))');
-        same('calc(var(a) == (var(b) == var(c)))');
-        expect(parse('calc((var(a) == var(b)) == var(c))').print()).toBe('calc(var(a) == var(b) == var(c))');
-        expect(parse('calc(not not true)').print()).toBe('calc(not not true)');
+        expect(parse('= x>1?2:3 ').print()).toBe('=x > 1 ? 2 : 3');
+        same('=(a || b) && c');
+        same('=a || b && c');
+        same('=!(a && b)');
+        same('=!(a > 1)');
+        same('=!a == b');                                                // as JS: ! holds tighter than ==
+        same('=-(a + 1)');
+        same('=-a * 2');
+        same('=(a ? 1 : 2) + 1');
+        same('=a ? 1 : b ? 2 : 3');
+        same('=(a ? b : c) ? 1 : 2');
+        same('=a ? (b ? 1 : 2) : 3');
+        same('=a < b == c < d');
+        same('=a == (b == c)');
+        expect(parse('=(a == b) == c').print()).toBe('=a == b == c');
+        expect(parse('=!(!true)').print()).toBe('=!!true');
     });
 
     it('what is printed parses back to the same text', () => {
-        for (const text of ["calc(var(a) > 1 and not var(b) or var(c) == 'x')", 'calc(-(var(a) - -var(b)) / (2 + var(c)))',
-            'calc(var(a) ? var(b) > 1 ? 1 : 2 : 3)', 'calc((var(a) < 1) == (var(b) >= 2) != false)']) {
+        for (const text of ["=a > 1 && !b || c == 'x'", '=-(a - -b) / (2 + c)',
+            '=a ? b > 1 ? 1 : 2 : 3', '=(a < 1) == (b >= 2) != false']) {
             const once = parse(text).print();
             expect(parse(once).print()).toBe(once);
         }
     });
 
     it('another language\'s operator is an error that says what to write', () => {
-        expect(PxVariableBinding.parse('calc(var(a) && var(b))').error).toMatch(/write "and"/);
-        expect(PxVariableBinding.parse('calc(var(a) || var(b))').error).toMatch(/write "or"/);
-        expect(PxVariableBinding.parse('calc(!var(a))').error).toMatch(/write "not"/);
-        expect(PxVariableBinding.parse('calc(var(a) = 1)').error).toMatch(/write "=="/);
-        expect(PxVariableBinding.parse('calc(var(a) == "x")').error).toMatch(/single quotes/);
-        expect(PxVariableBinding.parse("calc(var(a) == 'x)").error).toMatch(/not closed/);
-        expect(PxVariableBinding.parse('calc(var(a) < var(b) < var(c))').error).toMatch(/expected/);
-        expect(PxVariableBinding.parse('calc(var(a) ? 1)').error).toMatch(/":" expected/);
-        expect(PxVariableBinding.parse('calc(nota)').error).toMatch(/expected/);
+        expect(PxVariableBinding.parse('=a and b').error).toMatch(/write "&&", not "and"/);
+        expect(PxVariableBinding.parse('=a or b').error).toMatch(/write "\|\|", not "or"/);
+        expect(PxVariableBinding.parse('=not a').error).toMatch(/write "!", not "not"/);
+        expect(PxVariableBinding.parse('=a & b').error).toMatch(/write "&&"/);
+        expect(PxVariableBinding.parse('=a | b').error).toMatch(/write "\|\|"/);
+        expect(PxVariableBinding.parse('=a = 1').error).toMatch(/write "==" to compare/);
+        expect(PxVariableBinding.parse('=a === 1').error).toMatch(/write "==", not "==="/);
+        expect(PxVariableBinding.parse('=a !== 1').error).toMatch(/write "!=", not "!=="/);
+        expect(PxVariableBinding.parse('=a == "x"').error).toMatch(/single quotes/);
+        expect(PxVariableBinding.parse("=a == 'x").error).toMatch(/not closed/);
+        expect(PxVariableBinding.parse('=a < b < c').error).toMatch(/expected/);
+        expect(PxVariableBinding.parse('=a ? 1').error).toMatch(/":" expected/);
+        expect(PxVariableBinding.parse('=nota').binding?.names).toEqual(['nota']);      // a name may start with a word
     });
 
     it('rename reaches every part of the new nodes', () => {
-        expect(renameInBinding("calc(not var(x) > 1 ? var(x) : var(y) == 'x')", 'x', 'left')).toBe("calc(not var(left) > 1 ? var(left) : var(y) == 'x')");
-        expect(parse('calc(var(a) and var(b) ? var(c) : var(d))').names).toEqual(['a', 'b', 'c', 'd']);
+        expect(renameInBinding("=!(x > 1) ? x : y == 'x'", 'x', 'left')).toBe("=!(left > 1) ? left : y == 'x'");
+        expect(parse('=a && b ? c : d').names).toEqual(['a', 'b', 'c', 'd']);
     });
 
     it('the kind of the result is told without evaluating — and what is wrong, operator by operator', () => {
@@ -189,25 +215,25 @@ describe('calc(…) — comparisons, and · or · not, a choice, text and true /
             ['bg', PxFormulaResultType.string], ['at', PxFormulaResultType.list]]);
         const check = (text: string) => { const problems: Array<PxFormulaProblem> = []; const kind = parse(text).resultType(n => kinds.get(n), problems); return { kind, problems: problems.map(p => p.message) }; };
 
-        expect(check('calc(var(x) + 1)')).toEqual({ kind: 'number', problems: [] });
-        expect(check('calc(var(x) > 1)')).toEqual({ kind: 'boolean', problems: [] });
-        expect(check('calc(not var(on) or var(x) == 2)')).toEqual({ kind: 'boolean', problems: [] });
-        expect(check("calc(var(on) ? var(bg) : '#000')")).toEqual({ kind: 'string', problems: [] });
-        expect(check('calc(var(on) ? var(at) : var(at))')).toEqual({ kind: 'list', problems: [] });
-        expect(check('var(bg)')).toEqual({ kind: 'string', problems: [] });
+        expect(check('=x + 1')).toEqual({ kind: 'number', problems: [] });
+        expect(check('=x > 1')).toEqual({ kind: 'boolean', problems: [] });
+        expect(check('=!on || x == 2')).toEqual({ kind: 'boolean', problems: [] });
+        expect(check("=on ? bg : '#000'")).toEqual({ kind: 'string', problems: [] });
+        expect(check('=on ? at : at')).toEqual({ kind: 'list', problems: [] });
+        expect(check('=bg')).toEqual({ kind: 'string', problems: [] });
         // an unknown name: the kind cannot be told, and it is not this check's problem
-        expect(check('calc(var(nope) + 1)')).toEqual({ kind: 'number', problems: [] });
-        expect(check('calc(var(on) ? var(nope) : var(nope))')).toEqual({ kind: undefined, problems: [] });
+        expect(check('=nope + 1')).toEqual({ kind: 'number', problems: [] });
+        expect(check('=on ? nope : nope')).toEqual({ kind: undefined, problems: [] });
 
-        expect(check('calc(var(bg) + 1)').problems).toEqual(['var(bg) is text — "+" in a formula reads numbers']);
-        expect(check('calc(var(x) and var(on))').problems).toEqual(['var(x) is a number — "and" in a formula reads true or false']);
-        expect(check('calc(not var(x))').problems).toEqual(['var(x) is a number — "not" in a formula reads true or false']);
-        expect(check('calc(-var(on))').problems).toEqual(['var(on) is true or false — "-" in a formula reads numbers']);
-        expect(check('calc(var(x) ? 1 : 2)').problems).toEqual(['var(x) is a number — "?" in a formula reads true or false']);
-        expect(check("calc(var(on) ? 1 : 'a')").problems).toEqual(["1 is a number, 'a' is text — \"? :\" in a formula gives two values of one kind"]);
-        expect(check('calc(var(x) == var(bg))').problems).toEqual(['var(x) is a number, var(bg) is text — "==" in a formula compares two of one kind']);
-        expect(check('calc(var(at) != var(at))').problems).toEqual(['"!=" in a formula does not compare lists']);
-        expect(check('calc((var(x) > 1) + 1)').problems).toEqual(['var(x) > 1 is true or false — "+" in a formula reads numbers']);
+        expect(check('=bg + 1').problems).toEqual(['bg is text — "+" in a formula reads numbers']);
+        expect(check('=x && on').problems).toEqual(['x is a number — "&&" in a formula reads true or false']);
+        expect(check('=!x').problems).toEqual(['x is a number — "!" in a formula reads true or false']);
+        expect(check('=-on').problems).toEqual(['on is true or false — "-" in a formula reads numbers']);
+        expect(check('=x ? 1 : 2').problems).toEqual(['x is a number — "?" in a formula reads true or false']);
+        expect(check("=on ? 1 : 'a'").problems).toEqual(["1 is a number, 'a' is text — \"? :\" in a formula gives two values of one kind"]);
+        expect(check('=x == bg').problems).toEqual(['x is a number, bg is text — "==" in a formula compares two of one kind']);
+        expect(check('=at != at').problems).toEqual(['"!=" in a formula does not compare lists']);
+        expect(check('=(x > 1) + 1').problems).toEqual(['x > 1 is true or false — "+" in a formula reads numbers']);
     });
 
     it('a declared type gives a formula one of the four kinds', () => {
@@ -224,7 +250,7 @@ describe('calc(…) — comparisons, and · or · not, a choice, text and true /
         if (!defs?.variables) throw new Error('fixture');
         defs.variables['big'] = { type: 'boolean', defaultValue: true };
         defs.variables['mode'] = { type: 'string', defaultValue: 'dark' };
-        doc.children = [untyped<PxNode>({ type: 'circle', r: 'calc(var(big) ? var(size) * 2 : var(size))', fill: "calc(var(mode) == 'dark' ? '#000' : var(bg))" })];
+        doc.children = [untyped<PxNode>({ type: 'circle', r: '=big ? size * 2 : size', fill: "=mode == 'dark' ? '#000' : bg" })];
         expect(validateDocument(doc).findings).toEqual([]);
 
         const defaults = new Map<string, PxVariableValue>([['big', true], ['mode', 'dark'], ['size', 40], ['bg', '#2a7fff']]);
@@ -233,8 +259,8 @@ describe('calc(…) — comparisons, and · or · not, a choice, text and true /
         defaults.set('big', false); defaults.set('mode', 'light');
         expect(resolveVariableBindings(doc, collectBindingSites(doc), { read: name => defaults.get(name) }).children?.[0]).toMatchObject({ r: 40, fill: '#2a7fff' });
 
-        doc.children = [untyped<PxNode>({ type: 'circle', r: 'calc(var(bg) > 1 ? 1 : 2)' })];
-        expect(validateDocument(doc).findings.map(f => f.reason)).toEqual([expect.stringContaining('var(bg) is text — ">" in a formula reads numbers')]);
+        doc.children = [untyped<PxNode>({ type: 'circle', r: '=bg > 1 ? 1 : 2' })];
+        expect(validateDocument(doc).findings.map(f => f.reason)).toEqual([expect.stringContaining('bg is text — ">" in a formula reads numbers')]);
     });
 });
 
@@ -256,9 +282,9 @@ function card(): PxDocument {
             },
         },
         children: [
-            { type: 'circle', id: 'c', r: 'var(size)', fill: 'var(bg)', transform: { translate: ['calc(var(x) + 5)', 60] } },
-            { type: 'rect', width: 10, height: 10, effects: { repeater: { copies: 'var(count)', translate: [20, 0] } } },
-            { type: 'circle', r: 5, style: { fill: 'var(bg)' } },
+            { type: 'circle', id: 'c', r: '=size', fill: '=bg', transform: { translate: ['=x + 5', 60] } },
+            { type: 'rect', width: 10, height: 10, effects: { repeater: { copies: '=count', translate: [20, 0] } } },
+            { type: 'circle', r: 5, style: { fill: '=bg' } },
         ],
     });
 }
@@ -276,8 +302,8 @@ describe('where a document reads its variables', () => {
 
     it('never inside animate / keyframes, never in meta or structural keys', () => {
         const doc: PxDocument = {
-            type: 'svg', id: 'var(x)',
-            children: [{ type: 'circle', meta: { label: 'var(x)' }, animate: { fill: { keyframes: [{ time: 0, value: 'var(x)' }] } } }],
+            type: 'svg', id: '=x',
+            children: [{ type: 'circle', meta: { label: '=x' }, animate: { fill: { keyframes: [{ time: 0, value: '=x' }] } } }],
         };
         expect(collectBindingSites(doc)).toEqual([]);
     });
@@ -292,7 +318,7 @@ describe('the document with the values written in', () => {
         const out = resolveVariableBindings(doc, sites, { read: n => values.get(n) });
         expect(nodeAtPath(out, [0])).toMatchObject({ r: 50, fill: 'red', transform: { translate: [15, 60] } });
         expect(nodeAtPath(out, [1])?.effects).toEqual({ repeater: { copies: 4, translate: [20, 0] } });
-        expect(nodeAtPath(doc, [0])?.['r']).toBe('var(size)');
+        expect(nodeAtPath(doc, [0])?.['r']).toBe('=size');
         expect(out.animator).toBe(doc.animator);
     });
 
@@ -356,8 +382,8 @@ describe('validation — a document with bindings validates; the bindings are ch
         defs.variables['bad'] = { type: 'number', defaultValue: 'x' };
         defs.variableVariants['foggyDay'] = { bg: 7, nope: 1 };
         doc.children = [
-            { type: 'circle', r: 'var(nope)', cx: 'calc(var(size) +)', cy: 'calc(var(bg) + 1)',
-                fill: 'var(bg)', animate: { fill: { keyframes: [{ time: 0, value: '#000' }] } } },
+            { type: 'circle', r: '=nope', cx: '=size +', cy: '=bg + 1',
+                fill: '=bg', animate: { fill: { keyframes: [{ time: 0, value: '#000' }] } } },
         ];
         const reasons = validateDocument(doc).findings.map(f => f.reason);
         expect(reasons).toEqual(expect.arrayContaining([
@@ -368,6 +394,54 @@ describe('validation — a document with bindings validates; the bindings are ch
             expect.stringContaining('does not fit the type "number"'),
             expect.stringContaining('does not fit the type "color"'),
         ]));
+    });
+});
+
+describe('=… — lists, an item by index, % (1.48: a subset of JS)', () => {
+    const values = new Map<string, PxVariableValue>([['dragging', true], ['still', false], ['player.pointer', [30, 40]], ['i', 1], ['bg', '#fff']]);
+    const read = (name: string) => values.get(name);
+    const value = (text: string) => parse(text).evaluate(read);
+    const kinds = new Map<string, PxFormulaResultType>([['dragging', PxFormulaResultType.boolean], ['player.pointer', PxFormulaResultType.list],
+        ['i', PxFormulaResultType.number], ['bg', PxFormulaResultType.string]]);
+    const problems = (text: string) => { const out: Array<PxFormulaProblem> = []; parse(text).resultType(n => kinds.get(n), out); return out.map(p => p.message); };
+
+    it('the four owner examples', () => {
+        expect(value('=[10, 10]')).toEqual([10, 10]);
+        expect(value('=player.pointer')).toEqual([30, 40]);
+        expect(value('=[player.pointer[0] + 10, player.pointer[1] + 10]')).toEqual([40, 50]);
+        expect(value('=dragging ? player.pointer : [0, 0]')).toEqual([30, 40]);
+        expect(value('=still ? player.pointer : [0, 0]')).toEqual([0, 0]);
+    });
+
+    it('an index reads as JS: a whole number in range, else no value', () => {
+        expect(value('=player.pointer[i]')).toBe(40);
+        expect(value('=[5, 6, 7][2]')).toBe(7);
+        expect(value('=player.pointer[2]')).toBeUndefined();
+        expect(value('=player.pointer[-1]')).toBeUndefined();
+        expect(value('=player.pointer[0.5]')).toBeUndefined();
+        expect(value('=i[0]')).toBeUndefined();
+        expect(value('=[]')).toEqual([]);
+    });
+
+    it('a list holds numbers; the kinds are told without evaluating', () => {
+        expect(problems('=[1, bg]')).toEqual(['bg is text — "[]" in a formula reads numbers']);
+        expect(problems('=i[0]')).toEqual(['i is a number — "[]" in a formula reads lists of numbers']);
+        expect(problems('=player.pointer[dragging]')).toEqual(['dragging is true or false — "[]" in a formula reads numbers']);
+        expect(parse('=[1, 2][0] + player.pointer[1]').resultType(n => kinds.get(n))).toBe(PxFormulaResultType.number);
+        expect(value('=[1, bg]')).toBeUndefined();
+    });
+
+    it('% is JS: the remainder with the sign of the left side; mod() keeps the divisor\'s', () => {
+        expect(value('=7 % 3')).toBe(1);
+        expect(value('=-1 % 3')).toBe(-1);
+        expect(value('=mod(-1, 3)')).toBe(2);
+        expect(value('=1 % 0')).toBeUndefined();
+        expect(value('=2 + 7 % 3 * 2')).toBe(4);                  // % holds as tightly as * and /
+    });
+
+    it('prints lists and indexes, and parses them back', () => {
+        for (const text of ['=[a + 1, b[0]]', '=(a ? b : c)[1]', '=[1, 2][i % 2]', '=-a[0]', '=!b[0]']) expect(parse(text).print()).toBe(text);
+        expect(renameInFormula('[x[0], x]', 'x', 'p')).toBe('[p[0], p]');
     });
 });
 
@@ -384,9 +458,9 @@ describe('one player\'s runtime', () => {
         rt.api.reset('bg');
         expect(rt.api.get('bg')).toBe('green');
         expect(rt.api.get('spot')).toEqual([40, 40]);             // before the pointer first moves: the default
+        expect(rt.api.get(PxPredefinedVariable.pointer)).toEqual([200, 100]);   // a predefined default: the viewBox centre
         rt.setPredefined(PxPredefinedVariable.pointer, [7, 8]);
         expect(rt.api.get('spot')).toEqual([7, 8]);               // its default source
-        expect(rt.api.get(PxPredefinedVariable.pointerX)).toBe(200);   // a predefined default: the viewBox centre
     });
 
     it('setVariables sets the named ones in one change; getAll / getKeys list the declared ones', () => {
@@ -462,13 +536,52 @@ describe('one player\'s runtime', () => {
 });
 
 describe('the spelling: var(…) (2026-11-24; variable(…) until then)', () => {
-    it('var(name) and calc(…) are bindings; CSS\'s own var(--x) is not — it passes through as text', () => {
-        expect(isBindingText('var(size)')).toBe(true);
-        expect(isBindingText('calc(var(size) * 2)')).toBe(true);
+    it('name and =… are bindings; CSS\'s own var(--x) is not — it passes through as text', () => {
+        expect(isBindingText('=size')).toBe(true);
+        expect(isBindingText('=size * 2')).toBe(true);
         expect(isBindingText('var(--brand)')).toBe(false);
         expect(isBindingText(' var( --brand, red)')).toBe(false);
-        expect(PxVariableBinding.parse('calc(var(x) + 1)').binding?.print()).toBe('calc(var(x) + 1)');
+        expect(PxVariableBinding.parse('=x + 1').binding?.print()).toBe('=x + 1');
         // the old spelling is plain text now (no conversion — nothing was published with it)
         expect(isBindingText('variable(size)')).toBe(false);
+    });
+});
+
+describe('1.48 — text stays text, names unique ignoring case, a formula with no value told once', () => {
+
+    it('textContent is never a formula — a text that starts with = is text', () => {
+        const doc = card();
+        doc.children = [untyped<PxNode>({ type: 'text', textContent: '=size', fill: '=bg' })];
+        expect(collectBindingSites(doc).map(s => s.keyPath.join('.'))).toEqual(['fill']);
+    });
+
+    it('two variables whose names differ only in letter case are a finding', () => {
+        const doc = card();
+        const variables = doc.animator?.definitions?.variables;
+        if (!variables) throw new Error('fixture');
+        variables['BG'] = { type: 'color', defaultValue: '#000' };
+        expect(validateDocument(doc).findings.map(f => f.reason)).toContain('"BG" differs from "bg" only in letter case');
+    });
+
+    it('a name that is not a variable name is a finding — a JS keyword, a hyphen', () => {
+        const doc = card();
+        const variables = doc.animator?.definitions?.variables;
+        if (!variables) throw new Error('fixture');
+        variables['if'] = { type: 'number', defaultValue: 1 };
+        variables['side-gap'] = { type: 'number', defaultValue: 1 };
+        expect(validateDocument(doc).findings.filter(f => /is not a variable name/.test(f.reason)).length).toBe(2);
+    });
+
+    it('a formula that gives no value while the player runs is told ONCE per place, never per frame', () => {
+        const doc = card();
+        doc.children = [untyped<PxNode>({ type: 'circle', r: '=size / (count - 3)', cx: '=size / (count - 3)' })];
+        const codes: Array<number> = [];
+        const rt = new PxVariablesRuntime(doc, undefined, createDiagnostics({ onWarning: d => codes.push(d.code) }, '[test]'));
+        for (let frame = 0; frame < 5; frame++) rt.resolvedDocument(false);
+        expect(codes.filter(c => c === PxDiagnosticCode.variableNoValue)).toEqual([PxDiagnosticCode.variableNoValue, PxDiagnosticCode.variableNoValue]);
+        rt.api.set('count', 4);
+        rt.api.set('count', 3);
+        rt.resolvedDocument(false);
+        expect(codes.filter(c => c === PxDiagnosticCode.variableNoValue).length).toBe(2);   // once for the player's life
     });
 });

@@ -26,7 +26,7 @@ import { PxDiagnosticKind, type PxDiagnostics } from '../playback/PxDiagnostics'
 import { deepEquals } from '../util/PxDeepEquals';
 import { isVariableName, type PxVariableValue } from './PxFormula';
 import {
-    collectBindingSites, cssDeliverableKey, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, nodeAtPath,
+    bindingPlaceOf, collectBindingSites, cssDeliverableKey, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, nodeAtPath,
     predefinedVariableOf, PxPredefinedVariable, resolveVariableBindings, variableValueFits, viewBoxCenterOf, type PxBindingSite,
 } from './PxVariableBindings';
 
@@ -91,6 +91,8 @@ export class PxVariablesRuntime {
 
     private readonly source: PxDocument;
     private readonly definitions = new Map<string, PxVariableDefinition>();
+    /** The places whose formula gave no value — each reported once (1.48). */
+    private readonly noValuePlaces = new Set<string>();
     private readonly variants = new Map<string, ReadonlyMap<string, unknown>>();
     private readonly host = new Map<string, PxVariableValue>();
     private readonly live = new Map<string, PxVariableValue>();
@@ -238,7 +240,18 @@ export class PxVariablesRuntime {
             cssPropertyOf: name => this.cssPropertyOf(name),
             animatedValueOf: name => this.animatedValueOf(name),
             markDirectWriteNodes,
+            onValue: (site, value) => this.noteValue(site, value),
         });
+    }
+
+    /** Notes the value a formula gave: none is reported once per place for the player's life — never per frame (1.48).
+     *  A formula naming an unknown variable was reported when the player was made (1701), so it is not told again. */
+    noteValue(site: PxBindingSite, value: PxVariableValue | undefined): void {
+        if (value !== undefined || !site.binding || !site.binding.names.every(name => this.isKnown(name))) return;
+        const place = bindingPlaceOf(site);
+        if (this.noValuePlaces.has(place)) return;
+        this.noValuePlaces.add(place);
+        this.diag?.warn(PxDiagnosticKind.document, PxDiagnosticCode.variableNoValue, site.text);
     }
 
     /** The source (version-migrated) node at a path. */

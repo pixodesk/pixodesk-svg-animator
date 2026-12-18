@@ -291,6 +291,7 @@
   "onPlayingChange",
   "onProblems",
   "onReady",
+  "onValue",
   "onWarning",
   "onlyInA",
   "onlyInB",

@@ -77,8 +77,8 @@ export type { PxUnit, PxUnitPlan, PxPlannedStep, PxAttributeClaim, PxRunLists } 
 export { PxVariablesRuntime, applyVariablesProp } from './variables/PxVariablesRuntime';
 export type { PxVariableChanges } from './variables/PxVariablesRuntime';
 export { PxVariableBinding, PxFormulaNode, PxFormulaNumber, PxFormulaBoolean, PxFormulaText, PxFormulaVariable, PxFormulaNegate, PxFormulaNot, PxFormulaBinary, PxFormulaChoice,
-    PxFormulaConstant, PxFormulaCall, PxFormulaOperator, PxFormulaResultType, PxFormulaTokenKind, formulaTokens, formulaResultTypeOfValue, renameInBinding,
-    isVariableReadName, isConditionTrue } from './variables/PxFormula';
+    PxFormulaConstant, PxFormulaCall, PxFormulaList, PxFormulaIndex, PxFormulaOperator, PxFormulaResultType, PxFormulaTokenKind, formulaTokens,
+    formulaResultTypeOfValue, renameInBinding, renameInFormula, isVariableReadName, isConditionTrue, variableNameKey, PX_FORMULA_MARK } from './variables/PxFormula';
 export type { PxVariableBindingParseResult, PxVariableReader, PxFormulaTypeReader, PxFormulaProblem, PxFormulaSpan, PxFormulaToken } from './variables/PxFormula';
 // The functions of a formula (1.45) — one table: the parser, the kind check, an editor's hints
 export { PX_FORMULA_FUNCTIONS, PX_RANDOM_BASE_VARIABLE, PxFormulaFunctionName, formulaFunctionOf, formulaFunctionForms, formulaFunctionParamAt,

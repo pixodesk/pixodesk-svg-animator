@@ -65,7 +65,7 @@ describe('when.condition (1.33)', () => {
         });
         // unlocked → done; progress at 1 → loading; neither — idle stays, finished. The file starts on load: its first step plays
         const start: PxActions[number] = { name: 'timeline.start', triggers: [{ event: 'load' }] };
-        const branches = [start, atIdleEnd('done', 'var(unlocked)'), atIdleEnd('loading', 'calc(var(progress) >= 1)')];
+        const branches = [start, atIdleEnd('done', '=unlocked'), atIdleEnd('loading', '=progress >= 1')];
         const neither = createSvgAnimationPlayer({ document: doc(branches), container: '#box' });
         vi.advanceTimersByTime(1300);
         expect(neither.flow.get()).toBe('idle');
@@ -94,7 +94,7 @@ describe('when.condition (1.33)', () => {
     it('a trigger is heard only while its condition is true', () => {
         const api = createSvgAnimationPlayer({ container: '#box', document: doc([
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
-            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, triggers: [{ event: 'click' }], when: { condition: 'var(unlocked)' } },
+            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, triggers: [{ event: 'click' }], when: { condition: '=unlocked' } },
         ]) });
         frames();
         click();
@@ -111,7 +111,7 @@ describe('when.condition (1.33)', () => {
         const api = createSvgAnimationPlayer({ container: '#box', document: doc([
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
             { name: 'flow.goTo', with: { flow: 'f', step: 'loading' }, triggers: [{ event: 'click' }] },
-            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { flowStep: { flow: 'f', step: 'loading' }, condition: 'calc(var(progress) >= 1)' } },
+            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { flowStep: { flow: 'f', step: 'loading' }, condition: '=progress >= 1' } },
         ]) });
         frames();
         // true while the flow is elsewhere — nothing yet
@@ -128,7 +128,7 @@ describe('when.condition (1.33)', () => {
         const api = createSvgAnimationPlayer({ container: '#box', document: doc([
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
             { name: 'flow.goTo', with: { flow: 'f', step: 'loading' }, triggers: [{ event: 'click' }] },
-            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { flowStep: { flow: 'f', step: 'loading' }, condition: 'calc(var(progress) >= 1)' } },
+            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { flowStep: { flow: 'f', step: 'loading' }, condition: '=progress >= 1' } },
         ]) });
         frames();
         click();
@@ -144,7 +144,7 @@ describe('when.condition (1.33)', () => {
     it('true when the player starts: it acts once', () => {
         const api = createSvgAnimationPlayer({ container: '#box', document: doc([
             { name: 'timeline.start', triggers: [{ event: 'load' }] },
-            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { condition: 'calc(1 > 0)' } },
+            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { condition: '=1 > 0' } },
         ]) });
         frames();
         expect(api.flow.get()).toEqual('done');
@@ -153,8 +153,8 @@ describe('when.condition (1.33)', () => {
     it('two entries always true cannot spin — one move per frame', () => {
         const changes: Array<string> = [];
         const api = createSvgAnimationPlayer({ container: '#box', onFlowStepChange: step => changes.push(step), document: doc([
-            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { flowStep: { flow: 'f', step: 'idle' }, condition: 'calc(1 > 0)' } },
-            { name: 'flow.goTo', with: { flow: 'f', step: 'idle' }, when: { flowStep: { flow: 'f', step: 'done' }, condition: 'calc(1 > 0)' } },
+            { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { flowStep: { flow: 'f', step: 'idle' }, condition: '=1 > 0' } },
+            { name: 'flow.goTo', with: { flow: 'f', step: 'idle' }, when: { flowStep: { flow: 'f', step: 'done' }, condition: '=1 > 0' } },
         ]) });
         vi.advanceTimersByTime(160);   // about ten frames
         expect(changes.length).toBeGreaterThan(1);
@@ -170,7 +170,7 @@ describe('when.condition (1.33)', () => {
                 timelines: [{ engine: 'js', outTime: 2000, segments: [{ name: 'idle', inTime: 0, outTime: 1000 }, { name: 'done', inTime: 1000, outTime: 2000 }] }],
                 definitions: { variables: { unlocked: { type: 'boolean', defaultValue: false } } },
                 flows: [{ name: 'f', steps: [{ name: 'idle', segment: 'idle' }, { name: 'done', segment: 'done' }] }],
-                actions: [{ name: 'flow.goTo', with: { flow: 'f', step: 'done' }, triggers: [{ event: 'click' }], when: { condition: 'var(unlocked)' } }],
+                actions: [{ name: 'flow.goTo', with: { flow: 'f', step: 'done' }, triggers: [{ event: 'click' }], when: { condition: '=unlocked' } }],
             },
         };
         const api = createPrerenderedAnimator({ document: pre });
