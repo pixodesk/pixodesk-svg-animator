@@ -1151,6 +1151,20 @@ describe('1.44 (2026-12-09) — Show one child counts from the top: `when.positi
         animator.bindings = [{ element: '#pic', animateWith: [], showOneChild: { when: { position: 2 } } }];
         expect(downgradeWireDocument(bound, { a: 1, b: 43, c: 0 }).ok).toBe(false);
     });
+
+    it('a text without `=` is no formula — left as written both ways, so the check reports it as text', () => {
+        const group = (when: Record<string, unknown>): Record<string, unknown> =>
+            ({ type: 'g', effects: { showOneChild: { when } }, children: [{ type: 'rect' }, { type: 'rect' }] });
+        for (const text of ['var(roll)', 'roll', '2']) {
+            const r = convertWireDocument({ type: 'svg', animator: { version: '1.43.0', timelines: [{ outTime: 1000 }],
+                definitions: { variables: { roll: { type: 'number', defaultValue: 0 } } } }, children: [group({ index: text })] });
+            expect(whenOf(r.doc, 0)).toEqual({ position: text });
+            expect(validateDocument(r.doc).findings.map(f => f.kind)).toEqual([PxValidationFindingKind.unionMismatch]);
+            const down = { children: [group({ position: text })] };
+            flipShowOneChildCount(down, 'position', 'index');
+            expect(whenOf(down, 0)).toEqual({ index: text });
+        }
+    });
 });
 
 describe('1.47 (2026-12-15) — one choice of what plays, `stories`; `parked` is gone', () => {

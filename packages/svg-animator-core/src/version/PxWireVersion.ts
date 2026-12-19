@@ -788,8 +788,10 @@ function timelineRefHolders(doc: Record<string, unknown>): Array<Record<string, 
 export function flipShowOneChildCount(doc: Record<string, unknown>, from: 'index' | 'position', to: 'index' | 'position'): void {
     const absent = from === 'index' ? 0 : 1;
     const flipNumber = (v: number, n: number): number => n - Math.floor(v);
-    // the formula spelled as the current files write it (1.48: `=` first, bare names)
+    // the formula spelled as the current files write it (1.48: `=` first, bare names); a text without `=` is no formula —
+    // left as written, so the check reports it as text
     const flipText = (text: string, n: number): string => {
+        if (!isBindingText(text)) return text;
         const body = text.slice(PX_FORMULA_MARK.length);
         const inner = PxVariableBinding.parse(text).binding?.isFormula ? '(' + body + ')' : body;
         return PX_FORMULA_MARK + n + ' - ' + inner;
