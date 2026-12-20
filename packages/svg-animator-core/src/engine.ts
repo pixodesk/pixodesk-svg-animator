@@ -66,7 +66,7 @@ export { windowValueOf, pathShapesMatch, pathsMixable, blendColors, blendPaths, 
 export type { PxChannelLerp } from './animation/PxRuntimeChannel';
 export { interpolateNum, interpolateVec, interpolateColor } from './util/PxAnimatorUtil';
 export { timelineIssues, PxTimelineIssueKind, type PxTimelineIssue } from './playback/PxTimelineChecks';
-export type { PxFlowRuntime, PxFlowStepReferenceIssue, PxFlowSwitchControls } from './playback/PxFlows';
+export type { PxFlowPending, PxFlowRuntime, PxFlowStepReferenceIssue, PxFlowSwitchControls } from './playback/PxFlows';
 // several timelines (2026-11-20): the units a player binds side by side, each a one-timeline document
 export { planUnits, stepDocumentOf, unitConfigOf, attributeOwnersOf, switchStepsOf, unknownRunNames, stepIterationsOf, stepDirectionOf } from './playback/PxUnits';
 export { showInTargetsOf, isShownIn, showNowOf, flowNameOfUnit, showOneOfTargetsOf, shownOptionOf, type PxShowInTarget, type PxShowNow, type PxShowOneOfTarget } from './playback/PxShowIn';

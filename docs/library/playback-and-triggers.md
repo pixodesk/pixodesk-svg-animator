@@ -1085,11 +1085,18 @@ On a `flowStep.finished` entry, it names the step whose end it is. Beside it, `w
 variables that must be true as well — `"when": { "condition": "=progress >= 1" }`
 ([formulas](../format/README.md#formulas)). Only `true` counts: a number, a text, a name with no value
 or a formula that does not parse is not true. The type of `when` is `PxActionWhen`.
+At a step's end the first of its `flowStep.finished` entries whose condition holds is taken; when none holds, the step
+rests on its last frame and its entries are read again whenever a variable changes — a step stops for good only when
+nothing leads out of it. One whose transition counts back (`durationBeforePreviousStepEnds`) is read at that moment.
 
 **An entry with no triggers** acts at the moment its `when` becomes true — the condition turns true, or the flow arrives
 at its `flowStep` with the condition already true; true when the player starts, it acts once then. It is checked
 on the next frame after a variable or the step changes, so two entries that are always true cannot spin: one acts per
-frame. A loading step that ends when the page says so:
+frame. When its transition waits for the step that plays (`starts`: `whenPreviousStepEnds` or
+`durationBeforePreviousStepEnds`), the move is **pending**: the flow stays at its step, and the condition is read again
+at that moment — still true, it goes; false, it does not, and the entry acts again the next time its `when` becomes
+true. Of several pending, the first in the list that holds goes; any other move drops them. A move set off by an event
+cannot be read again, so it is kept through its wait. A loading step that ends when the page says so:
 
 ```json
 { "name": "flow.goTo", "with": { "flow": "button", "step": "done" }, "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "=progress >= 1" } }

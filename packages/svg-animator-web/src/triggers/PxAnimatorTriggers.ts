@@ -19,7 +19,7 @@ import {
     PxTriggerList,
     type PxConditionRule,
 } from '@pixodesk/svg-animator-core';
-import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
+import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowPending, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
 import { describeFlowStepKey } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxEngineAnimationPlayerApi } from '../shared/PxAnimatorWebTypes';
@@ -152,15 +152,17 @@ export function wireTriggers(
     };
     /** A watched entry's `when` now: the flow at its step (none named: any), and its condition true. */
     const holdsNow = (rule: PxConditionRule): boolean => isAtStep(rule.from) && isConditionTrue(rule.condition, read);
-    /** A watched entry's action — what an event would do; a component holding the step keeps the flow where it is. */
-    const act = (rule: PxConditionRule): void => {
+    /** A watched entry's action — what an event would do; a component holding the step keeps the flow where it is. A flow
+     *  move is handed over as `pending` (2026-12-20): while its transition waits, the switch reads `when` again at its moment. */
+    const act = (rule: PxConditionRule, order: number): void => {
         const moves = flows && !flows.isHeld() ? flows : undefined;
+        const pending: PxFlowPending = { order, holds: () => holdsNow(rule) };
         switch (rule.action) {
-            case PxFlowAction.goTo: if (rule.flowStep !== undefined) moves?.controls.goTo(rule.flowStep, rule.transition); break;
-            case PxFlowAction.next: moves?.controls.next(rule.transition); break;
-            case PxFlowAction.previous: moves?.controls.previous(rule.transition); break;
-            case PxFlowAction.nextOrEntry: moves?.controls.nextOrEntry(rule.transition); break;
-            case PxFlowAction.previousOrLast: moves?.controls.previousOrLast(rule.transition); break;
+            case PxFlowAction.goTo: if (rule.flowStep !== undefined) moves?.controls.goTo(rule.flowStep, rule.transition, pending); break;
+            case PxFlowAction.next: moves?.controls.next(rule.transition, pending); break;
+            case PxFlowAction.previous: moves?.controls.previous(rule.transition, pending); break;
+            case PxFlowAction.nextOrEntry: moves?.controls.nextOrEntry(rule.transition, pending); break;
+            case PxFlowAction.previousOrLast: moves?.controls.previousOrLast(rule.transition, pending); break;
             case PxTimelineAction.playSegment: if (rule.segment !== undefined) playSegment?.(rule.timeline, rule.segment); break;
             case PxTriggerList.startPlayback: gate.requestStart(false, () => executor.startPlayback()); break;
             case PxTriggerList.playPlayback: gate.requestStart(false, () => executor.playPlayback()); break;
@@ -210,7 +212,7 @@ export function wireTriggers(
 
     // the entries with no triggers (1.33, D5): each acts at the moment its `when` becomes true
     const watched = config.conditionRules ?? [];
-    if (watched.length) cleanups.push(watchConditions(watched, sources?.actOnStart !== false, rule => act(rule), holdsNow, sources, onStepChange));
+    if (watched.length) cleanups.push(watchConditions(watched, sources?.actOnStart !== false, (rule, order) => act(rule, order), holdsNow, sources, onStepChange));
 
     // one listener per entry — a bare word on the whole picture as before, an event object where it says (2026-11-15)
     const page = root.ownerDocument;
@@ -244,12 +246,13 @@ export function wireTriggers(
  * The entries with no triggers (1.33, D5): each acts at the moment its `when` becomes true — the condition turns true, or the
  * flow arrives at one of its steps with the condition already true. Checked on the next frame after a variable or the step
  * changes — so two entries that are always true cannot spin: at most one act per frame, the others wait for the next.
- * `actOnStart`: an entry already true when wired acts (not in a rebuild). Returns the undo.
+ * `actOnStart`: an entry already true when wired acts (not in a rebuild). `act` gets the entry's place in `rules` — the
+ * order of its pending move (2026-12-20). Returns the undo.
  */
 function watchConditions(
     rules: ReadonlyArray<PxConditionRule>,
     actOnStart: boolean,
-    act: (rule: PxConditionRule) => void,
+    act: (rule: PxConditionRule, order: number) => void,
     holdsNow: (rule: PxConditionRule) => boolean,
     sources: PxConditionSources | undefined,
     onStepChange: ((listener: () => void) => () => void) | undefined,
@@ -266,7 +269,7 @@ function watchConditions(
             const acts = now && !holding[i] && (actOnStart || !first);
             holding[i] = now;
             if (acts) {
-                act(rules[i]);
+                act(rules[i], i);
                 // one act per frame: what it changed is read on the next
                 schedule();
                 break;

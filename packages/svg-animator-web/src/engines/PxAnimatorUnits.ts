@@ -336,6 +336,8 @@ function bindUnit(
         onPlaybackStop: () => stepCallbacks.onPlaybackStop?.(),
         // a branch at a step's end (2026-12-04): its `when.condition`, read off the variables as the step ends
         conditionHolds: condition => isConditionTrue(condition, name => conditionSources?.read(name)),
+        // …and again as a variable changes while the step rests at its end (2026-12-20)
+        ...(conditionSources ? { onConditionsChange: (listener: () => void) => conditionSources.onChange(listener) } : {}),
         bind: (stepIndex, events) => {
             const scroll = plan.timelines[unit.steps[stepIndex].timeline].scroll;
             return binder(stepDoc(stepIndex), { ...stepCallbacks, onPlaybackFinish: events.onPlaybackFinish, onPlaybackStop: events.onPlaybackStop },

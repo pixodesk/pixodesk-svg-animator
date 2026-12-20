@@ -57,13 +57,27 @@ export const NO_FLOW_CONTROLS: PxFlowControls = {
     next: () => {}, previous: () => {}, nextOrEntry: () => {}, previousOrLast: () => {}, goTo: () => {}, get: () => undefined, getAll: () => [],
 };
 
-/** One flow as its switch is moved (1.35) — the page's handle and the rules speak to it; steps by KEY ({@link flowStepKey}). @internal */
+/**
+ * A move asked for by a CONDITION — an entry with no triggers — not by an event (2026-12-20). While its transition waits for
+ * a moment of the step that plays (`starts`), the move is PENDING: the flow stays where it is, and at that moment `holds` is
+ * read again — true: the change starts; false: it is dropped (its entry asks again when its `when` next becomes true). An
+ * event's move is never pending: an event cannot be read again, so it is kept. @internal
+ */
+export interface PxFlowPending {
+    /** Its entry's place among the condition entries — of several pending at one moment the first that holds goes. */
+    readonly order: number;
+    /** Its entry's `when` now: the flow at its step, its condition true. */
+    holds(): boolean;
+}
+
+/** One flow as its switch is moved (1.35) — the page's handle and the rules speak to it; steps by KEY ({@link flowStepKey}).
+ *  `pending`: the move is a condition's ({@link PxFlowPending}) — none: asked for now. @internal */
 export interface PxFlowSwitchControls {
-    next(transition?: PxStepTransition): void;
-    previous(transition?: PxStepTransition): void;
-    nextOrEntry(transition?: PxStepTransition): void;
-    previousOrLast(transition?: PxStepTransition): void;
-    goTo(key: string, transition?: PxStepTransition): void;
+    next(transition?: PxStepTransition, pending?: PxFlowPending): void;
+    previous(transition?: PxStepTransition, pending?: PxFlowPending): void;
+    nextOrEntry(transition?: PxStepTransition, pending?: PxFlowPending): void;
+    previousOrLast(transition?: PxStepTransition, pending?: PxFlowPending): void;
+    goTo(key: string, transition?: PxStepTransition, pending?: PxFlowPending): void;
     /** The current step's key, as a list of one. */
     get(): Array<string>;
     /** Every step's key, in order. */
