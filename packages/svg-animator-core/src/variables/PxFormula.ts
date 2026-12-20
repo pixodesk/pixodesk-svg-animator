@@ -607,6 +607,13 @@ export function isConditionTrue(condition: string, read: PxVariableReader): bool
     return PxVariableBinding.parse(condition).binding?.evaluate(read) === true;
 }
 
+/** `variable.set`'s value as it acts (1.49): a `=formula` worked out with `read` — `place` names this run, so a `random()`
+ *  rolls again for a new one — else the value as written; a formula that does not parse or gives nothing — none. @public @advanced */
+export function variableSetValueOf(value: PxVariableValue, read: PxVariableReader, place: string): PxVariableValue | undefined {
+    if (!isBindingText(value)) return value;
+    return PxVariableBinding.parse(value).binding?.evaluate(read, place);
+}
+
 /** What {@link PxVariableBinding.parse} returns: the formula, or why the text is not one. @public @advanced */
 export interface PxVariableBindingParseResult {
     readonly binding?: PxVariableBinding;

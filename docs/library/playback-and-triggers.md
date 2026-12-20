@@ -260,6 +260,7 @@ are converted on read.)
 | `flow.previous` | the previous step; on the first, nothing | **any state** | *Add trigger* |
 | `flow.nextOrEntry` | the next step; after the last, the first — a carousel, a toggle | **any state** | *Add trigger* |
 | `flow.previousOrLast` | the previous step; before the first, the last | **any state** | *Add trigger* |
+| `variable.set` | sets `with.variable` to `with.value` (1.49, `PxVariableAction`) — as `player.variables.set()`; the value plain, or a formula worked out each time it acts ([Variables](./variables.md#the-file-sets-a-variable--variableset)) | **any state** — before the moves of the same event | *Set variable* |
 
 `timeline.start` and `timeline.play` differ only when something is already going: a start always plays from the
 start, a play carries on. A hover animation that should not jump back when the pointer returns mid-way uses
@@ -314,6 +315,7 @@ A trigger with no `element` or `selector` hears the whole picture
 | `timeline.playSegment` | `timeline` — by its `name` · `segment` — one of its segments, by its `name` (`PxPlaySegmentActionArgs`) | `segment` is required; `timeline`: the one with no name |
 | `flow.goTo` | `flow` — the flow, by its `name` · `step` — the step it goes to, by its `name` · `transition` — how the step left hands over to the step entered ([Transitions between steps](#transitions-between-steps)) (`PxGoToActionArgs`) | `flow` and `step` are required; `transition`: a cut |
 | `flow.next` · `flow.previous` · `flow.nextOrEntry` · `flow.previousOrLast` | `flow` — the flow it steps through, by its `name` · `transition`, as above (`PxFlowStepActionArgs`) | `flow` is required (1.35: no default flow); `transition`: a cut | <!-- px names=flow.next,flow.previous,flow.nextOrEntry,flow.previousOrLast -->
+| `variable.set` | `variable` — a declared variable, by its name · `value` — its new value, or a `=formula` worked out as it acts (`PxVariableSetActionArgs`) | both are required |
 
 ### Which events each action may name
 
@@ -1360,7 +1362,11 @@ write yourself cannot drift from the four shipped ones:
   `PxActionEntry` with one trigger). The entries with no triggers and a `when.condition` are the runtime view's
   `conditionRules` (`conditionRulesOf(entries)`, each a `PxConditionRule`; `conditionEntryOf(rule)` turns one back);
   `isConditionTrue(condition, read)` says whether one holds now. A player gives its engines what the conditions read in
-  `PxEngineCallbacks.conditionSources` (`PxConditionSources`: the variables, told when they change). Every helper below
+  `PxEngineCallbacks.conditionSources` (`PxConditionSources`: the variables, told when they change, and `setFromFile` —
+  what a `variable.set` hands its value to). `variableSetValueOf(value, read, place)` is a `variable.set` value as it
+  acts (a formula worked out, `place` naming the run so a `random()` rolls again); `PxVariableSetActionArgsSchema` checks
+  its `with`; `resolveTriggers` lists the ones heard on a page event (`variables`, each a `PxVariableSetTrigger`) and
+  `stepEndSetsOf(rules)` the ones a step's end sets off (each a `PxStepEndSet`) — run before that step's ways on are read. Every helper below
   takes rules. `PX_ACTION_NAMES` lists every action an entry may
   name (a `PxActionName`), `isPlaybackAction(action)`
   tells the five playback actions from the five flow actions (`PxFlowAction`, `isFlowAction(action)`);

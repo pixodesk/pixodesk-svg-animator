@@ -50,7 +50,7 @@ export type { PxDocument, PxDocumentJson, PxAnimationDefinition, PxAnimationPlay
 // VALUE exports, not `export type`: each wire enum is a const namespace AND the string type
 // derived from it under the same name (review §2.7), so a consumer gets both `PxTriggerEvent.click`
 // and `start?: PxTriggerEvent` from one import.
-export { PxFillMode, PxStopPlaybackBehavior, PxWhenFinished, PxOutOfViewBehavior, PxWhenIdle, PxPlaybackDirection, PxTriggerEvent, PxStepEvent, PxPlayback, PxFlowAction, PxTimelineAction, PxTransitionStart, PxSameAttribute, PxTransitionStepState, PxNextStepStart, PxIfInterrupted } from './format/PxAnimatorConstants';
+export { PxFillMode, PxStopPlaybackBehavior, PxWhenFinished, PxOutOfViewBehavior, PxWhenIdle, PxPlaybackDirection, PxTriggerEvent, PxStepEvent, PxPlayback, PxFlowAction, PxTimelineAction, PxVariableAction, PxTransitionStart, PxSameAttribute, PxTransitionStepState, PxNextStepStart, PxIfInterrupted } from './format/PxAnimatorConstants';
 
 // Variables (schema 1.27) — declared in `definitions.variables`, read by `"=name"` / `"=…"` bindings
 export { PxVariableType } from './format/PxAnimatorConstants';
@@ -135,6 +135,7 @@ export {
     PxPlayFlowByDefaultSchema,
     PxPlayTimelineByDefaultSchema,
     PxPlaySegmentActionArgsSchema,
+    PxVariableSetActionArgsSchema,
     PxStepTransitionSchema,
     PxJumpTransitionSchema,
     PxBindingSchema,
@@ -174,6 +175,7 @@ export type {
     PxStory,
     PxPlayByDefault,
     PxPlaySegmentActionArgs,
+    PxVariableSetActionArgs,
     PxTimelineHandle,
     PxStepTransition,
     PxJumpTransition,

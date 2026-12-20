@@ -165,6 +165,8 @@ interface PxAnimationPlayerOptions {
     // first paint; later changes go through `player.variables`
     variables?: Readonly<Record<string, PxVariableValue>>;   // values by name — they win over the file
     variant?: string | null;               // a named set of defaults from `definitions.variableVariants`
+    onVariableChange?: (name: string, value: PxVariableValue, previous: PxVariableValue | undefined) => void;
+                                           // told when the file's own `variable.set` changes a variable (1.49)
     cssVariables?: boolean | Readonly<Record<string, string>>;   // deliver variables as CSS custom properties,
                                            //   so the page's stylesheet sets them: true, or { '*': 'card-*', bg: 'brand-primary' }
 }

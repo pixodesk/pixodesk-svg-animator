@@ -5433,6 +5433,133 @@
                   "name"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "const": "variable.set"
+                  },
+                  "with": {
+                    "type": "object",
+                    "properties": {
+                      "variable": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "boolean"
+                          },
+                          {
+                            "type": "array",
+                            "items": {
+                              "type": "number"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "variable",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "triggers": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "event": {
+                          "enum": [
+                            "load",
+                            "hoverIn",
+                            "hoverOut",
+                            "click",
+                            "pointerDown",
+                            "pointerUp",
+                            "keyDown",
+                            "keyUp",
+                            "flowStep.finished"
+                          ]
+                        },
+                        "element": {
+                          "type": "string"
+                        },
+                        "selector": {
+                          "type": "string"
+                        },
+                        "with": {
+                          "type": "object",
+                          "properties": {
+                            "key": {
+                              "type": "string"
+                            },
+                            "code": {
+                              "type": "string"
+                            },
+                            "ctrlKey": {
+                              "type": "boolean"
+                            },
+                            "shiftKey": {
+                              "type": "boolean"
+                            },
+                            "altKey": {
+                              "type": "boolean"
+                            },
+                            "metaKey": {
+                              "type": "boolean"
+                            },
+                            "metaOrCtrlKey": {
+                              "type": "boolean"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "event"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "when": {
+                    "type": "object",
+                    "properties": {
+                      "flowStep": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "step": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow",
+                          "step"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "condition": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
               }
             ]
           }

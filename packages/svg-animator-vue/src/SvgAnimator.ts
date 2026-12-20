@@ -13,6 +13,7 @@ import { createDiagnostics, createFlowLever, createRunLever, deepEquals, PX_DEFA
 import {
     computed, defineComponent, h, isRef, onMounted, onUnmounted, ref, shallowRef, type PropType, type VNode,
     watch,
+    watchEffect,
 } from 'vue';
 
 
@@ -197,7 +198,7 @@ const SvgAnimationPlayer = defineComponent({
 
     props: svgAnimationPlayerProps,
 
-    emits: ['ready', 'playbackStart', 'playbackStop', 'playbackPause', 'playbackResume', 'playbackFinish', 'flowStepChange', 'destroy'],
+    emits: ['ready', 'playbackStart', 'playbackStop', 'playbackPause', 'playbackResume', 'playbackFinish', 'flowStepChange', 'variableChange', 'destroy'],
 
     setup(props, { expose, emit }) {
         // The `<svg>` this component rendered — handed to the player, which attaches its
@@ -257,6 +258,11 @@ const SvgAnimationPlayer = defineComponent({
             appliedVariables = next ?? {};
         }, { deep: true });
         watch(() => props.variant, next => runtime.value.api.setVariant(next ?? null));
+        // the prop holds the names it gives — the file's own `variable.set` asks the app: `@variable-change` (1.49)
+        watchEffect(() => {
+            runtime.value.holdNames(Object.keys(props.variables ?? {}));
+            runtime.value.setChangeListener((name, value, previous) => emit('variableChange', name, value, previous));
+        });
 
         // Render what the web player renders — materialized, fresh ids. Rendering the raw document dropped every
         // `effects` bucket, so a document painted by `effects` alone came out as an empty canvas.

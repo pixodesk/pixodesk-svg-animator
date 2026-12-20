@@ -322,7 +322,7 @@ function compileStep(compiled: Compiled, stepIndex: number): Compiled {
  */
 export function SvgAnimationPlayer({
     document: doc, timelineOptions,
-    showAsStatic, showAtProgress, showAtTime, playback, disableActions, actions, playerRef, variables, variant, story, flows, timelines,
+    showAsStatic, showAtProgress, showAtTime, playback, disableActions, actions, playerRef, variables, variant, onVariableChange, story, flows, timelines,
     onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onDestroy, onError, fallback, onWarning, suppressWarnings, suppressErrors,
 }: SvgAnimationPlayerProps): ReactElement | null {
 
@@ -368,6 +368,9 @@ export function SvgAnimationPlayer({
         () => new PxVariablesRuntime(toPxDocument(stableDoc), { variables, variant }, makeDiag()),
         // eslint-disable-next-line react-hooks/exhaustive-deps -- later values travel by `applyVariablesProp` below
         [stableDoc]);
+    // the prop holds the names it gives — the file's own `variable.set` asks the app through `onVariableChange` (1.49)
+    runtime.holdNames(Object.keys(variables ?? {}));
+    runtime.setChangeListener(onVariableChange);
     const [variablesVersion, setVariablesVersion] = useState(0);
     useEffect(() => {
         let pending = false;

@@ -449,6 +449,9 @@ interface SvgAnimationPlayerProps {
     variant?: string | null;              // a named set of defaults from `definitions.variableVariants`
     cssVariables?: boolean | Readonly<Record<string, string>>;   // deliver as CSS custom properties — the page's
                                           //   stylesheet sets them; a change builds the player again
+    onVariableChange?: (name: string, value: PxVariableValue, previous: PxVariableValue | undefined) => void;
+                                          // the file's own `variable.set` (1.49): a variable `variables` gives is the
+                                          //   app's — it is not set, you are asked; set your state, the prop brings it in
 
     // Lifecycle — no arguments
     onReady?: () => void;    // the player exists and the SVG is rendered — fires once, async;

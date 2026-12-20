@@ -294,6 +294,8 @@ interface SvgAnimationPlayerProps {
     variables?: Readonly<Record<string, PxVariableValue>>;   // values by name — they win over the file; a name that
                                           //   leaves the prop goes back to the file's value
     variant?: string | null;              // a named set of defaults from `definitions.variableVariants`
+    onVariableChange?: (name: string, value: PxVariableValue, previous: PxVariableValue | undefined) => void;
+                                          // the file's own `variable.set` (1.49): one `variables` gives is asked for
 
     // Lifecycle — no arguments; the same meanings as on the web
     onReady?: () => void;                 // once per compiled document, asynchronously

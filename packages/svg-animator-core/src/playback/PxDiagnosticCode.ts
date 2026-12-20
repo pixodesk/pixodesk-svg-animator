@@ -393,4 +393,11 @@ export enum PxDiagnosticCode {
      * @data the formula's text
      */
     variableNoValue = 1705,
+
+    /**
+     * The file's own `variable.set` (1.49) set a variable a component's `variables` prop holds, and the app passes no
+     * `onVariableChange` — the prop's value stays, so the picture's own control does nothing. Told once per variable.
+     * @data the name
+     */
+    variableHeldByProp = 1706,
 }

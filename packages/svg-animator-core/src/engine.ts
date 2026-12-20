@@ -39,7 +39,7 @@ export { PxValueKind } from './format/PxAnimatorConstants';
 export type { PxNormalizedBinding, PxRuntimeAnimation } from './animation/PxRuntimeChannel';
 
 // Which trigger, which engine
-export { actionRulesOf, actionEntryOf, conditionRulesOf, conditionEntryOf, flowStepViewsOf, initialFlowStepsOf, resolveTriggers, resolveActions, resolveGate, fromStepOf, isPageEvent, isPageEventRule, ruleSpecOf, triggerEventList, triggerIssues, derivedResume, ruleEventEntry, ruleEntriesOf, rulesOfEntries, isPlaybackAction, defaultTimelineOf, isOnDefaultTimeline, allowedTriggerEvents, counterpartTriggerEvent, triggerListsEvent, triggerActionFor, triggerKeys, triggerKeyOf, triggerSpecOf, triggerEventOf, isTriggerEvents, PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PX_ACTION_NAMES, isFlowAction, flowStepMoveOf, flowStepIndexAfter, PxFlowPastEnd, type PxFlowStepMove, type PxSegmentTrigger, fillModeOf, resolveTimelineEngine, isNativeForced, mayUseNativeScrollTimeline } from './format/PxAnimatorConstants';
+export { actionRulesOf, actionEntryOf, conditionRulesOf, conditionEntryOf, stepEndSetsOf, type PxStepEndSet, type PxVariableSetTrigger, flowStepViewsOf, initialFlowStepsOf, resolveTriggers, resolveActions, resolveGate, fromStepOf, isPageEvent, isPageEventRule, ruleSpecOf, triggerEventList, triggerIssues, derivedResume, ruleEventEntry, ruleEntriesOf, rulesOfEntries, isPlaybackAction, defaultTimelineOf, isOnDefaultTimeline, allowedTriggerEvents, counterpartTriggerEvent, triggerListsEvent, triggerActionFor, triggerKeys, triggerKeyOf, triggerSpecOf, triggerEventOf, isTriggerEvents, PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PX_ACTION_NAMES, isFlowAction, flowStepMoveOf, flowStepIndexAfter, PxFlowPastEnd, type PxFlowStepMove, type PxSegmentTrigger, fillModeOf, resolveTimelineEngine, isNativeForced, mayUseNativeScrollTimeline } from './format/PxAnimatorConstants';
 
 // Adapter-driven frame-loop engine (platform-neutral playback) + the node props every renderer shares
 export { createAdapterSvgAnimationPlayer } from './playback/PxFrameLoop';
@@ -78,7 +78,7 @@ export { PxVariablesRuntime, applyVariablesProp } from './variables/PxVariablesR
 export type { PxVariableChanges } from './variables/PxVariablesRuntime';
 export { PxVariableBinding, PxFormulaNode, PxFormulaNumber, PxFormulaBoolean, PxFormulaText, PxFormulaVariable, PxFormulaNegate, PxFormulaNot, PxFormulaBinary, PxFormulaChoice,
     PxFormulaConstant, PxFormulaCall, PxFormulaList, PxFormulaIndex, PxFormulaOperator, PxFormulaResultType, PxFormulaTokenKind, formulaTokens,
-    formulaResultTypeOfValue, renameInBinding, renameInFormula, isVariableReadName, isConditionTrue, variableNameKey, PX_FORMULA_MARK } from './variables/PxFormula';
+    formulaResultTypeOfValue, renameInBinding, renameInFormula, isVariableReadName, isConditionTrue, variableSetValueOf, variableNameKey, PX_FORMULA_MARK } from './variables/PxFormula';
 export type { PxVariableBindingParseResult, PxVariableReader, PxFormulaTypeReader, PxFormulaProblem, PxFormulaSpan, PxFormulaToken } from './variables/PxFormula';
 // The functions of a formula (1.45) — one table: the parser, the kind check, an editor's hints
 export { PX_FORMULA_FUNCTIONS, PX_RANDOM_BASE_VARIABLE, PxFormulaFunctionName, formulaFunctionOf, formulaFunctionForms, formulaFunctionParamAt,

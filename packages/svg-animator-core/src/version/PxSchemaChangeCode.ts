@@ -452,6 +452,13 @@ export enum PxSchemaChangeCode {
      * from 1.47: nothing is converted (nothing was published with the old spelling). Down to 1.47: nothing is converted.
      */
     formulaEqualsSign = 47,
+    /**
+     * 1.48 → 1.49 (2026-12-20): an entry of `actions` may set a variable — `{ "name": "variable.set", "with": { "variable":
+     * "fish", "value": "right" } }`; the value plain, or a formula worked out each time it acts (`"=roll + 1"`, a `random()`
+     * rolling again). Set off by a page event, a step's end (`flowStep.finished`) or its condition, as any entry. Up from
+     * 1.48: nothing to convert. Down to 1.48: refused when an entry sets a variable (1.48 had no such action).
+     */
+    variableSetAction = 48,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

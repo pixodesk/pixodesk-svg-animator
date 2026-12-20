@@ -419,6 +419,8 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
         read: name => runtime?.valueOf(name),
         onChange: listener => { conditionListeners.add(listener); return () => { conditionListeners.delete(listener); }; },
         actOnStart,
+        // the file's own `variable.set` (1.49) — a variable a component's prop holds goes to the app
+        setFromFile: (name, value) => runtime?.setFromFile(name, value),
     });
     const tellConditions = (): void => { for (const listener of [...conditionListeners]) listener(); };
     const build = (document: PxDocument): void => {

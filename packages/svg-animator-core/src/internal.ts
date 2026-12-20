@@ -82,3 +82,5 @@ export { upTimelineAndElementWords, upTimelinesStatesAndRules, upFlowWords } fro
 // The components' `state` prop (2026-11-20; `segment` 2026-11-15): the lever between a component and the player it builds.
 export { createFlowLever, createRunLever } from './playback/PxFlows';
 export type { PxFlowLever, PxFlowHolder, PxRunLever } from './playback/PxFlows';
+// the editor writes a constant `variable.set` value plain (1.49)
+export { bindingUsesFunctions } from './variables/PxFormula';

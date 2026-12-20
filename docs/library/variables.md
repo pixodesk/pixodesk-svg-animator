@@ -86,6 +86,8 @@ interface PxVariablesOptions {
                                                              //   predefined one too: { 'player.pointer': [50, 50] }
     variant?: string | null;                                 // a set from `definitions.variableVariants`; null: none
     cssVariables?: boolean | Readonly<Record<string, string>>;   // deliver as CSS custom properties — below
+    onVariableChange?: (name: string, value: PxVariableValue, previous: PxVariableValue | undefined) => void;
+                                                             // the file's own `variable.set` — below
 }
 
 // `player.variables`, and `variables` on every component handle.
@@ -188,7 +190,7 @@ For each variable, the first that has a value:
 <!-- px-check off precedence, prose -->
 | Order | The value from |
 |---|---|
-| 1 | your code — the `variables` option or prop, `set()`, `setVariables()` |
+| 1 | your code — the `variables` option or prop, `set()`, `setVariables()`; and the file's own `variable.set` ([below](#the-file-sets-a-variable--variableset)) — the later of the two, except for a variable a component's prop holds |
 | 2 | the declaration's `defaultSource`, once the player has a value for it (the pointer has moved) |
 | 3 | the chosen variant |
 | 4 | the declaration's `defaultValue` |
@@ -196,6 +198,40 @@ For each variable, the first that has a value:
 A predefined variable used directly: your code, then the player's live value, then its predefined default.
 With `cssVariables` on, the page's stylesheet comes before all of them —
 [below](#css-custom-properties--cssvariables).
+
+## The file sets a variable — `variable.set`
+
+An entry of `actions` may set a variable itself (1.49) — a click on a button drawn in the picture, a step's end, a
+condition. The value is plain, or a formula worked out each time it acts (a `random()` rolls again each time):
+
+```json
+{ "name": "variable.set", "with": { "variable": "fish", "value": "right" }, "triggers": [{ "event": "click", "element": "#right" }] },
+{ "name": "variable.set", "with": { "variable": "roll", "value": "=random(1, 6, 1)" }, "triggers": [{ "event": "click" }] },
+{ "name": "variable.set", "with": { "variable": "fish", "value": "stay" },
+  "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "fish", "step": "right" } } }
+```
+
+<!-- px-check off rules of an action, prose -->
+| Rule | |
+|---|---|
+| when it acts | as any entry: its triggers, its `when` — on one event it acts before the moves of that event; at a step's end before the step's ways on are read |
+| a value of the wrong type, a name the file does not declare | not set — PX1703 / PX1701 |
+| what it changes | what your code's `set()` would — bound values on the next frame, conditions after it |
+
+**Who owns a variable.** A component's `variables` prop holds the variables it names: the prop's value IS the
+player's, always. The file's own `variable.set` on one of them is not applied — `onVariableChange(name, value,
+previous)` asks your app instead; set your state, and the prop brings the value in. A variable the prop does not name
+is the file's: it is set, and `onVariableChange` tells you. The web player holds none.
+
+```tsx
+const [fish, setFish] = useState('stay');
+
+<SvgAnimationPlayer document={animation} variables={{ fish }}
+    onVariableChange={(name, value) => { if (name === 'fish') setFish(String(value)); }} />
+```
+
+A held variable with no `onVariableChange` stays as the prop says — the picture's own control does nothing (PX1706, told
+once). Vue emits it: `@variable-change`. `onVariableChange` is never called for your own `variables` or `set()`.
 
 ## Variants
 
@@ -401,6 +437,7 @@ The mistakes the player reports, once each — the full text is on the
 | [PX1703](../diagnostics.md#variables) | `usage` | a value from your code does not fit the variable's type |
 | [PX1704](../diagnostics.md#variables) | `usage` | the `variant` asked for is not in the file |
 | [PX1705](../diagnostics.md#variables) | `document` | a formula gives no value while the player runs (a wrong kind, a division by zero, an index out of range) — told once per place, never per frame |
+| [PX1706](../diagnostics.md#variables) | `usage` | the file's `variable.set` set a variable your component's prop holds, and you pass no `onVariableChange` — told once per variable |
 
 ## Accepted limits
 

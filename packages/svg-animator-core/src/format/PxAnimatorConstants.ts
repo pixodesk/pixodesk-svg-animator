@@ -21,6 +21,7 @@
 // are fine — they are erased at build time and cannot create a runtime edge.
 // ============================================================================
 
+import type { PxVariableValue } from '../variables/PxFormulaKinds';
 import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollMomentWire, PxTimeline, PxActions, PxActionRule, PxConditionRule, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxPlayByDefault, PxStepTransition, PxJumpTransition, PxTimelineSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
 // (TYPES only from PxAnimatorTypes: it reads this module's constants while it loads.)
 import { animatorOf, prepOf, stageAtLeast, stampPrep, trustedView, PxDocStage, type PxDocPrep } from './PxDocStage';
@@ -173,6 +174,14 @@ export function isFlowAction(action: string): action is PxFlowAction {
     return action === PxFlowAction.goTo || flowStepMoveOf(action) !== undefined;
 }
 
+/** The action that sets a variable (1.49): `{ "name": "variable.set", "with": { "variable": "fish", "value": "right" } }` —
+ *  the value plain, or a formula (`"=roll + 1"`, `"=random(1, 6, 1)"`) worked out each time it runs; the same as the page's
+ *  `player.variables.set(name, value)`. @public */
+export const PxVariableAction = {
+    set: 'variable.set',
+} as const;
+export type PxVariableAction = typeof PxVariableAction[keyof typeof PxVariableAction];
+
 /** The timeline actions that change WHAT plays (1.35): `timeline.playSegment` — one segment of a timeline, a play request
  *  (`player.getTimeline(t).playSegment(s)`). @public */
 export const PxTimelineAction = {
@@ -313,13 +322,14 @@ export const PxTriggerList = {
 
 export type PxTriggerList = typeof PxTriggerList[keyof typeof PxTriggerList];
 
-/** Every action an entry of `actions` may name — the playback's five, `timeline.playSegment` and the five flow actions. @public */
-export type PxActionName = PxTriggerList | PxTimelineAction | PxFlowAction;
+/** Every action an entry of `actions` may name — the playback's five, `timeline.playSegment`, the five flow actions and
+ *  `variable.set` (1.49). @public */
+export type PxActionName = PxTriggerList | PxTimelineAction | PxFlowAction | PxVariableAction;
 
 /** The action names, in their order — the schema's list. @public @advanced */
 export const PX_ACTION_NAMES: ReadonlyArray<PxActionName> = [PxTriggerList.startPlayback, PxTriggerList.playPlayback,
     PxTriggerList.stopPlayback, PxTriggerList.pausePlayback, PxTriggerList.resumePlayback, PxTimelineAction.playSegment,
-    PxFlowAction.goTo, PxFlowAction.next, PxFlowAction.previous, PxFlowAction.nextOrEntry, PxFlowAction.previousOrLast];
+    PxFlowAction.goTo, PxFlowAction.next, PxFlowAction.previous, PxFlowAction.nextOrEntry, PxFlowAction.previousOrLast, PxVariableAction.set];
 
 /** True for the five playback actions. @public @advanced */
 export function isPlaybackAction(action: PxActionName): action is PxTriggerList {
@@ -766,6 +776,8 @@ export interface PxResolvedTriggers {
     readonly flows: ReadonlyArray<PxFlowTrigger>;
     /** The `timeline.playSegment` entries (1.35) — one per timeline and segment. */
     readonly segments: ReadonlyArray<PxSegmentTrigger>;
+    /** The `variable.set` entries heard on a page event (1.49), in the file's order — a step's end ones: {@link stepEndSetsOf}. */
+    readonly variables: ReadonlyArray<PxVariableSetTrigger>;
     /** Every key in the lists above → the entry in its settings form — what the wiring listens for. */
     readonly specs: ReadonlyMap<string, PxTriggerEventSpec>;
 }
@@ -789,6 +801,33 @@ export interface PxTriggerEventSpec {
     readonly jumpTransition?: PxJumpTransition;
     /** A formula on variables that must be true when the event comes (the entry's `when.condition`, 1.33). */
     readonly condition?: string;
+}
+
+/** One `variable.set` entry (1.49): the variable, its value (plain, or a `=formula` worked out as it runs), the entry's key.
+ *  @public @advanced */
+export interface PxVariableSetTrigger {
+    readonly variable: string;
+    readonly value: PxVariableValue;
+    readonly key: string;
+}
+
+/** One `variable.set` set off by a step's end (`flowStep.finished`, 1.49): only at `from` (a step's KEY; none — any step's
+ *  end), while `condition` holds. @public @advanced */
+export interface PxStepEndSet {
+    readonly variable: string;
+    readonly value: PxVariableValue;
+    readonly from?: string;
+    readonly condition?: string;
+}
+
+/** The `variable.set` entries a step's end sets off (1.49) — in the file's order. @public @advanced */
+export function stepEndSetsOf(rules: ReadonlyArray<PxActionRule> | undefined): Array<PxStepEndSet> {
+    const out: Array<PxStepEndSet> = [];
+    for (const rule of rules ?? []) {
+        if (rule.action !== PxVariableAction.set || rule.event !== PxStepEvent.finished || typeof rule.variable !== 'string' || rule.value === undefined) continue;
+        out.push({ variable: rule.variable, value: rule.value, ...(rule.from !== undefined ? { from: rule.from } : {}), ...(rule.condition !== undefined ? { condition: rule.condition } : {}) });
+    }
+    return out;
 }
 
 /** One `timeline.playSegment` trigger (1.35): the timeline (none: the one with no name), the segment, and the entries'
@@ -1196,6 +1235,9 @@ export interface PxRuleTarget {
     /** `flow.goTo`'s step — its KEY. */
     flowStep?: string;
     flow?: string;
+    /** `variable.set`'s variable and value (1.49) — the value plain, or a `=formula`. */
+    variable?: string;
+    value?: PxVariableValue;
     /** A stop's own manner — its `with.whenStopped`. */
     behavior?: PxStopPlaybackBehavior;
     /** A flow action's hand-over — its `with.transition` (the flow's machine). */
@@ -1219,6 +1261,7 @@ export function actionTargetOf(entry: PxActionEntry): PxRuleTarget {
         case PxFlowAction.nextOrEntry:
         case PxFlowAction.previousOrLast: return { flow: entry.with?.flow, transition: entry.with?.transition };
         case PxTriggerList.stopPlayback: return { timeline: entry.with?.timeline, behavior: entry.with?.whenStopped, jumpTransition: entry.with?.jumpTransition };
+        case PxVariableAction.set: return { variable: entry.with?.variable, value: entry.with?.value };
         default: return { timeline: entry.with?.timeline };
     }
 }
@@ -1246,6 +1289,8 @@ export function actionRulesOf(entries: PxActionsInput | undefined): Array<PxActi
             if (target.behavior !== undefined) rule.behavior = target.behavior;
             if (target.transition !== undefined) rule.transition = target.transition;
             if (target.jumpTransition !== undefined) rule.jumpTransition = target.jumpTransition;
+            if (target.variable !== undefined) rule.variable = target.variable;
+            if (target.value !== undefined) rule.value = target.value;
             if (condition !== undefined) rule.condition = condition;
             out.push(rule);
         }
@@ -1273,6 +1318,8 @@ export function conditionRulesOf(entries: PxActionsInput | undefined): Array<PxC
         if (target.behavior !== undefined) rule.behavior = target.behavior;
         if (target.transition !== undefined) rule.transition = target.transition;
         if (target.jumpTransition !== undefined) rule.jumpTransition = target.jumpTransition;
+        if (target.variable !== undefined) rule.variable = target.variable;
+        if (target.value !== undefined) rule.value = target.value;
         out.push(rule);
     }
     return out;
@@ -1310,6 +1357,8 @@ export function actionEntryOf(rule: PxActionRule): PxActionEntry {
             return { name: rule.action, with: { flow: rule.flow ?? '', ...(rule.transition !== undefined ? { transition: rule.transition } : {}) }, ...rest };
         case PxTimelineAction.playSegment:
             return { name: rule.action, with: { segment: rule.segment ?? '', ...(rule.timeline !== undefined ? { timeline: rule.timeline } : {}) }, ...rest };
+        case PxVariableAction.set:
+            return { name: rule.action, with: { variable: rule.variable ?? '', value: rule.value ?? '' }, ...rest };
         case PxTriggerList.stopPlayback: {
             const args = { ...(rule.timeline !== undefined ? { timeline: rule.timeline } : {}), ...(stopping !== undefined ? { whenStopped: stopping } : {}),
                 ...(rule.jumpTransition !== undefined ? { jumpTransition: rule.jumpTransition } : {}) };
@@ -1478,7 +1527,7 @@ export function playByDefaultOf(animator: unknown): PxPlayByDefault {
  *  is not read (`validateDocument` warns). @public @advanced */
 export function resolveTriggers(rules: ReadonlyArray<PxActionRule> | undefined, stepIds: ReadonlyArray<string> = []): PxResolvedTriggers {
     const specs = new Map<string, PxTriggerEventSpec>();
-    if (!Array.isArray(rules)) return { startPlayback: [], playPlayback: [], stopPlayback: [], pausePlayback: [], resumePlayback: [], flows: [], segments: [], specs };
+    if (!Array.isArray(rules)) return { startPlayback: [], playPlayback: [], stopPlayback: [], pausePlayback: [], resumePlayback: [], flows: [], segments: [], variables: [], specs };
     const listOf = (list: PxTriggerList): ReadonlyArray<string> => ruleKeysOf(allowedTriggerEvents(list), rules.filter(r => r.action === list), specs);
     const startPlayback = listOf(PxTriggerList.startPlayback);
     const playPlayback = listOf(PxTriggerList.playPlayback);
@@ -1516,7 +1565,15 @@ export function resolveTriggers(rules: ReadonlyArray<PxActionRule> | undefined, 
         if (same) { if (!same.keys.includes(spec.key)) same.keys.push(spec.key); continue; }
         segments.push({ ...(rule.timeline !== undefined ? { timeline: rule.timeline } : {}), segment: rule.segment, keys: [spec.key] });
     }
-    return { startPlayback, playPlayback, stopPlayback, pausePlayback, resumePlayback, flows, segments, specs };
+    // `variable.set` (1.49): one per entry heard on a page event — run before the moves of the same key (`fire`)
+    const variables: Array<PxVariableSetTrigger> = [];
+    for (const rule of rules) {
+        if (rule.action !== PxVariableAction.set || typeof rule.variable !== 'string' || rule.value === undefined || !isPageEventRule(rule)) continue;
+        const spec = ruleSpecOf(rule);
+        specs.set(spec.key, spec);
+        variables.push({ variable: rule.variable, value: rule.value, key: spec.key });
+    }
+    return { startPlayback, playPlayback, stopPlayback, pausePlayback, resumePlayback, flows, segments, variables, specs };
 }
 
 /** What {@link triggerIssues} reports. @public @advanced */
@@ -1658,6 +1715,8 @@ export function triggerListsEvent(triggers: PxResolvedTriggers, event: string): 
 export function triggerKeys(triggers: PxResolvedTriggers): ReadonlyArray<string> {
     const keys: Array<string> = [];
     const add = (list: ReadonlyArray<string>): void => { for (const k of list) if (!keys.includes(k)) keys.push(k); };
+    // the variables' keys first (1.49): on one element and one event their listeners come first — a set before the moves
+    add(triggers.variables.map(v => v.key));
     add(triggers.startPlayback); add(triggers.playPlayback); add(triggers.stopPlayback); add(triggers.pausePlayback); add(triggers.resumePlayback);
     for (const s of triggers.flows) add(s.keys);
     for (const s of triggers.segments) add(s.keys);

@@ -100,6 +100,7 @@ player.destroy();             // cleanup
 | `variables` | `Record<string, PxVariableValue>` | values for the document's variables, by name — they win over the file's defaults; applied before the first paint. See [Variables](../../docs/library/variables.md) |
 | `variant` | `string \| null` | a named set of defaults from the file's `definitions.variableVariants` |
 | `cssVariables` | `boolean \| Record<string, string>` | deliver variables as CSS custom properties (`fill: var(--bg, #2a7fff)`), so the page's stylesheet sets them: `true`, or a map with a `"*"` pattern — `{ '*': 'card-*', bg: 'brand-primary' }` |
+| `onVariableChange` | `(name, value, previous) => void` | told when the file's own `variable.set` changes a variable (1.49); the web player holds none: it is set, and you are told |
 
 The document plays the way it was designed with no configuration at all; `timelineOptions` and `actions` are for when
 one page needs it to play differently — the same file mounted twice at two speeds, or a heartbeat that finishes its

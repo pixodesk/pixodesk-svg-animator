@@ -17,9 +17,11 @@ import {
     PxFlowAction,
     PxTimelineAction,
     PxTriggerList,
+    PxVariableAction,
     type PxConditionRule,
+    type PxVariableValue,
 } from '@pixodesk/svg-animator-core';
-import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowPending, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
+import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, stepEndSetsOf, variableSetValueOf, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowPending, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
 import { describeFlowStepKey } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxEngineAnimationPlayerApi } from '../shared/PxAnimatorWebTypes';
@@ -117,6 +119,7 @@ export function wireTriggers(
     sources?: PxConditionSources,
     onStepChange?: (listener: () => void) => () => void,
     playSegment?: PxPlaySegmentRequest,
+    onStepFinished?: (listener: (flowStep: string) => void) => () => void,
 ): () => void {
     // Everything attached below registers its own undo here, so one call detaches it all.
     const cleanups: Array<() => void> = [];
@@ -152,6 +155,15 @@ export function wireTriggers(
     };
     /** A watched entry's `when` now: the flow at its step (none named: any), and its condition true. */
     const holdsNow = (rule: PxConditionRule): boolean => isAtStep(rule.from) && isConditionTrue(rule.condition, read);
+    /** `variable.set` (1.49): the value worked out now (a `random()` rolls again each run), handed to the variables — a held
+     *  one goes to the app instead (`setFromFile`). */
+    let setSerial = 0;
+    const setVariable = (variable: string | undefined, value: PxVariableValue | undefined): void => {
+        if (variable === undefined || value === undefined || !sources?.setFromFile) return;
+        const now = variableSetValueOf(value, read, 'variable.set#' + variable + '#' + setSerial++);
+        if (now !== undefined) sources.setFromFile(variable, now);
+    };
+
     /** A watched entry's action — what an event would do; a component holding the step keeps the flow where it is. A flow
      *  move is handed over as `pending` (2026-12-20): while its transition waits, the switch reads `when` again at its moment. */
     const act = (rule: PxConditionRule, order: number): void => {
@@ -169,6 +181,7 @@ export function wireTriggers(
             case PxTriggerList.resumePlayback: executor.resumePlayback(); break;
             case PxTriggerList.pausePlayback: executor.pausePlayback(); break;
             case PxTriggerList.stopPlayback: executor.stopPlayback(rule.behavior, rule.jumpTransition); break;
+            case PxVariableAction.set: setVariable(rule.variable, rule.value); break;
         }
     };
 
@@ -185,6 +198,8 @@ export function wireTriggers(
         if (spec?.condition !== undefined && !isConditionTrue(spec.condition, read)) return;
         // it moves a flow from its step: no other entry from that step moves it on this event
         if (domEvent && spec?.from !== undefined && trigger.flows.some(s => s.keys.includes(event))) movedFrom.add(spec.from);
+        // the variables first (1.49) — the moves and the conditions after them read the new values
+        for (const v of trigger.variables) if (v.key === event) setVariable(v.variable, v.value);
         // the flow actions first — unless a component holds the step (its `flowStep` prop)
         if (flows && !flows.isHeld()) {
             for (const s of trigger.flows) {
@@ -209,6 +224,14 @@ export function wireTriggers(
             case PxTriggerAction.stopPlayback: executor.stopPlayback(spec?.behavior, spec?.jumpTransition); break;
         }
     };
+
+    // a step's end sets its variables (1.49) — before its ways on are read (the switch tells us first)
+    const endSets = stepEndSetsOf(config.actionRules);
+    if (endSets.length && onStepFinished) {
+        cleanups.push(onStepFinished(flowStep => {
+            for (const s of endSets) if ((s.from === undefined || s.from === flowStep) && (s.condition === undefined || isConditionTrue(s.condition, read))) setVariable(s.variable, s.value);
+        }));
+    }
 
     // the entries with no triggers (1.33, D5): each acts at the moment its `when` becomes true
     const watched = config.conditionRules ?? [];

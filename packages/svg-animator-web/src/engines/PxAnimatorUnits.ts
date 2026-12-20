@@ -204,6 +204,8 @@ export interface PxPrerenderedVariables {
     read(name: string): PxVariableValue | undefined;
     /** Told (on the next frame) when a value changes; returns the undo. */
     onChange(listener: () => void): () => void;
+    /** The file's own `variable.set` (1.49). */
+    setFromFile?(name: string, value: PxVariableValue): void;
 }
 
 /** `showOneOf` (1.32): applied now, and again whenever a pre-rendered player's variable changes. */
@@ -283,6 +285,9 @@ function bindUnit(
     // told after the flow moves — what a condition entry's `when.flowStep` reads (1.33)
     const stepListeners = new Set<() => void>();
     const onStepChange = (listener: () => void): (() => void) => { stepListeners.add(listener); return () => { stepListeners.delete(listener); }; };
+    // told as a step reaches its end — what a step's end `variable.set` runs on (1.49)
+    const finishListeners = new Set<(flowStep: string) => void>();
+    const onStepFinished = (listener: (flowStep: string) => void): (() => void) => { finishListeners.add(listener); return () => { finishListeners.delete(listener); }; };
     const steps = switchStepsOf(unit, plan, getAnimatorConfig(doc)?.actionRules ?? []);
     // a step's document — pure, so built once each; a finish that blends holds its end (the switch makes the jump)
     const stepDocs = new Map<number, PxDocument>();
@@ -338,6 +343,7 @@ function bindUnit(
         conditionHolds: condition => isConditionTrue(condition, name => conditionSources?.read(name)),
         // …and again as a variable changes while the step rests at its end (2026-12-20)
         ...(conditionSources ? { onConditionsChange: (listener: () => void) => conditionSources.onChange(listener) } : {}),
+        onStepFinished: flowStep => { for (const listener of [...finishListeners]) listener(flowStep); },
         bind: (stepIndex, events) => {
             const scroll = plan.timelines[unit.steps[stepIndex].timeline].scroll;
             return binder(stepDoc(stepIndex), { ...stepCallbacks, onPlaybackFinish: events.onPlaybackFinish, onPlaybackStop: events.onPlaybackStop },
@@ -357,7 +363,7 @@ function bindUnit(
         const config = getAnimatorConfig(unitConfigOf(doc, unit, plan)) ?? {};
         const report = createDiagnostics(callbacks, '[PxAnimator]');
         reportTriggerProblems(config, report);
-        detach = wireTriggers(root, flowSwitch.executor, unit.flow !== undefined ? flowSwitch : undefined, config, report, conditionSources, onStepChange, playSegment);
+        detach = wireTriggers(root, flowSwitch.executor, unit.flow !== undefined ? flowSwitch : undefined, config, report, conditionSources, onStepChange, playSegment, onStepFinished);
     }
     return {
         flowSwitch,

@@ -167,6 +167,9 @@ export interface PxFlowSwitchOptions<P extends PxFlowStepPlayer = PxFlowStepPlay
     /** Tells `listener` whenever what the conditions read changed (a variable), and returns the undo — a step resting at its
      *  end asks its at-end connectors again (2026-12-20); none — they are read at the end only. */
     readonly onConditionsChange?: (listener: () => void) => () => void;
+    /** Told as a step's playback reaches its natural end (its key), BEFORE its ways on are read — the `variable.set` entries
+     *  of its end run there, so a condition read at the end sees them (1.49). */
+    readonly onStepFinished?: (flowStep: string) => void;
 }
 
 /** A flow at work: the runtime the triggers and the lever hold, the playback the page sees. @internal */
@@ -362,6 +365,9 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
 
     /** Step `i`'s playback reached its natural end. */
     const finished = (i: number): void => {
+        if (disposed || i !== index) return;
+        // the step's end sets its variables first (1.49) — its ways on read them
+        o.onStepFinished?.(o.steps[i].id);
         if (disposed || i !== index) return;
         // the guard, for either way on: the end frame is drawn before the hop — no ring of empty steps can spin within one frame
         // a pending move first — the step's end is its moment at the latest

@@ -92,6 +92,7 @@ a number when it differs — the note with that number, under the table, says ho
 | `variables` | ✓ | 12 | — | ✓ | ✓ | ✓ |
 | `variant` | ✓ | 12 | — | ✓ | ✓ | ✓ |
 | `cssVariables` | ✓ | 12 | — | ✓ | ✓ | — |
+| `onVariableChange` | ✓ | — | — | ✓ | 14 | ✓ | <!-- px tag=~ prerendered=~ vue=~ -->
 | **Imperative control** | | | | | | |
 | `playerRef` | 6 | 7 | 6 | ✓ | 8 | ✓ | <!-- px web=~ tag=~ prerendered=~ vue=~ -->
 | **Callbacks** | | | | | | |
@@ -133,6 +134,7 @@ a number when it differs — the note with that number, under the table, says ho
     `style="--bg: #111827"` gives that player its value.
 13. React Native plays ONE flow — the first that runs (PX1605); its steps change at once, and it has no `flowStep`
     prop yet (`getTimeline()` answers `undefined`). Flows run in full on the web players, React and Vue included.
+14. Vue emits it: `@variable-change="(name, value, previous) => …"` — the file's own `variable.set` (1.49).
 
 What some of the names mean:
 

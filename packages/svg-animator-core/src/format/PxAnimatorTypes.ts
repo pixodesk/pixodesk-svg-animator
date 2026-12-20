@@ -14,7 +14,7 @@ import { getAnimatorConfig, INTERNAL_ATTRS, isPxDocument, PX_DEFAULT_DURATION_MS
     // Wire enums named in review §2.7 — used as VALUES by the schemas below.
     PxAlongPathMode, PxFillMode, PxStopPlaybackBehavior, PxWhenFinished, PxOutOfViewBehavior, PxWhenIdle, PxHoldAt, PxPlaybackDirection,
     PxScrollAxis, PxScrollFollows, PxScrollLine, PxScrollMoment, PxTriggerEvent, PxTriggerList, allowedTriggerEvents, PxValueKind, PxVariableType,
-    PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PxFlowAction, PxTimelineAction, PxTransitionStart, PxSameAttribute, PxTransitionStepState, PxNextStepStart, PxIfInterrupted, type PxActionEvent } from './PxAnimatorConstants';
+    PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PxFlowAction, PxTimelineAction, PxVariableAction, PxTransitionStart, PxSameAttribute, PxTransitionStepState, PxNextStepStart, PxIfInterrupted, type PxActionEvent } from './PxAnimatorConstants';
 import type { PxActionName, PxPlaybackState, PxScrollSettings, PxTimelineEngine, PxTransformPartKey } from './PxAnimatorConstants';
 // Version stamps are parsed by the reader's own parser (review §2.10) so the validator and the
 // reader can never disagree on what counts as a stamp. `PxWireVersion` imports only
@@ -712,6 +712,16 @@ export interface PxActionArgs {
     'flow.previous': PxFlowStepActionArgs;
     'flow.nextOrEntry': PxFlowStepActionArgs;
     'flow.previousOrLast': PxFlowStepActionArgs;
+    'variable.set': PxVariableSetActionArgs;
+}
+
+/** `with` of `variable.set` (1.49) — the same as the page's `player.variables.set(variable, value)`. @public */
+export interface PxVariableSetActionArgs {
+    /** The variable — a name of `definitions.variables`. */
+    variable: string;
+    /** Its new value, of the variable's type — or a formula (`"=roll + 1"`, `"=!open"`, `"=random(1, 6, 1)"`) worked out each
+     *  time the entry acts, `random()` rolling again. A value of the wrong type is not set (a warning). */
+    value: PxVariableValue;
 }
 
 /** `with` of `timeline.start` · `timeline.play` · `timeline.pause` · `timeline.resume`. @public */
@@ -847,6 +857,10 @@ export interface _PxActionRule {
     jumpTransition?: PxJumpTransition;
     /** A formula on variables that must be true when the event comes. */
     condition?: string;
+    /** `variable.set`'s variable (1.49). */
+    variable?: string;
+    /** `variable.set`'s value — plain, or a `=formula` worked out as it acts. */
+    value?: PxVariableValue;
 }
 /** @public @advanced */
 export type PxActionRule = _PxActionRule;
@@ -876,6 +890,9 @@ export interface _PxConditionRule {
     jumpTransition?: PxJumpTransition;
     /** The formula on variables — `=name` or `=…`; it acts when this turns true. */
     condition: string;
+    /** `variable.set`'s variable and value (1.49). */
+    variable?: string;
+    value?: PxVariableValue;
 }
 /** @public @advanced */
 export type PxConditionRule = _PxConditionRule;
@@ -1042,6 +1059,12 @@ export const PxPlaySegmentActionArgsSchema = implementsInterface<PxPlaySegmentAc
     segment: px.string(),
 }));
 
+/** @public @advanced */
+export const PxVariableSetActionArgsSchema = implementsInterface<PxVariableSetActionArgs>()(px.object({
+    variable: px.string(),
+    value: px.union([px.number(), px.string(), px.boolean(), px.array(px.number())]),
+}));
+
 /** One entry whose `name` is `name`: its arguments' schema, and the events its triggers may name. */
 function entrySchemaOf<N extends PxActionName, W>(name: N, args: PxSchema<W>, events: ReadonlyArray<PxActionEvent>) {
     return px.object({
@@ -1067,6 +1090,7 @@ export const PxActionEntrySchema = implementsInterface<_PxActionEntry>()(px.clos
     entrySchemaOf(PxFlowAction.previous, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
     entrySchemaOf(PxFlowAction.nextOrEntry, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
     entrySchemaOf(PxFlowAction.previousOrLast, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
+    entrySchemaOf(PxVariableAction.set, PxVariableSetActionArgsSchema, PX_FLOW_ACTION_EVENTS),
 ] as const));
 /** One entry of `animator.actions`. @public */
 export type PxActionEntry = PxInfer<typeof PxActionEntrySchema>;
@@ -3159,6 +3183,9 @@ export interface PxConditionSources {
     onChange(listener: () => void): () => void;
     /** Whether an entry with no triggers that is already true when wired acts — false in a rebuild (it acted before). */
     readonly actOnStart: boolean;
+    /** The file's own `variable.set` (1.49) — none: the player keeps no variables (the action does nothing). A variable a
+     *  component's prop holds is not set: the app is asked (`onVariableChange`). */
+    setFromFile?(name: string, value: PxVariableValue): void;
 }
 
 /** Whether an engine wires its document's triggers and gate itself — not for a flow's step, whose flow does. @public @advanced */

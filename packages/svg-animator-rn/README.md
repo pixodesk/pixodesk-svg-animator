@@ -227,6 +227,7 @@ variables. See [Variables](../../docs/library/variables.md#react-native).
 | `timelines` | `Array<string>` | …or those timelines, each whole and by itself — React Native plays the first |
 | `variables` | `Record<string, PxVariableValue>` | values for the document's variables, by name — they win over the file's defaults; a name that leaves the prop goes back to the file's value. A change compiles the document again; the playback keeps running. See [Variables](../../docs/library/variables.md#react-native) |
 | `variant` | `string \| null` | a named set of defaults from the file's `definitions.variableVariants` |
+| `onVariableChange` | `(name, value, previous) => void` | told when the file's own `variable.set` changes a variable (1.49); one the `variables` prop gives is not set — you are asked |
 | `onReady` | `() => void` | The player exists and the tree is rendered — once, async |
 | `onPlaybackStart` | `() => void` | A playback began — `timeline.start()`, `timeline.play()` from rest, a `timeline.start` / `timeline.play` trigger, `playback` to `'on'` / `'paused'` from `'off'`, the visibility gate starting it again |
 | `onPlaybackResume` | `() => void` | The playback carried on after a freeze — `timeline.resume()`, `timeline.play()`, a `timeline.resume` trigger, `playback` back to `'on'`, the visibility gate when it is seen again |

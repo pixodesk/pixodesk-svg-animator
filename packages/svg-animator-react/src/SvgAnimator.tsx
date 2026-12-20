@@ -329,7 +329,7 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
     timelineOptions,
 
     // Variables (docs/library/variables.md): values from the host, a variant, CSS delivery
-    variables, variant, cssVariables,
+    variables, variant, cssVariables, onVariableChange,
 
     onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onFlowStepChange, onDestroy,
 
@@ -411,6 +411,9 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
         [patched, cssKey]);
     const doc = useMemo(() => runtime.resolvedDocument(true), [runtime]);
     useVariablesProps(runtime, variables, variant);
+    // the prop holds the names it gives — the file's own `variable.set` asks the app through `onVariableChange` (1.49)
+    runtime.holdNames(Object.keys(variables ?? {}));
+    runtime.setChangeListener(onVariableChange);
 
     // Controlled-time mode: the frame to show — `showAtProgress` counts iterations in play order (the handle's
     // `getCurrentProgress` axis, 1.26), `showAtTime` is ms inside the iteration (`getCurrentTime`). The seek goes through

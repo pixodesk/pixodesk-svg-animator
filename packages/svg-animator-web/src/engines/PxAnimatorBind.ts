@@ -320,6 +320,7 @@ function prerenderedVariablesViewOf(runtime: PxVariablesRuntime): PxPrerenderedV
     return {
         read: name => runtime.valueOf(name),
         onChange: listener => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+        setFromFile: (name, value) => runtime.setFromFile(name, value),
     };
 }
 

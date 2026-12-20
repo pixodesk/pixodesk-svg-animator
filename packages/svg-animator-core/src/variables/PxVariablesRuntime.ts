@@ -38,6 +38,12 @@ export interface PxVariablesOptions {
     /** A named set of defaults from the file's `definitions.variableVariants`; `null` or left out: the defaults. */
     variant?: string | null;
     /**
+     * Told when the file's own `variable.set` changes a variable, or asks to change one a component's `variables` prop holds
+     * (1.49): the prop is the app's, so the app decides — set the state, the prop brings the value in. Never told for the
+     * app's own `variables` or `player.variables.set()`.
+     */
+    onVariableChange?: (name: string, value: PxVariableValue, previous: PxVariableValue | undefined) => void;
+    /**
      * Deliver variables as CSS custom properties (web only), so the page's stylesheet can set them: `true` — every
      * variable under its own name (`bg` → `--bg`); a map — variable → custom property, `"*"` a pattern for the rest
      * (`{ "*": "card-*", bg: "brand-primary" }`). Without dashes; a leading `--` is dropped. With it on, the page's
@@ -100,6 +106,12 @@ export class PxVariablesRuntime {
     private readonly cssProperties = new Map<string, string>();
     private readonly used = new Set<string>();
     private variant: string | null = null;
+    /** The names a component's `variables` prop holds (1.49) — the file's `variable.set` asks the app for them. */
+    private held = new Set<string>();
+    /** Held names already warned about (`variableHeldByProp`) — once each. */
+    private readonly warnedHeld = new Set<string>();
+    /** The app's `onVariableChange` — a component passes its latest one (`setChangeListener`). */
+    private changeListener: PxVariablesOptions['onVariableChange'];
 
     private readonly pendingNames = new Set<string>();
     private pendingStructural = false;
@@ -135,6 +147,7 @@ export class PxVariablesRuntime {
             if (definition.defaultSource !== undefined) this.used.add(definition.defaultSource);
         }
 
+        this.changeListener = options?.onVariableChange;
         this.setupCss(options?.cssVariables);
         if (options?.variant !== undefined && options.variant !== null) this.applyVariant(options.variant);
         for (const [name, value] of Object.entries(options?.variables ?? {})) this.applyHostValue(name, value);
@@ -171,6 +184,35 @@ export class PxVariablesRuntime {
             getVariant: () => runtime.variant,
             getVariantKeys: () => [...runtime.variants.keys()],
         };
+    }
+
+    // ── the file's own sets and the app's props (1.49) ───────────────────────────────────────────
+
+    /** The names a component's `variables` prop gives now — held: the prop's value is the player's (`applyVariablesProp`). */
+    holdNames(names: ReadonlyArray<string>): void {
+        this.held = new Set(names);
+    }
+
+    /** The app's latest `onVariableChange` — a component passes it on every render. */
+    setChangeListener(listener: PxVariablesOptions['onVariableChange']): void {
+        this.changeListener = listener;
+    }
+
+    /** The file's own `variable.set` (1.49): a held variable is not set — the app is asked; any other is set, the app told.
+     *  A value of the wrong type or an unknown name — nothing, a warning. */
+    setFromFile(name: string, value: PxVariableValue): void {
+        const type = this.typeOf(name);
+        if (type === undefined) { this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableUnknown, name); return; }
+        if (!variableValueFits(type, value)) { this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableTypeMismatch, name, type, value); return; }
+        const previous = this.valueOf(name);
+        if (this.held.has(name)) {
+            if (this.changeListener) { if (!deepEquals(previous, value)) this.changeListener(name, value, previous); }
+            else if (!this.warnedHeld.has(name)) { this.warnedHeld.add(name); this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableHeldByProp, name); }
+            return;
+        }
+        if (deepEquals(previous, value)) return;
+        this.api.set(name, value);
+        this.changeListener?.(name, value, previous);
     }
 
     // ── values ───────────────────────────────────────────────────────────────────────────────────
