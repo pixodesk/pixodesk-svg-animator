@@ -145,6 +145,18 @@ describe('timeline checks', () => {
         ]);
     });
 
+    // 2026-12-21: parts written apart (`effects.transformBy`) play apart — each its own wrapper, the first unit keeps it; the
+    // warning said nothing about them (it read `animate` only)
+    it('transform parts written apart (`effects.transformBy`): each part its own — a part two flows move is named', () => {
+        const doc = bell();
+        doc.children?.push({ type: 'rect', id: 'fish', effects: { transformBy: {
+            translate: { value: [0, 0], byTimeline: [{ timeline: 'grow', keyframes: [{ time: 0, value: [0, 0] }] }, { timeline: 'ring', keyframes: [{ time: 0, value: [5, 0] }] }] },
+            rotate: { value: 0, byTimeline: [{ timeline: 'ring', keyframes: [{ time: 0, value: 0 }, { time: 200, value: 90 }] }] },
+            scale: { value: [1, 1], byTimeline: [{ timeline: 'grow', keyframes: [{ time: 0, value: [1, 1] }] }, { timeline: 'dip', keyframes: [{ time: 0, value: [2, 2] }] }] },
+        } } });
+        expect(kinds(doc)).toEqual([[PxTimelineIssueKind.attributeSplit, 'transformBy.translate', '', 'fish']]);
+    });
+
     it('plain keyframes beside byTimeline are the default timeline\'s — no finding (2026-11-22); with no default timeline, a finding', () => {
         const doc = bell();
         doc.children?.push({ type: 'rect', id: 'both', animate: {

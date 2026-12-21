@@ -17,6 +17,8 @@
 // | `flow` | `goTo` — the step's unit; `next` / `previous` — its flow's (none: `default`, else the first); `get` — each flow's current |
 // | playback events | the first unit's only; every unit tells `onFlowStepChange` |
 // | `effects.showIn` (1.31) | `PxShowInWeb`: applied at bind and on every change of step, in any unit |
+// | the player's own entries (`variable.set`, `timeline.playSegment`) | `wirePlayerRules` — once per build, wired BEFORE the units' triggers (2026-12-21) |
+// | a step limit (`when.flowStep`) | read from every flow that plays (`PxStepsView`), whoever hears the entry (2026-12-21) |
 // ============================================================================
 
 import { PX_DEFAULT_TIMELINE, PxDiagnosticCode, PxDiagnosticKind, getAnimatorConfig, type PxDocument, type PxFlowControls, type PxTimelineControls, type PxTimelineHandle } from '@pixodesk/svg-animator-core';
@@ -28,7 +30,7 @@ import type { PxFlowHolder } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxPlayerCallbacks } from '../shared/PxAnimatorCallbacks';
 import type { PxBoundPlayerApi, PxPlayerEngineApi } from '../shared/PxAnimatorWebTypes';
-import { reportTriggerProblems, wireTriggers, type PxPlaySegmentRequest } from '../triggers/PxAnimatorTriggers';
+import { reportTriggerProblems, stepsViewOf, wirePlayerRules, wireTriggers, type PxPlaySegmentRequest, type PxStepsView } from '../triggers/PxAnimatorTriggers';
 import { webRaf } from '../shared/PxWebRaf';
 import { createShowInWeb, type PxShowInWeb } from './PxShowInWeb';
 import { createHider, type PxHider } from './PxHideWeb';
@@ -263,10 +265,18 @@ function secondaryCallbacks(callbacks: PxPlayerCallbacks | undefined): PxPlayerC
 interface PxBoundUnit {
     readonly flowSwitch: PxFlowSwitch<PxBoundPlayerApi>;
     readonly scroll: boolean;
+    /** A flow — not a timeline that plays by itself. */
+    readonly isFlow: boolean;
+    /** Told after its flow moves. */
+    onStepChange(listener: () => void): () => void;
+    /** Told as its step reaches its natural end (the step's key) — before its ways on are read. */
+    onStepFinished(listener: (flowStep: string) => void): () => void;
+    /** Wires its triggers and gate, once — after every unit is bound: `steps` reads every flow. */
+    wire(steps: PxStepsView): void;
     destroy(): void;
 }
 
-/** One unit's flow switch — every step's playback bound on demand, the unit's triggers wired once over it. */
+/** One unit's flow switch — every step's playback bound on demand; its triggers wired once over it (`wire`). */
 function bindUnit(
     doc: PxDocument,
     plan: PxUnitPlan,
@@ -276,7 +286,6 @@ function bindUnit(
     callbacks: PxPlayerCallbacks | undefined,
     followed: Element | undefined,
     onStepChanged: () => void,
-    playSegment: PxPlaySegmentRequest,
     /** What holds while this unit shows `steps` and the others play on — a window side's `show` (its fade, 2026-12-08). */
     showWith: (steps: ReadonlyArray<string>) => PxShowNow,
 ): PxBoundUnit {
@@ -356,18 +365,22 @@ function bindUnit(
             ? { onPlaybackFinish: events.onPlaybackFinish }
             : { ...stepCallbacks, onPlaybackFinish: events.onPlaybackFinish, onPlaybackStop: events.onPlaybackStop }, undefined, true),
     });
-    // the unit's triggers and gate, once — over the switch's executor (the current step's playback)
     let detach = (): void => {};
-    const root = flowSwitch.currentPlayer().getRootElement();
-    if (!unit.scroll && root) {
-        const config = getAnimatorConfig(unitConfigOf(doc, unit, plan)) ?? {};
-        const report = createDiagnostics(callbacks, '[PxAnimator]');
-        reportTriggerProblems(config, report);
-        detach = wireTriggers(root, flowSwitch.executor, unit.flow !== undefined ? flowSwitch : undefined, config, report, conditionSources, onStepChange, playSegment, onStepFinished);
-    }
     return {
         flowSwitch,
         scroll: unit.scroll,
+        isFlow: unit.flow !== undefined,
+        onStepChange,
+        onStepFinished,
+        // the unit's triggers and gate, once — over the switch's executor (the current step's playback)
+        wire: steps => {
+            const root = flowSwitch.currentPlayer().getRootElement();
+            if (unit.scroll || !root) return;
+            const config = getAnimatorConfig(unitConfigOf(doc, unit, plan)) ?? {};
+            const report = createDiagnostics(callbacks, '[PxAnimator]');
+            reportTriggerProblems(config, report);
+            detach = wireTriggers(root, flowSwitch.executor, unit.flow !== undefined ? flowSwitch : undefined, config, report, conditionSources, steps);
+        },
         destroy: () => { detach(); flowSwitch.dispose(); },
     };
 }
@@ -390,8 +403,18 @@ function bindUnits(
     const showWith = (i: number) => (steps: ReadonlyArray<string>): PxShowNow =>
         showNowOf(plan, plan.units.map((_, j) => j === i ? steps : units[j]?.flowSwitch.playing() ?? []));
     units = plan.units.map((_, i) => bindUnit(doc, plan, i, claims, binder, i === 0 ? callbacks : secondaryCallbacks(callbacks), followed,
-        () => showIn?.update(), playSegment, showWith(i)));
+        () => showIn?.update(), showWith(i)));
     const first = units[0];
+    // where every flow is — what a step limit reads, whoever hears the entry (2026-12-21)
+    const flowUnits = units.filter(u => u.isFlow);
+    const everyUnit = (subscribe: (u: PxBoundUnit) => () => void): (() => void) => { const undo = units.map(subscribe); return () => undo.forEach(u => u()); };
+    const steps = stepsViewOf(() => flowUnits.flatMap(u => u.flowSwitch.controls.get()),
+        listener => everyUnit(u => u.onStepChange(listener)), listener => everyUnit(u => u.onStepFinished(listener)));
+    // the player's own entries first, once (2026-12-21) — then each unit's
+    const root = first?.flowSwitch.currentPlayer().getRootElement();
+    const config = getAnimatorConfig(doc);
+    const detachPlayers = root && config ? wirePlayerRules(root, config, createDiagnostics(callbacks, '[PxAnimator]'), callbacks?.conditionSources, steps, playSegment) : () => {};
+    for (const u of units) u.wire(steps);
     // `show` (1.31; pointers 1.35): shown while a pointer holds — the steps on screen, the material they play
     showIn = createShowInWeb(doc, () => first?.flowSwitch.currentPlayer().getRootElement() ?? lastRoot(),
         () => showNowOf(plan, units.map(u => u.flowSwitch.playing())), hider);
@@ -432,6 +455,6 @@ function bindUnits(
         },
         isReady: () => units.every(u => u.flowSwitch.currentPlayer().isReady()),
         getRootElement: () => first?.flowSwitch.currentPlayer().getRootElement() ?? null,
-        destroy: () => { for (const u of units) u.destroy(); },
+        destroy: () => { detachPlayers(); for (const u of units) u.destroy(); },
     };
 }

@@ -337,6 +337,41 @@ export function isPlaybackAction(action: PxActionName): action is PxTriggerList 
         || action === PxTriggerList.pausePlayback || action === PxTriggerList.resumePlayback;
 }
 
+/** Who hears an action (2026-12-21) — what the player wires an entry to. @internal */
+export const PxActionOwner = {
+    /** The flow or the timeline that plays its timeline — none named: every one a clock drives. */
+    timeline: 'timeline',
+    /** The flow it names. */
+    flow:     'flow',
+    /** The player — once, for the whole picture, whatever plays first: it changes the variables, or what plays. */
+    player:   'player',
+} as const;
+
+export type PxActionOwner = typeof PxActionOwner[keyof typeof PxActionOwner];
+
+/** Who hears `action` — every action has one (no default branch: a new action does not compile until it says). @internal */
+export function actionOwnerOf(action: PxActionName): PxActionOwner {
+    switch (action) {
+        case PxTriggerList.startPlayback:
+        case PxTriggerList.playPlayback:
+        case PxTriggerList.stopPlayback:
+        case PxTriggerList.pausePlayback:
+        case PxTriggerList.resumePlayback: return PxActionOwner.timeline;
+        case PxFlowAction.goTo:
+        case PxFlowAction.next:
+        case PxFlowAction.previous:
+        case PxFlowAction.nextOrEntry:
+        case PxFlowAction.previousOrLast: return PxActionOwner.flow;
+        case PxTimelineAction.playSegment:
+        case PxVariableAction.set: return PxActionOwner.player;
+    }
+}
+
+/** An entry the player's own handler hears — `variable.set`, `timeline.playSegment` (`actionOwnerOf`). @internal */
+export function isPlayersRule(rule: Pick<PxActionRule, 'action'>): boolean {
+    return actionOwnerOf(rule.action) === PxActionOwner.player;
+}
+
 // @px-area control
 /** The events a list may name — the schema is built from it, and an event outside it is dropped and warned:
  *   - `timeline.start` / `timeline.play`: load · hoverIn · click (starting when the pointer LEAVES makes no sense)

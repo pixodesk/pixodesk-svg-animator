@@ -16,7 +16,7 @@
 // | `referenceNotFound` | a step's `timeline` / `segment` / transition segment, a flow's `initialStep`, an entry's `timeline` / `segment` / `flow` / step, a track's `timeline`, `playByDefault`, a story's flow or timeline names nothing |
 // | `timelineShared` | steps of two flows are on one timeline — the first flow keeps it; a story's timeline one of its flows plays — the flow keeps it |
 // | `partOfScrollTimeline` | a step plays a part of a scroll timeline (a segment, a transition) — not read; the whole of one is a step |
-// | `attributeSplit` | an attribute (a node's transform parts count as one) is moved by two flows — the first wins |
+// | `attributeSplit` | an attribute (a node's transform parts in `animate` count as one; its `effects.transformBy` parts each its own, `transformBy.<part>` — 2026-12-21) is moved by two flows — the first wins |
 // | `keyframesWithoutDefault` | plain keyframes in a file whose timelines all have a name — they are no timeline's: not played |
 // | `unnamedAmongSeveral` | a timeline with no name in a file with several — it plays as the default one, nothing may name it |
 // | `flowUnnamed` | a flow with no name — its steps are not read |

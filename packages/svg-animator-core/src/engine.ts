@@ -39,7 +39,7 @@ export { PxValueKind } from './format/PxAnimatorConstants';
 export type { PxNormalizedBinding, PxRuntimeAnimation } from './animation/PxRuntimeChannel';
 
 // Which trigger, which engine
-export { actionRulesOf, actionEntryOf, conditionRulesOf, conditionEntryOf, stepEndSetsOf, type PxStepEndSet, type PxVariableSetTrigger, flowStepViewsOf, initialFlowStepsOf, resolveTriggers, resolveActions, resolveGate, fromStepOf, isPageEvent, isPageEventRule, ruleSpecOf, triggerEventList, triggerIssues, derivedResume, ruleEventEntry, ruleEntriesOf, rulesOfEntries, isPlaybackAction, defaultTimelineOf, isOnDefaultTimeline, allowedTriggerEvents, counterpartTriggerEvent, triggerListsEvent, triggerActionFor, triggerKeys, triggerKeyOf, triggerSpecOf, triggerEventOf, isTriggerEvents, PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PX_ACTION_NAMES, isFlowAction, flowStepMoveOf, flowStepIndexAfter, PxFlowPastEnd, type PxFlowStepMove, type PxSegmentTrigger, fillModeOf, resolveTimelineEngine, isNativeForced, mayUseNativeScrollTimeline } from './format/PxAnimatorConstants';
+export { actionRulesOf, actionEntryOf, conditionRulesOf, conditionEntryOf, stepEndSetsOf, type PxStepEndSet, type PxVariableSetTrigger, flowStepViewsOf, initialFlowStepsOf, resolveTriggers, resolveActions, resolveGate, fromStepOf, isPageEvent, isPageEventRule, ruleSpecOf, triggerEventList, triggerIssues, derivedResume, ruleEventEntry, ruleEntriesOf, rulesOfEntries, isPlaybackAction, PxActionOwner, actionOwnerOf, isPlayersRule, defaultTimelineOf, isOnDefaultTimeline, allowedTriggerEvents, counterpartTriggerEvent, triggerListsEvent, triggerActionFor, triggerKeys, triggerKeyOf, triggerSpecOf, triggerEventOf, isTriggerEvents, PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PX_ACTION_NAMES, isFlowAction, flowStepMoveOf, flowStepIndexAfter, PxFlowPastEnd, type PxFlowStepMove, type PxSegmentTrigger, fillModeOf, resolveTimelineEngine, isNativeForced, mayUseNativeScrollTimeline } from './format/PxAnimatorConstants';
 
 // Adapter-driven frame-loop engine (platform-neutral playback) + the node props every renderer shares
 export { createAdapterSvgAnimationPlayer } from './playback/PxFrameLoop';
@@ -68,10 +68,10 @@ export { interpolateNum, interpolateVec, interpolateColor } from './util/PxAnima
 export { timelineIssues, PxTimelineIssueKind, type PxTimelineIssue } from './playback/PxTimelineChecks';
 export type { PxFlowPending, PxFlowRuntime, PxFlowStepReferenceIssue, PxFlowSwitchControls } from './playback/PxFlows';
 // several timelines (2026-11-20): the units a player binds side by side, each a one-timeline document
-export { planUnits, stepDocumentOf, unitConfigOf, attributeOwnersOf, switchStepsOf, unknownRunNames, stepIterationsOf, stepDirectionOf } from './playback/PxUnits';
+export { planUnits, stepDocumentOf, unitConfigOf, routeRules, PxUnheardReason, attributeOwnersOf, switchStepsOf, unknownRunNames, stepIterationsOf, stepDirectionOf } from './playback/PxUnits';
 export { showInTargetsOf, isShownIn, showNowOf, flowNameOfUnit, showOneOfTargetsOf, shownOptionOf, type PxShowInTarget, type PxShowNow, type PxShowOneOfTarget } from './playback/PxShowIn';
 export { timelineWindowsOf } from './playback/PxTimelineWindows';
-export type { PxUnit, PxUnitPlan, PxPlannedStep, PxAttributeClaim, PxRunLists } from './playback/PxUnits';
+export type { PxUnit, PxUnitPlan, PxPlannedStep, PxAttributeClaim, PxRunLists, PxRoutedRules } from './playback/PxUnits';
 
 // Variables (schema 1.27) — one player's values, and the binding grammar (docs/library/variables.md)
 export { PxVariablesRuntime, applyVariablesProp } from './variables/PxVariablesRuntime';

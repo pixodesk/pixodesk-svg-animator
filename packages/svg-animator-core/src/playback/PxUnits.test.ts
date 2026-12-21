@@ -204,6 +204,33 @@ describe('the plan', () => {
     });
 });
 
+describe('transform parts written apart (`effects.transformBy`, 2026-12-21)', () => {
+    /** The fish: its position moved by `right` and `down`, its turn by `down` only — the story plays the two timelines. */
+    const fish = (): PxDocument => ({
+        type: 'svg', viewBox: '0 0 100 100',
+        animator: {
+            timelines: [{ name: 'right', outTime: 1000 }, { name: 'down', outTime: 1000 }],
+            playByDefault: { story: 'both' },
+            stories: [{ name: 'both', timelines: ['right', 'down'] }],
+        },
+        children: [{ type: 'rect', id: 'fish', width: 10, height: 10, effects: { transformBy: {
+            translate: { value: [0, 0], byTimeline: [{ timeline: 'right', keyframes: [{ time: 0, value: [0, 0] }, { time: 1000, value: [50, 0] }] },
+                { timeline: 'down', keyframes: [{ time: 0, value: [0, 0] }, { time: 1000, value: [0, 50] }] }] },
+            rotate: { value: 0, byTimeline: [{ timeline: 'down', keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 45 }] }] },
+        } } }],
+    });
+    const claimsOf = (doc: PxDocument): Array<[string, ReadonlyArray<number>]> =>
+        attributeOwnersOf(doc, planOf(doc)).filter(c => c.units.length).map(c => [c.attribute, c.units]);
+
+    it('the authored file: each part its own — the position moved by both, the turn by one', () => {
+        expect(claimsOf(prepareDocument(fish(), { stage: PxDocStage.resolved }))).toEqual([['transformBy.translate', [0, 1]], ['transformBy.rotate', [1]]]);
+    });
+
+    it('the plain document: no part counted as `transformBy.` again — its wrappers carry them', () => {
+        expect(claimsOf(plain(fish())).filter(([attribute]) => attribute.startsWith('transformBy.'))).toEqual([]);
+    });
+});
+
 describe('a step\'s document', () => {
     it('a flow\'s step of a whole timeline: the timeline as it is (its first frame before it plays), its tracks only, no steps or rules — the flow wires them', () => {
         const doc = plain(bell());

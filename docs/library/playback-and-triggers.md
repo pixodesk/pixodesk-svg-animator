@@ -1083,6 +1083,9 @@ list, `flowSteps`, until 1.38).
 Read cold: one click opens, the next closes — each entry waits at its own step. `flowStep` is one pointer,
 `{ flow, step }`; an entry with none acts at every step; from several steps — an entry each, one connector each. Any
 action takes it — a `timeline.pause` that only the loading loop hears is `{ "name": "timeline.pause", "triggers": [{ "event": "click" }], "when": { "flowStep": { "flow": "button", "step": "loading" } } }`.
+With several flows side by side (a story), `when.flowStep` may name a step of ANY of them — a `variable.set` while the flow
+`fish` is at `right`, or a `timeline.pause` of the timeline the flow `sea` plays, also while `fish` is at `right`: the step
+is read from the flow it names, and the order of the story's flows does not change what a file does.
 On a `flowStep.finished` entry, it names the step whose end it is. Beside it, `when.condition` is a formula on
 variables that must be true as well — `"when": { "condition": "=progress >= 1" }`
 ([formulas](../format/README.md#formulas)). Only `true` counts: a number, a text, a name with no value
@@ -1160,7 +1163,7 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | `partOfScrollTimeline` | a step that plays a segment of a scroll timeline | not read |
 | `flowUnnamed` | a flow with no name | its steps are not read |
 | `storyUnnamed` | a story with no name | not read — nothing can play it |
-| `attributeSplit` | one attribute is moved by two flows. A node's transform parts (translate, rotate, scale, skew, origin) count as one attribute | the first wins |
+| `attributeSplit` | one attribute is moved by two flows. A node's transform parts in `animate` (translate, rotate, scale, skew, origin) count as one attribute; the parts of `effects.transformBy` play apart, so each is its own, named `transformBy.translate`, `transformBy.rotate` and so on | the first wins |
 | `keyframesWithoutDefault` | plain `keyframes` in a file whose timelines all have a name | they are no timeline's: not played |
 | `unnamedAmongSeveral` | a timeline with no name in a file with several — with several, every timeline has a name | it plays, as the default one: plain `keyframes` and what names no timeline are its |
 

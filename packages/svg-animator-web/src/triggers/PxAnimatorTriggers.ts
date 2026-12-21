@@ -21,7 +21,7 @@ import {
     type PxConditionRule,
     type PxVariableValue,
 } from '@pixodesk/svg-animator-core';
-import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, stepEndSetsOf, variableSetValueOf, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowPending, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
+import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, isPlayersRule, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, stepEndSetsOf, variableSetValueOf, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowPending, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
 import { describeFlowStepKey } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxEngineAnimationPlayerApi } from '../shared/PxAnimatorWebTypes';
@@ -30,6 +30,34 @@ import { createVisibilityGate } from './PxVisibilityGate';
 
 /** What a `timeline.playSegment` rule asks the player (1.35) — a play request: `timeline` none, the one with no name. @internal */
 export type PxPlaySegmentRequest = (timeline: string | undefined, segment: string) => void;
+
+/** Where the flows are (2026-12-21) — every flow that plays, read by whoever hears a rule with a step limit (`when.flowStep`):
+ *  a rule of one flow (or the player's) may wait for a step of another. @internal */
+export interface PxStepsView {
+    /** The current step of every flow that plays (their KEYS) — as they were when the DOM event `e` came: read ONCE per
+     *  event, by the first listener, before any entry acts on it (2026-12-08: a toggle drawn as two go-tos on one click fired
+     *  both — the first moved the flow, the second read the new step and moved it back). No event (`load`, a condition): now. */
+    stepsWhen(e?: Event): ReadonlyArray<string>;
+    /** Told after any flow moves. */
+    onStepChange?(listener: () => void): () => void;
+    /** Told as any flow's step reaches its natural end (its key) — before its ways on are read. */
+    onStepFinished?(listener: (flowStep: string) => void): () => void;
+}
+
+/** A {@link PxStepsView} over `now` — the steps of every flow that plays, as they are. @internal */
+export function stepsViewOf(now: () => ReadonlyArray<string>, onStepChange?: PxStepsView['onStepChange'], onStepFinished?: PxStepsView['onStepFinished']): PxStepsView {
+    let seenEvent: Event | undefined;
+    let seen: ReadonlyArray<string> = [];
+    return {
+        stepsWhen: e => {
+            if (e === undefined) return now();
+            if (e !== seenEvent) { seenEvent = e; seen = [...now()]; }
+            return seen;
+        },
+        ...(onStepChange ? { onStepChange } : {}),
+        ...(onStepFinished ? { onStepFinished } : {}),
+    };
+}
 
 /** The diagnostic each kind of trigger problem is reported as. */
 function triggerIssueCode(kind: PxTriggerIssueKind): PxDiagnosticCode {
@@ -96,7 +124,11 @@ export function setupEngineTriggers(
     const executor = ensurePlayExecutor(api, config, webRaf);
     // attached BEFORE anything below can press a button: a `load` trigger fires right here when the document is complete
     if (playbackListeners) executor.setListeners(playbackListeners);
-    return wireTriggers(root, executor, api.flowRuntime, config, report, sources);
+    const steps = stepsViewOf(() => api.flowRuntime?.controls.get() ?? []);
+    // the player's own entries first — on one element and one event their listeners come first (the moves read the new values)
+    const detachPlayers = wirePlayerRules(root, config, report, sources, steps, undefined);
+    const detachOwn = wireTriggers(root, executor, api.flowRuntime, config, report, sources, steps);
+    return () => { detachOwn(); detachPlayers(); };
 }
 
 /** What `triggerIssues` finds in the rules — a disallowed event, a named resume list that differs, a collision. @internal */
@@ -104,10 +136,103 @@ export function reportTriggerProblems(config: PxAnimatorRuntimeConfig, report: P
     for (const issue of triggerIssues(config.actionRules)) report.warn(PxDiagnosticKind.usage, triggerIssueCode(issue.kind), issue);
 }
 
+/** `variable.set` (1.49): the value worked out now (a `random()` rolls again each run), handed to the variables — a held one
+ *  goes to the app instead (`setFromFile`). */
+function variableSetter(sources: PxConditionSources | undefined): (variable: string | undefined, value: PxVariableValue | undefined) => void {
+    const read = (name: string): ReturnType<PxConditionSources['read']> => sources?.read(name);
+    let setSerial = 0;
+    return (variable, value) => {
+        if (variable === undefined || value === undefined || !sources?.setFromFile) return;
+        const now = variableSetValueOf(value, read, 'variable.set#' + variable + '#' + setSerial++);
+        if (now !== undefined) sources.setFromFile(variable, now);
+    };
+}
+
+/** One listener for the entry `key` — `load`: the document being ready; any other: its event, where it says. One entry
+ *  that cannot be wired never stops the others (2026-12-08: `"element": "#"` stopped the whole player). */
+function listenForKey(spec: PxTriggerEventSpec, root: Element, report: PxDiagnostics, cleanups: Array<() => void>,
+    fire: (direct: boolean, e?: Event) => void): void {
+    if (spec.event === PxTriggerEvent.load) {
+        // The only event the gate may hold: nobody interacted, so there is nothing to honour at once — the gate plays when
+        // enough is on screen (after the debounce).
+        const onLoad = (): void => fire(false);
+        if (document.readyState === 'complete') {
+            onLoad();
+        } else {
+            window.addEventListener('load', onLoad, { once: true });
+            cleanups.push(() => window.removeEventListener('load', onLoad));
+        }
+        return;
+    }
+    try {
+        cleanups.push(listenFor(spec, root, root.ownerDocument, report, e => fire(true, e)));
+    } catch {
+        report.warn(PxDiagnosticKind.document, PxDiagnosticCode.triggerElementNotFound, spec.element ?? spec.selector ?? spec.event);
+    }
+}
+
+/**
+ * THE PLAYER'S OWN ENTRIES (2026-12-21) — `variable.set` and `timeline.playSegment` (core's `actionOwnerOf`): no flow's,
+ * heard ONCE for the whole picture, whatever plays first (a scroll timeline wires no triggers) and whatever the story's
+ * order (given to the first unit until then, an entry at a later flow's step was never heard). Wired BEFORE the flows'
+ * listeners — on one element and one event they run first, so the moves read the new values; its condition watcher is
+ * told first too. A step limit is read from every flow (`steps`). Returns the disposer.
+ * @internal
+ */
+export function wirePlayerRules(
+    root: Element,
+    config: PxAnimatorRuntimeConfig,
+    report: PxDiagnostics,
+    sources: PxConditionSources | undefined,
+    steps: PxStepsView,
+    playSegment: PxPlaySegmentRequest | undefined,
+): () => void {
+    const cleanups: Array<() => void> = [];
+    const dispose = (): void => { for (const undo of cleanups.splice(0)) undo(); };
+    const rules = (config.actionRules ?? []).filter(isPlayersRule);
+    const watched = (config.conditionRules ?? []).filter(isPlayersRule);
+    const read = (name: string): ReturnType<PxConditionSources['read']> => sources?.read(name);
+    const isAtStep = (from: string | undefined): boolean => from === undefined || steps.stepsWhen().includes(from);
+    const setVariable = variableSetter(sources);
+    const act = (rule: PxConditionRule): void => {
+        if (rule.action === PxVariableAction.set) setVariable(rule.variable, rule.value);
+        else if (rule.action === PxTimelineAction.playSegment && rule.segment !== undefined) playSegment?.(rule.timeline, rule.segment);
+    };
+
+    // on a page event: its sets, then its segments — while a flow is at its step (as when the event came), its condition true
+    const trigger = resolveTriggers(rules);
+    const fire = (key: string, e?: Event): void => {
+        const spec = trigger.specs.get(key);
+        if (spec?.from !== undefined && !steps.stepsWhen(e).includes(spec.from)) return;
+        if (spec?.condition !== undefined && !isConditionTrue(spec.condition, read)) return;
+        for (const v of trigger.variables) if (v.key === key) setVariable(v.variable, v.value);
+        if (playSegment) for (const s of trigger.segments) if (s.keys.includes(key)) playSegment(s.timeline, s.segment);
+    };
+
+    // a step's end sets its variables — before its ways on are read (the flow tells us first)
+    const endSets = stepEndSetsOf(rules);
+    if (endSets.length && steps.onStepFinished) {
+        cleanups.push(steps.onStepFinished(flowStep => {
+            for (const s of endSets) if ((s.from === undefined || s.from === flowStep) && (s.condition === undefined || isConditionTrue(s.condition, read))) setVariable(s.variable, s.value);
+        }));
+    }
+
+    // the entries with no triggers: each acts at the moment its `when` becomes true
+    const holdsNow = (rule: PxConditionRule): boolean => isAtStep(rule.from) && isConditionTrue(rule.condition, read);
+    if (watched.length) cleanups.push(watchConditions(watched, sources?.actOnStart !== false, rule => act(rule), holdsNow, sources, steps.onStepChange));
+
+    for (const key of triggerKeys(trigger)) {
+        const spec = trigger.specs.get(key);
+        if (spec) listenForKey(spec, root, report, cleanups, (_direct, e) => fire(key, e));
+    }
+    return dispose;
+}
+
 /**
  * The listeners, the gate and the state rule over one executor (2026-11-22) — what {@link setupAnimationTriggers} wires
  * for one engine, and a flow wires once over its switch (the current step's playback). `flows`: the flow the
- * `flow.*` rules move — none for a player of one timeline. Returns the disposer.
+ * `flow.*` rules move — none for a player of one timeline. `steps`: where every flow is (none: `flows` alone). The player's
+ * own entries are not heard here — {@link wirePlayerRules}. Returns the disposer.
  * @internal
  */
 export function wireTriggers(
@@ -117,14 +242,14 @@ export function wireTriggers(
     config: PxAnimatorRuntimeConfig,
     report: PxDiagnostics,
     sources?: PxConditionSources,
-    onStepChange?: (listener: () => void) => () => void,
-    playSegment?: PxPlaySegmentRequest,
-    onStepFinished?: (listener: (flowStep: string) => void) => () => void,
+    steps: PxStepsView = stepsViewOf(() => flows?.controls.get() ?? []),
 ): () => void {
     // Everything attached below registers its own undo here, so one call detaches it all.
     const cleanups: Array<() => void> = [];
     const dispose = (): void => { for (const undo of cleanups.splice(0)) undo(); };
-    const trigger = resolveTriggers(config.actionRules, (config.flowStepViews ?? []).map(s => s.id));
+    // the player's own entries are the player's (`wirePlayerRules`)
+    const ownRules = (config.actionRules ?? []).filter(r => !isPlayersRule(r));
+    const trigger = resolveTriggers(ownRules, (config.flowStepViews ?? []).map(s => s.id));
 
     // Permission to run, for every document and whatever starts it. Leaving and returning are the executor's buttons.
     const gateRule = resolveGate(config);
@@ -137,32 +262,19 @@ export function wireTriggers(
     const whenFinished = resolveActions(config).whenFinished;
     /** A variable's value now — none without the player's variables (only a formula of constants is true then). */
     const read = (name: string): ReturnType<PxConditionSources['read']> => sources?.read(name);
-    /** A flow is at the step `from` (its key) — none named: any step. */
-    const isAtStep = (from: string | undefined): boolean => from === undefined || !!flows?.controls.get().includes(from);
-    /** The flows' steps when the DOM event `e` arrived — read ONCE per event, before any entry acts (2026-12-08: a toggle drawn as
-     *  two go-tos on one click fired both — the first moved the flow, the second read the new step and moved it back). No event
-     *  (`load`): now. */
-    let seenEvent: Event | undefined;
-    let seenSteps: ReadonlyArray<string> = [];
-    /** The steps an entry already moved a flow from during `seenEvent` — a step takes ONE move per event, the first entry from
+    /** A flow is at the step `from` (its key) — any flow that plays (2026-12-21); none named: any step. */
+    const isAtStep = (from: string | undefined): boolean => from === undefined || steps.stepsWhen().includes(from);
+    /** The steps an entry already moved a flow from during `movedEvent` — a step takes ONE move per event, the first entry from
      *  it that holds, in the file's order (2026-12-09: Shift + key up matched both entries from `charge`; both moved it). */
+    let movedEvent: Event | undefined;
     let movedFrom = new Set<string>();
+    /** The flows' steps when the DOM event `e` arrived (`PxStepsView.stepsWhen`). */
     const stepsWhen = (e: Event | undefined): ReadonlyArray<string> => {
-        if (!flows) return [];
-        if (e === undefined) return flows.controls.get();
-        if (e !== seenEvent) { seenEvent = e; seenSteps = [...flows.controls.get()]; movedFrom = new Set(); }
-        return seenSteps;
+        if (e !== undefined && e !== movedEvent) { movedEvent = e; movedFrom = new Set(); }
+        return steps.stepsWhen(e);
     };
-    /** A watched entry's `when` now: the flow at its step (none named: any), and its condition true. */
+    /** A watched entry's `when` now: a flow at its step (none named: any), and its condition true. */
     const holdsNow = (rule: PxConditionRule): boolean => isAtStep(rule.from) && isConditionTrue(rule.condition, read);
-    /** `variable.set` (1.49): the value worked out now (a `random()` rolls again each run), handed to the variables — a held
-     *  one goes to the app instead (`setFromFile`). */
-    let setSerial = 0;
-    const setVariable = (variable: string | undefined, value: PxVariableValue | undefined): void => {
-        if (variable === undefined || value === undefined || !sources?.setFromFile) return;
-        const now = variableSetValueOf(value, read, 'variable.set#' + variable + '#' + setSerial++);
-        if (now !== undefined) sources.setFromFile(variable, now);
-    };
 
     /** A watched entry's action — what an event would do; a component holding the step keeps the flow where it is. A flow
      *  move is handed over as `pending` (2026-12-20): while its transition waits, the switch reads `when` again at its moment. */
@@ -175,13 +287,14 @@ export function wireTriggers(
             case PxFlowAction.previous: moves?.controls.previous(rule.transition, pending); break;
             case PxFlowAction.nextOrEntry: moves?.controls.nextOrEntry(rule.transition, pending); break;
             case PxFlowAction.previousOrLast: moves?.controls.previousOrLast(rule.transition, pending); break;
-            case PxTimelineAction.playSegment: if (rule.segment !== undefined) playSegment?.(rule.timeline, rule.segment); break;
             case PxTriggerList.startPlayback: gate.requestStart(false, () => executor.startPlayback()); break;
             case PxTriggerList.playPlayback: gate.requestStart(false, () => executor.playPlayback()); break;
             case PxTriggerList.resumePlayback: executor.resumePlayback(); break;
             case PxTriggerList.pausePlayback: executor.pausePlayback(); break;
             case PxTriggerList.stopPlayback: executor.stopPlayback(rule.behavior, rule.jumpTransition); break;
-            case PxVariableAction.set: setVariable(rule.variable, rule.value); break;
+            // the player's own (`wirePlayerRules`) never come here
+            case PxTimelineAction.playSegment:
+            case PxVariableAction.set: break;
         }
     };
 
@@ -198,8 +311,6 @@ export function wireTriggers(
         if (spec?.condition !== undefined && !isConditionTrue(spec.condition, read)) return;
         // it moves a flow from its step: no other entry from that step moves it on this event
         if (domEvent && spec?.from !== undefined && trigger.flows.some(s => s.keys.includes(event))) movedFrom.add(spec.from);
-        // the variables first (1.49) — the moves and the conditions after them read the new values
-        for (const v of trigger.variables) if (v.key === event) setVariable(v.variable, v.value);
         // the flow actions first — unless a component holds the step (its `flowStep` prop)
         if (flows && !flows.isHeld()) {
             for (const s of trigger.flows) {
@@ -213,8 +324,6 @@ export function wireTriggers(
                 else if (s.flowStep !== undefined) flows.controls.goTo(s.flowStep, transition);
             }
         }
-        // `timeline.playSegment` (1.35): a play request — the player's
-        if (playSegment) for (const s of trigger.segments) if (s.keys.includes(event)) playSegment(s.timeline, s.segment);
         switch (triggerActionFor(trigger, executor.state(), event, whenFinished)) {
             case PxTriggerAction.startPlayback: gate.requestStart(direct, () => executor.startPlayback()); break;
             case PxTriggerAction.playPlayback: gate.requestStart(direct, () => executor.playPlayback()); break;
@@ -225,41 +334,14 @@ export function wireTriggers(
         }
     };
 
-    // a step's end sets its variables (1.49) — before its ways on are read (the switch tells us first)
-    const endSets = stepEndSetsOf(config.actionRules);
-    if (endSets.length && onStepFinished) {
-        cleanups.push(onStepFinished(flowStep => {
-            for (const s of endSets) if ((s.from === undefined || s.from === flowStep) && (s.condition === undefined || isConditionTrue(s.condition, read))) setVariable(s.variable, s.value);
-        }));
-    }
-
     // the entries with no triggers (1.33, D5): each acts at the moment its `when` becomes true
-    const watched = config.conditionRules ?? [];
-    if (watched.length) cleanups.push(watchConditions(watched, sources?.actOnStart !== false, (rule, order) => act(rule, order), holdsNow, sources, onStepChange));
+    const watched = (config.conditionRules ?? []).filter(r => !isPlayersRule(r));
+    if (watched.length) cleanups.push(watchConditions(watched, sources?.actOnStart !== false, (rule, order) => act(rule, order), holdsNow, sources, steps.onStepChange));
 
     // one listener per entry — a bare word on the whole picture as before, an event object where it says (2026-11-15)
-    const page = root.ownerDocument;
     for (const key of triggerKeys(trigger)) {
         const spec = trigger.specs.get(key);
-        if (!spec) continue;
-        if (spec.event === PxTriggerEvent.load) {
-            // The document being ready. The only event the gate may hold: nobody interacted, so there is
-            // nothing to honour at once — the gate plays when enough is on screen (after the debounce).
-            const onLoad = (): void => fire(key, false);
-            if (document.readyState === 'complete') {
-                onLoad();
-            } else {
-                window.addEventListener('load', onLoad, { once: true });
-                cleanups.push(() => window.removeEventListener('load', onLoad));
-            }
-            continue;
-        }
-        // one entry that cannot be wired never stops the others (2026-12-08: `"element": "#"` stopped the whole player)
-        try {
-            cleanups.push(listenFor(spec, root, page, report, e => fire(key, true, e)));
-        } catch {
-            report.warn(PxDiagnosticKind.document, PxDiagnosticCode.triggerElementNotFound, spec.element ?? spec.selector ?? spec.event);
-        }
+        if (spec) listenForKey(spec, root, report, cleanups, (direct, e) => fire(key, direct, e));
     }
 
     return dispose;
