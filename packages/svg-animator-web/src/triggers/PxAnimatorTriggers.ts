@@ -18,10 +18,12 @@ import {
     PxTimelineAction,
     PxTriggerList,
     PxVariableAction,
+    PxStepEvent,
+    type PxActionRule,
     type PxConditionRule,
     type PxVariableValue,
 } from '@pixodesk/svg-animator-core';
-import { duplicateFlowStepIds, ensurePlayExecutor, isConditionTrue, isPlayersRule, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, stepEndSetsOf, variableSetValueOf, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowPending, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
+import { duplicateFlowStepIds, ensurePlayExecutor, fromStepOf, isConditionTrue, isFlowAction, isPlayersRule, isStepEvent, resolveActions, resolveGate, resolveTriggers, flowStepReferenceIssues, variableSetValueOf, triggerActionFor, triggerIssues, triggerKeys, type PxConditionSources, type PxFlowPending, type PxFlowRuntime, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
 import { describeFlowStepKey } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxEngineAnimationPlayerApi } from '../shared/PxAnimatorWebTypes';
@@ -42,10 +44,33 @@ export interface PxStepsView {
     onStepChange?(listener: () => void): () => void;
     /** Told as any flow's step reaches its natural end (its key) — before its ways on are read. */
     onStepFinished?(listener: (flowStep: string) => void): () => void;
+    /** Told as any flow's step begins to play (its key, 1.50) — its change's hand-over begins, or its flow starts. */
+    onStepStarted?(listener: (flowStep: string) => void): () => void;
+}
+
+/** A step's moment, told for the step `flowStep`: the entries of `rules` set off by `event` there (their `when.flowStep`;
+ *  none: any step), whose condition holds now — in the file's order. */
+function rulesAtMoment<R extends Pick<PxActionRule, 'event' | 'from' | 'condition'>>(rules: ReadonlyArray<R>, event: PxStepEvent, flowStep: string,
+    holds: (condition: string) => boolean): Array<R> {
+    return rules.filter(r => {
+        const from = fromStepOf(r);
+        return r.event === event && (from === undefined || from === flowStep) && (r.condition === undefined || holds(r.condition));
+    });
+}
+
+/** Tells `act` each entry of `rules` at a step's moments (1.50: its start; its end) — what `steps` tells. Returns the undos. */
+function hearMoments<R extends Pick<PxActionRule, 'event' | 'from' | 'condition'>>(rules: ReadonlyArray<R>, steps: PxStepsView,
+    holds: (condition: string) => boolean, act: (rule: R, flowStep: string) => void): Array<() => void> {
+    const undo: Array<() => void> = [];
+    const at = (event: PxStepEvent) => (flowStep: string): void => { for (const r of rulesAtMoment(rules, event, flowStep, holds)) act(r, flowStep); };
+    if (steps.onStepStarted && rules.some(r => r.event === PxStepEvent.started)) undo.push(steps.onStepStarted(at(PxStepEvent.started)));
+    if (steps.onStepFinished && rules.some(r => r.event === PxStepEvent.finished)) undo.push(steps.onStepFinished(at(PxStepEvent.finished)));
+    return undo;
 }
 
 /** A {@link PxStepsView} over `now` — the steps of every flow that plays, as they are. @internal */
-export function stepsViewOf(now: () => ReadonlyArray<string>, onStepChange?: PxStepsView['onStepChange'], onStepFinished?: PxStepsView['onStepFinished']): PxStepsView {
+export function stepsViewOf(now: () => ReadonlyArray<string>, onStepChange?: PxStepsView['onStepChange'], onStepFinished?: PxStepsView['onStepFinished'],
+    onStepStarted?: PxStepsView['onStepStarted']): PxStepsView {
     let seenEvent: Event | undefined;
     let seen: ReadonlyArray<string> = [];
     return {
@@ -56,6 +81,7 @@ export function stepsViewOf(now: () => ReadonlyArray<string>, onStepChange?: PxS
         },
         ...(onStepChange ? { onStepChange } : {}),
         ...(onStepFinished ? { onStepFinished } : {}),
+        ...(onStepStarted ? { onStepStarted } : {}),
     };
 }
 
@@ -194,7 +220,7 @@ export function wirePlayerRules(
     const read = (name: string): ReturnType<PxConditionSources['read']> => sources?.read(name);
     const isAtStep = (from: string | undefined): boolean => from === undefined || steps.stepsWhen().includes(from);
     const setVariable = variableSetter(sources);
-    const act = (rule: PxConditionRule): void => {
+    const act = (rule: Pick<PxActionRule, 'action' | 'variable' | 'value' | 'timeline' | 'segment'>): void => {
         if (rule.action === PxVariableAction.set) setVariable(rule.variable, rule.value);
         else if (rule.action === PxTimelineAction.playSegment && rule.segment !== undefined) playSegment?.(rule.timeline, rule.segment);
     };
@@ -209,13 +235,9 @@ export function wirePlayerRules(
         if (playSegment) for (const s of trigger.segments) if (s.keys.includes(key)) playSegment(s.timeline, s.segment);
     };
 
-    // a step's end sets its variables — before its ways on are read (the flow tells us first)
-    const endSets = stepEndSetsOf(rules);
-    if (endSets.length && steps.onStepFinished) {
-        cleanups.push(steps.onStepFinished(flowStep => {
-            for (const s of endSets) if ((s.from === undefined || s.from === flowStep) && (s.condition === undefined || isConditionTrue(s.condition, read))) setVariable(s.variable, s.value);
-        }));
-    }
+    // a step's moments — its start (1.50), its end: its sets and segments, before the flows' reactions (told first); at its
+    // end before its ways on are read (the flow tells us first)
+    cleanups.push(...hearMoments(rules.filter(r => isStepEvent(r.event)), steps, condition => isConditionTrue(condition, read), r => act(r)));
 
     // the entries with no triggers: each acts at the moment its `when` becomes true
     const holdsNow = (rule: PxConditionRule): boolean => isAtStep(rule.from) && isConditionTrue(rule.condition, read);
@@ -276,11 +298,10 @@ export function wireTriggers(
     /** A watched entry's `when` now: a flow at its step (none named: any), and its condition true. */
     const holdsNow = (rule: PxConditionRule): boolean => isAtStep(rule.from) && isConditionTrue(rule.condition, read);
 
-    /** A watched entry's action — what an event would do; a component holding the step keeps the flow where it is. A flow
-     *  move is handed over as `pending` (2026-12-20): while its transition waits, the switch reads `when` again at its moment. */
-    const act = (rule: PxConditionRule, order: number): void => {
+    /** An entry's action — what an event would do; a component holding the step keeps the flow where it is. `pending`: a move
+     *  set off by a condition (2026-12-20) — while its transition waits, the switch reads `when` again at its moment. */
+    const perform = (rule: Pick<PxActionRule, 'action' | 'flowStep' | 'transition' | 'behavior' | 'jumpTransition'>, pending: PxFlowPending | undefined): void => {
         const moves = flows && !flows.isHeld() ? flows : undefined;
-        const pending: PxFlowPending = { order, holds: () => holdsNow(rule) };
         switch (rule.action) {
             case PxFlowAction.goTo: if (rule.flowStep !== undefined) moves?.controls.goTo(rule.flowStep, rule.transition, pending); break;
             case PxFlowAction.next: moves?.controls.next(rule.transition, pending); break;
@@ -297,6 +318,8 @@ export function wireTriggers(
             case PxVariableAction.set: break;
         }
     };
+    /** A watched entry's action — a move handed over as pending. */
+    const act = (rule: PxConditionRule, order: number): void => perform(rule, { order, holds: () => holdsNow(rule) });
 
     /** The state rule (core's `triggerActionFor`): the player's state picks the lists an event is read
      *  from — off · playing · paused · finished · returning. `direct` is a pointer interaction — it never waits out
@@ -337,6 +360,20 @@ export function wireTriggers(
     // the entries with no triggers (1.33, D5): each acts at the moment its `when` becomes true
     const watched = (config.conditionRules ?? []).filter(r => !isPlayersRule(r));
     if (watched.length) cleanups.push(watchConditions(watched, sources?.actOnStart !== false, (rule, order) => act(rule, order), holdsNow, sources, steps.onStepChange));
+
+    // a step's moments (1.50) — its start, its end, of any flow: a playback or a flow action, as a page event would do it. A flow
+    // action at the end of one of its OWN flow's steps (or of any, none named) is that step's way on — the flow switch's
+    const ownSteps = (config.flowStepViews ?? []).map(v => v.id);
+    const isWayOn = (r: PxActionRule): boolean => {
+        const from = fromStepOf(r);
+        return r.event === PxStepEvent.finished && isFlowAction(r.action) && (from === undefined || ownSteps.includes(from));
+    };
+    const momentRules = ownRules.filter(r => isStepEvent(r.event) && !isWayOn(r));
+    cleanups.push(...hearMoments(momentRules, steps, condition => isConditionTrue(condition, read), (r, flowStep) => {
+        // a go-to the step that just started would start it again, and again
+        if (r.event === PxStepEvent.started && r.action === PxFlowAction.goTo && r.flowStep === flowStep) return;
+        perform(r, undefined);
+    }));
 
     // one listener per entry — a bare word on the whole picture as before, an event object where it says (2026-11-15)
     for (const key of triggerKeys(trigger)) {

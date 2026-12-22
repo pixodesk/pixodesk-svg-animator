@@ -459,6 +459,14 @@ export enum PxSchemaChangeCode {
      * 1.48: nothing to convert. Down to 1.48: refused when an entry sets a variable (1.48 had no such action).
      */
     variableSetAction = 48,
+    /**
+     * 1.49 → 1.50 (2026-12-22): a step's start is an event — `{ "event": "flowStep.started" }`: the step begins to play (the
+     * hand-over into it begins; its flow's first step, as the flow starts); and every action may be set off by a step's moments
+     * — `timeline.start` · `play` · `stop` · `pause` · `resume` and `timeline.playSegment` too, at a step's start or its end
+     * (`flowStep.finished`). The step is the entry's `when.flowStep`. Up from 1.49: nothing to convert. Down to 1.49: refused
+     * when an entry names `flowStep.started`, or a playback action or `timeline.playSegment` names a step's end.
+     */
+    stepMoments = 49,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

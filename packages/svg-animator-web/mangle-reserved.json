@@ -296,6 +296,7 @@
   "onReady",
   "onStepChange",
   "onStepFinished",
+  "onStepStarted",
   "onValue",
   "onVariableChange",
   "onWarning",

@@ -24,6 +24,7 @@
 // | rule | |
 // |---|---|
 // | the flow is in B from the request | `get()`, `onChange` — an event is then read as in B (D7) |
+// | B STARTS as its change's hand-over begins (1.50) | `onStepStarted` — `flowStep.started`; a change replaced while it waits starts nothing; the flow's own start: its current step |
 // | a change RUNS from its request until B's playback starts | its wait, then its window |
 // | a request while one runs — by the RUNNING change's `ifInterrupted` | `switchImmediately`: during the wait the newest wins (back to A: it stays); during the window a new window from the picture where it is, at once. `finishFirst`: queued — every request runs, in order |
 // | a go-to the step the flow is in (2026-12-05) | it plays again from its start — a change from it to itself, its transition from where it is; while a change runs, a request for the step it heads to is nothing |
@@ -170,6 +171,9 @@ export interface PxFlowSwitchOptions<P extends PxFlowStepPlayer = PxFlowStepPlay
     /** Told as a step's playback reaches its natural end (its key), BEFORE its ways on are read — the `variable.set` entries
      *  of its end run there, so a condition read at the end sees them (1.49). */
     readonly onStepFinished?: (flowStep: string) => void;
+    /** Told as a step BEGINS to play (its key, 1.50 `flowStep.started`): a change's hand-over into it begins (a cut: it plays) —
+     *  not at the request (a change still waiting may be replaced); the flow's start: the current step. */
+    readonly onStepStarted?: (flowStep: string) => void;
 }
 
 /** A flow at work: the runtime the triggers and the lever hold, the playback the page sees. @internal */
@@ -481,8 +485,10 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         armEnd();
     };
 
-    /** The change `c` starts now, B from `nextAtMs`: a cut, or its window. */
+    /** The change `c` starts now, B from `nextAtMs`: a cut, or its window — B has started (1.50). */
     const play = (c: Change, nextAtMs: number): void => {
+        o.onStepStarted?.(o.steps[c.to].id);
+        if (disposed || change !== c) return;
         const ms = blendMsOf(c.tr);
         if (ms <= 0) { arrive(c.to, nextAtMs); return; }
         const nextRate = flowEnteringRateOf(c.tr, speedOf(infoOf(c.to)));
@@ -686,6 +692,8 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         run(leg.player.timeline);
         if (call === PxPlaybackWrite.setSpeed || call === PxPlaybackWrite.setDurationAtSpeed) pageSpeed = leg.player.timeline.getSpeed();
         armEnd();
+        // the page's start: the current step begins to play (1.50)
+        if (call === PxPlaybackWrite.start) o.onStepStarted?.(o.steps[index].id);
     }, () => (disposed ? PxPlaybackState.destroyed : jumping ? jumping.state : PxPlaybackState.off));
     const timeline: PxTimelineControls = { ...forwarded, "getState": () => (disposed ? PxPlaybackState.destroyed : jumping || restingFinished ? stateNow() : forwarded.getState()) };
 
@@ -696,6 +704,8 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
             if (change || !ownLeg()) settle();
             leg.player.playExecutor.startPlayback();
             armEnd();
+            // the flow starts: its current step begins to play (1.50)
+            o.onStepStarted?.(o.steps[index].id);
         },
         playPlayback: () => { endJump(); leg.player.playExecutor.playPlayback(); armEnd(); },
         stopPlayback: (behavior, jumpTransition) => stopPlayback(behavior, jumpTransition),

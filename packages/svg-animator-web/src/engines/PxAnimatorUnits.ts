@@ -19,6 +19,7 @@
 // | `effects.showIn` (1.31) | `PxShowInWeb`: applied at bind and on every change of step, in any unit |
 // | the player's own entries (`variable.set`, `timeline.playSegment`) | `wirePlayerRules` — once per build, wired BEFORE the units' triggers (2026-12-21) |
 // | a step limit (`when.flowStep`) | read from every flow that plays (`PxStepsView`), whoever hears the entry (2026-12-21) |
+// | a step's moments — its start (1.50), its end | every listener hears every FLOW's (`PxStepsView`); a start while the units are wired is told once all listen |
 // ============================================================================
 
 import { PX_DEFAULT_TIMELINE, PxDiagnosticCode, PxDiagnosticKind, getAnimatorConfig, type PxDocument, type PxFlowControls, type PxTimelineControls, type PxTimelineHandle } from '@pixodesk/svg-animator-core';
@@ -271,6 +272,8 @@ interface PxBoundUnit {
     onStepChange(listener: () => void): () => void;
     /** Told as its step reaches its natural end (the step's key) — before its ways on are read. */
     onStepFinished(listener: (flowStep: string) => void): () => void;
+    /** Told as its step begins to play (the step's key, 1.50). */
+    onStepStarted(listener: (flowStep: string) => void): () => void;
     /** Wires its triggers and gate, once — after every unit is bound: `steps` reads every flow. */
     wire(steps: PxStepsView): void;
     destroy(): void;
@@ -297,6 +300,9 @@ function bindUnit(
     // told as a step reaches its end — what a step's end `variable.set` runs on (1.49)
     const finishListeners = new Set<(flowStep: string) => void>();
     const onStepFinished = (listener: (flowStep: string) => void): (() => void) => { finishListeners.add(listener); return () => { finishListeners.delete(listener); }; };
+    // told as a step begins to play — what a step's start runs on (1.50)
+    const startListeners = new Set<(flowStep: string) => void>();
+    const onStepStarted = (listener: (flowStep: string) => void): (() => void) => { startListeners.add(listener); return () => { startListeners.delete(listener); }; };
     const steps = switchStepsOf(unit, plan, getAnimatorConfig(doc)?.actionRules ?? []);
     // a step's document — pure, so built once each; a finish that blends holds its end (the switch makes the jump)
     const stepDocs = new Map<number, PxDocument>();
@@ -353,6 +359,7 @@ function bindUnit(
         // …and again as a variable changes while the step rests at its end (2026-12-20)
         ...(conditionSources ? { onConditionsChange: (listener: () => void) => conditionSources.onChange(listener) } : {}),
         onStepFinished: flowStep => { for (const listener of [...finishListeners]) listener(flowStep); },
+        onStepStarted: flowStep => { for (const listener of [...startListeners]) listener(flowStep); },
         bind: (stepIndex, events) => {
             const scroll = plan.timelines[unit.steps[stepIndex].timeline].scroll;
             return binder(stepDoc(stepIndex), { ...stepCallbacks, onPlaybackFinish: events.onPlaybackFinish, onPlaybackStop: events.onPlaybackStop },
@@ -372,6 +379,7 @@ function bindUnit(
         isFlow: unit.flow !== undefined,
         onStepChange,
         onStepFinished,
+        onStepStarted,
         // the unit's triggers and gate, once — over the switch's executor (the current step's playback)
         wire: steps => {
             const root = flowSwitch.currentPlayer().getRootElement();
@@ -405,16 +413,30 @@ function bindUnits(
     units = plan.units.map((_, i) => bindUnit(doc, plan, i, claims, binder, i === 0 ? callbacks : secondaryCallbacks(callbacks), followed,
         () => showIn?.update(), showWith(i)));
     const first = units[0];
-    // where every flow is — what a step limit reads, whoever hears the entry (2026-12-21)
+    // where every flow is — what a step limit reads, whoever hears the entry (2026-12-21); a step's moments — a FLOW's steps only
+    // (2026-12-22: a timeline playing by itself has steps no entry names; any of its moments was heard as "any step's" until then)
     const flowUnits = units.filter(u => u.isFlow);
     const everyUnit = (subscribe: (u: PxBoundUnit) => () => void): (() => void) => { const undo = units.map(subscribe); return () => undo.forEach(u => u()); };
+    const everyFlow = (subscribe: (u: PxBoundUnit) => () => void): (() => void) => { const undo = flowUnits.map(subscribe); return () => undo.forEach(u => u()); };
+    // a step's start while the units are wired (a `load` start fires as its unit is wired) is told once every unit listens
+    const startListeners = new Set<(flowStep: string) => void>();
+    let wiring = true;
+    const startedWhileWiring: Array<string> = [];
+    const tellStarted = (flowStep: string): void => {
+        if (wiring) { startedWhileWiring.push(flowStep); return; }
+        for (const listener of [...startListeners]) listener(flowStep);
+    };
+    const undoStarted = everyFlow(u => u.onStepStarted(tellStarted));
     const steps = stepsViewOf(() => flowUnits.flatMap(u => u.flowSwitch.controls.get()),
-        listener => everyUnit(u => u.onStepChange(listener)), listener => everyUnit(u => u.onStepFinished(listener)));
+        listener => everyUnit(u => u.onStepChange(listener)), listener => everyFlow(u => u.onStepFinished(listener)),
+        listener => { startListeners.add(listener); return () => { startListeners.delete(listener); }; });
     // the player's own entries first, once (2026-12-21) — then each unit's
     const root = first?.flowSwitch.currentPlayer().getRootElement();
     const config = getAnimatorConfig(doc);
     const detachPlayers = root && config ? wirePlayerRules(root, config, createDiagnostics(callbacks, '[PxAnimator]'), callbacks?.conditionSources, steps, playSegment) : () => {};
     for (const u of units) u.wire(steps);
+    wiring = false;
+    for (const flowStep of startedWhileWiring.splice(0)) tellStarted(flowStep);
     // `show` (1.31; pointers 1.35): shown while a pointer holds — the steps on screen, the material they play
     showIn = createShowInWeb(doc, () => first?.flowSwitch.currentPlayer().getRootElement() ?? lastRoot(),
         () => showNowOf(plan, units.map(u => u.flowSwitch.playing())), hider);
@@ -455,6 +477,6 @@ function bindUnits(
         },
         isReady: () => units.every(u => u.flowSwitch.currentPlayer().isReady()),
         getRootElement: () => first?.flowSwitch.currentPlayer().getRootElement() ?? null,
-        destroy: () => { detachPlayers(); for (const u of units) u.destroy(); },
+        destroy: () => { detachPlayers(); undoStarted(); for (const u of units) u.destroy(); },
     };
 }

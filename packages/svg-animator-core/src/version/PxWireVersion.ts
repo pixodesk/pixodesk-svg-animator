@@ -29,7 +29,7 @@
 // ============================================================================
 
 import { PX_WIRE_SCHEMA_VERSION } from './PxSchemaVersion';
-import { flowOfPlayByDefault, isPxDocument, maxKeyframeTimeOf, playByDefaultOf, PX_DEFAULT_DURATION_MS, storyOfPlayByDefault, timelineOfPlayByDefault, PxVariableAction } from '../format/PxAnimatorConstants';
+import { flowOfPlayByDefault, isPxDocument, maxKeyframeTimeOf, playByDefaultOf, PX_DEFAULT_DURATION_MS, storyOfPlayByDefault, timelineOfPlayByDefault, isFlowAction, PxStepEvent, PxVariableAction } from '../format/PxAnimatorConstants';
 // The 1.27 step's `down` evaluates bindings with the grammar itself — a module with no imports, so no cycle.
 import { bindingUsesFunctions, isBindingText, PX_FORMULA_MARK, PxVariableBinding } from '../variables/PxFormula';
 import { PxSchemaChangeCode, schemaChangeRef } from './PxSchemaChangeCode';
@@ -605,7 +605,32 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // every 1.48 file reads the same; an entry that sets a variable cannot be said in 1.48 — refused
         down: (doc) => { refuseVariableSets(doc); },
     },
+    {
+        from: '1.49',
+        to: '1.50',
+        code: PxSchemaChangeCode.stepMoments,
+        kind: PxWireStepKind.additive,
+        // every 1.49 file reads the same; a step's start, or a step's end on an action 1.49 did not let take it — refused
+        down: (doc) => { refuseStepMoments(doc); },
+    },
 ];
+
+/** 1.49 ← 1.50: no `flowStep.started`; a step's end only on a flow action or `variable.set` (1.49's rule). */
+function refuseStepMoments(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    const actions = isWireObject(animator) ? animator['actions'] : undefined;
+    if (!Array.isArray(actions)) return;
+    for (const entry of actions) {
+        if (!isWireObject(entry) || !Array.isArray(entry['triggers'])) continue;
+        const name = entry['name'];
+        const tookEnd = typeof name === 'string' && (isFlowAction(name) || name === PxVariableAction.set);
+        for (const trigger of entry['triggers']) {
+            const event = isWireObject(trigger) ? trigger['event'] : undefined;
+            if (event === PxStepEvent.started) throw new Error('an entry is set off by a step\'s start — 1.49 has no flowStep.started');
+            if (event === PxStepEvent.finished && !tookEnd) throw new Error('a ' + String(name) + ' entry is set off by a step\'s end — 1.49 allows it on flow actions and variable.set only');
+        }
+    }
+}
 
 /** 1.48 ← 1.49: no entry of `actions` may set a variable. */
 function refuseVariableSets(doc: Record<string, unknown>): void {

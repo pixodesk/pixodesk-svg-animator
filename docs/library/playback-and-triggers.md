@@ -294,9 +294,15 @@ Two clicks make two toggles — spelt with the entries themselves, no extra key:
 | `keyDown` | a key goes down — heard on the page while the animation is in view and no text field has the focus; narrow it with `with: { key }` |
 | `keyUp` | it comes up |
 
-One more event is not the page's: `flowStep.finished` (`PxStepEvent`; `finished` until 1.33) — a flow step reached
-its end. Only the flow actions take it, and `when.flowStep` says which step
-([Moving between steps](#moving-between-steps)); a `PxActionEvent` is either kind.
+Two more events are not the page's — a flow step's moments (`PxStepEvent`), and `when.flowStep` says which step
+([A step's start and its end](#a-steps-start-and-its-end--flowstepstarted-and-flowstepfinished)); a `PxActionEvent`
+is either kind:
+
+<!-- px-check values PxStepEvent pkg=core -->
+| `event` | The moment |
+|---|---|
+| `flowStep.started` (1.50) | the step begins to play — the hand-over into it begins (a cut: it plays), whatever moved the flow there; its flow's first step: as the flow starts |
+| `flowStep.finished` (`finished` until 1.33) | the step plays to its natural end, after its repeats |
 
 The vocabulary is open: a later interaction (focus, an app event) is a new word for `event`, never a new key.
 A trigger with no `element` or `selector` hears the whole picture
@@ -331,8 +337,9 @@ with a warning ([PX1110](../diagnostics.md#what-the-document-says)).
 | `timeline.pause` | — | ✓ | ✓ | ✓ | a marquee pauses on hover-in, a hover animation on hover-out |
 | `timeline.resume` | — | ✓ | ✓ | ✓ | derived unless the file names it — see below |
 
-The four pressed events — `pointerDown`, `pointerUp`, `keyDown`, `keyUp` — may stand with every action, and the
-flow actions take any event, `flowStep.finished` included.
+The four pressed events — `pointerDown`, `pointerUp`, `keyDown`, `keyUp` — may stand with every action, and so may a
+step's moments, `flowStep.started` and `flowStep.finished` (1.50; a step's end took only the flow actions and
+`variable.set` until then). The flow actions, `timeline.playSegment` and `variable.set` take any event.
 
 ### What resumes a pause — derived unless named
 
@@ -766,7 +773,7 @@ How a step is entered or left is not a step's key: it is the change's `transitio
 ([Transitions between steps](#transitions-between-steps)); an entrance or an exit is a step of its own. Where a flow
 starts is not a step's key either: it is the flow's `initialStep` ([Several flows](#several-flows)).
 
-### A step's end — `flowStep.finished`
+### A step's start and its end — `flowStep.started` and `flowStep.finished`
 
 Where a step goes on at its end is an entry like any other, triggered by `flowStep.finished`; `when.flowStep` names
 the step:
@@ -783,9 +790,31 @@ the step:
 - A `flowStep.finished` entry with no `when.flowStep` is **every** step's end of its flow: a slideshow that steps on by
   itself is one entry — with `flow.next` it stops on its last step, with `flow.nextOrEntry` it starts again.
 - The first entry that fits the step wins; with none, the step holds — its `whenFinished` says what shows.
-- `flowStep.finished` takes only the flow actions, and a step that goes on reports no finish.
+- A step that goes on reports no finish; a step that repeats for ever, or is left before its end, never finishes.
 
 (Until 1.29 the step's own `whenFinished` said where it goes on.)
+
+Any other action may be set off by a step's start or its end too (1.50) — a timeline that plays beside the flow, a
+variable, a played segment, another flow:
+
+<!-- px-check off worked examples of step moments — the events are checked in the table under Triggers -->
+| Wanted | The entry |
+|---|---|
+| a command taken once — the app sets `fish` = `right`, the fish swims right once | `{ "name": "variable.set", "with": { "variable": "fish", "value": "stay" }, "triggers": [{ "event": "flowStep.started" }], "when": { "flowStep": { "flow": "fish", "step": "right" } } }` |
+| a bell rings as the doors open, whichever way the flow got there | `{ "name": "timeline.start", "with": { "timeline": "bell" }, "triggers": [{ "event": "flowStep.started" }], "when": { "flowStep": { "flow": "doors", "step": "open" } } }` |
+| the rain stops as the storm is over | `{ "name": "timeline.stop", "with": { "timeline": "rain" }, "triggers": [{ "event": "flowStep.started" }], "when": { "flowStep": { "flow": "weather", "step": "calm" } } }` |
+| the page hears that the intro is over, with a count it can watch | `{ "name": "variable.set", "with": { "variable": "introDone", "value": "=introDone + 1" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "intro", "step": "outro" } } }` — and on the page `onVariableChange` ([Variables](./variables.md)) |
+
+<!-- px-check off the rules of a step's moments, prose -->
+| Rule | |
+|---|---|
+| when a step starts | as the hand-over into it begins — not at the request: a change that waits (`starts: whenPreviousStepEnds`) and is replaced before it begins starts nothing. `flow.get()` and `onFlowStepChange` say the new step from the request |
+| its flow's first step | starts as the flow starts — at load, or on the event that starts it |
+| at one moment | the `variable.set` and `timeline.playSegment` entries first, then the rest in the file's order — their conditions read the new values |
+| `when.condition` beside it | read at that moment |
+| a flow action at the end of one of its own flow's steps | is that step's way on (above); at a step's start, or at another flow's step, it acts as on any event |
+| a `flow.goTo` to the step that just started, on its start | not acted on — it would start it again, for ever |
+| no `when.flowStep` | any step of any flow — a timeline playing by itself has no steps here |
 
 ### What plays — `playByDefault` and stories
 
@@ -934,7 +963,7 @@ is on the [JSON format page](../format/README.md#timelines-segments-and-flows).
 | From | How |
 |---|---|
 | an entry of the file | `{ "name": "flow.goTo", "with": { "flow": "button", "step": "success" }, "triggers": [{ "event": "click" }] }`; `flow.next` / `flow.previous` (`flow.nextOrEntry` — past the last, to the Entry step; `flow.previousOrLast`) with `with.flow` — any event, read before the playback actions ([Triggers](#triggers--when-it-plays)) |
-| a step's end | an entry on `flowStep.finished` — [above](#a-steps-end--flowstepfinished) |
+| a step's end, a step's start | an entry on `flowStep.finished`, `flowStep.started` — [above](#a-steps-start-and-its-end--flowstepstarted-and-flowstepfinished) |
 | page code | a flow's handle, `player.getFlow('button')` — `player.flow` is the first playing flow's: `.goTo('success')`, `.next()`, `.previous()`, `.nextOrEntry()`, `.previousOrLast()`; `.get()` its current step's name, `.getAll()` its steps' names — [the web player](./web-player.md#the-playback-api) |
 | a component | the `flowSteps` prop — one pointer per flow it holds: `<SvgAnimationPlayer document={saveIcon} flowSteps={[{ flow: 'button', step: status }]} />` (React, Vue) |
 
@@ -1380,9 +1409,9 @@ write yourself cannot drift from the four shipped ones:
   `PxTriggerEvents` is one entry or several, as those helpers take them.
   `resolveTriggers` keys every entry — `triggerKeys(resolved)`, `triggerKeyOf(entry)`, `triggerSpecOf(entry)` → a
   `PxTriggerEventSpec` (`triggerEventOf` gives its event) — and lists the flow rules (`flows`, each a
-  `PxFlowTrigger`; the `timeline.playSegment` ones, `PxSegmentTrigger`); `isTriggerEvents(value)` guards an open value; `PX_ALL_TRIGGER_EVENTS` is every page event and
-  `PX_FLOW_ACTION_EVENTS` every event a flow action may name — `flowStep.finished` too. `isPageEvent(event)` tells a page
-  event from `flowStep.finished`, `isPageEventRule(rule)` a rule the page listens for; `ruleSpecOf(rule)` is that rule's
+  `PxFlowTrigger`; the `timeline.playSegment` ones, `PxSegmentTrigger`); `isTriggerEvents(value)` guards an open value; `PX_ALL_TRIGGER_EVENTS` is every page event,
+  `PX_STEP_EVENTS` a step's moments (`flowStep.started`, `flowStep.finished`) and `PX_ACTION_EVENTS` both. `isStepEvent(event)` /
+  `isPageEvent(event)` tell them apart, `isPageEventRule(rule)` a rule the page listens for; `ruleSpecOf(rule)` is that rule's
   spec — its event, where it is heard, its `from` and `behavior`, all part of its key — and `fromStepOf(rule)` the step
   its `from` names (none: any step).
 - **Flows.** `flowStepViewsOf(flows, timelines)` gives every flow's steps as the engines read them — each with what it

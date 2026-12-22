@@ -201,3 +201,7 @@ Timeline first, flows on top (2026-11-28, docs/library/playback-and-triggers.md)
 ## <a id="pxs48"></a>PXS48 · 1.48 → 1.49
 
 1.48 → 1.49 (2026-12-20): an entry of `actions` may set a variable — `{ "name": "variable.set", "with": { "variable": "fish", "value": "right" } }`; the value plain, or a formula worked out each time it acts (`"=roll + 1"`, a `random()` rolling again). Set off by a page event, a step's end (`flowStep.finished`) or its condition, as any entry. Up from 1.48: nothing to convert. Down to 1.48: refused when an entry sets a variable (1.48 had no such action).
+
+## <a id="pxs49"></a>PXS49 · 1.49 → 1.50
+
+1.49 → 1.50 (2026-12-22): a step's start is an event — `{ "event": "flowStep.started" }`: the step begins to play (the hand-over into it begins; its flow's first step, as the flow starts); and every action may be set off by a step's moments — `timeline.start` · `play` · `stop` · `pause` · `resume` and `timeline.playSegment` too, at a step's start or its end (`flowStep.finished`). The step is the entry's `when.flowStep`. Up from 1.49: nothing to convert. Down to 1.49: refused when an entry names `flowStep.started`, or a playback action or `timeline.playSegment` names a step's end.

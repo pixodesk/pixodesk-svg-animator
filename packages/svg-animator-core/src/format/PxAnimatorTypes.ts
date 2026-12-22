@@ -14,7 +14,7 @@ import { getAnimatorConfig, INTERNAL_ATTRS, isPxDocument, PX_DEFAULT_DURATION_MS
     // Wire enums named in review §2.7 — used as VALUES by the schemas below.
     PxAlongPathMode, PxFillMode, PxStopPlaybackBehavior, PxWhenFinished, PxOutOfViewBehavior, PxWhenIdle, PxHoldAt, PxPlaybackDirection,
     PxScrollAxis, PxScrollFollows, PxScrollLine, PxScrollMoment, PxTriggerEvent, PxTriggerList, allowedTriggerEvents, PxValueKind, PxVariableType,
-    PX_ALL_TRIGGER_EVENTS, PX_FLOW_ACTION_EVENTS, PxFlowAction, PxTimelineAction, PxVariableAction, PxTransitionStart, PxSameAttribute, PxTransitionStepState, PxNextStepStart, PxIfInterrupted, type PxActionEvent } from './PxAnimatorConstants';
+    PX_ACTION_EVENTS, PX_ALL_TRIGGER_EVENTS, PX_STEP_EVENTS, PxFlowAction, PxTimelineAction, PxVariableAction, PxTransitionStart, PxSameAttribute, PxTransitionStepState, PxNextStepStart, PxIfInterrupted, type PxActionEvent } from './PxAnimatorConstants';
 import type { PxActionName, PxPlaybackState, PxScrollSettings, PxTimelineEngine, PxTransformPartKey } from './PxAnimatorConstants';
 // Version stamps are parsed by the reader's own parser (review §2.10) so the validator and the
 // reader can never disagree on what counts as a stamp. `PxWireVersion` imports only
@@ -958,7 +958,7 @@ function triggerObjectSchema(events: ReadonlyArray<PxActionEvent>) {
 }
 
 /** An event object, over every event. @public @advanced */
-export const PxTriggerEventObjectSchema = implementsInterface<_PxTriggerEventObject>()(triggerObjectSchema(PX_FLOW_ACTION_EVENTS));
+export const PxTriggerEventObjectSchema = implementsInterface<_PxTriggerEventObject>()(triggerObjectSchema(PX_ACTION_EVENTS));
 /** @public */
 export type PxTriggerEventObject = PxInfer<typeof PxTriggerEventObjectSchema>;
 
@@ -1075,22 +1075,26 @@ function entrySchemaOf<N extends PxActionName, W>(name: N, args: PxSchema<W>, ev
     });
 }
 
+/** A playback action's events: its own page events ({@link allowedTriggerEvents}) and a step's moments (1.50). */
+const playbackEventsOf = (list: PxTriggerList): ReadonlyArray<PxActionEvent> => [...allowedTriggerEvents(list), ...PX_STEP_EVENTS];
+
 /** One entry of `actions` — see {@link _PxActionEntry}. A member per action, so the schema states each one's arguments
- *  and the events it may be set off by ({@link allowedTriggerEvents}); a trigger naming another event fails strict
- *  validation, and the document repair drops that trigger. A flow action may name every event. @public @advanced */
+ *  and the events it may be set off by; a trigger naming another event fails strict validation, and the document repair
+ *  drops that trigger. Every action may name a step's moments (1.50 — a step's end: flow actions and `variable.set` only
+ *  until then); a playback action only its own page events ({@link allowedTriggerEvents}). @public @advanced */
 export const PxActionEntrySchema = implementsInterface<_PxActionEntry>()(px.closedDiscriminatedUnion('name', [
-    entrySchemaOf(PxTriggerList.startPlayback, PxTimelineActionArgsSchema, allowedTriggerEvents(PxTriggerList.startPlayback)),
-    entrySchemaOf(PxTriggerList.playPlayback, PxTimelineActionArgsSchema, allowedTriggerEvents(PxTriggerList.playPlayback)),
-    entrySchemaOf(PxTriggerList.stopPlayback, PxStopActionArgsSchema, allowedTriggerEvents(PxTriggerList.stopPlayback)),
-    entrySchemaOf(PxTriggerList.pausePlayback, PxTimelineActionArgsSchema, allowedTriggerEvents(PxTriggerList.pausePlayback)),
-    entrySchemaOf(PxTriggerList.resumePlayback, PxTimelineActionArgsSchema, allowedTriggerEvents(PxTriggerList.resumePlayback)),
-    entrySchemaOf(PxTimelineAction.playSegment, PxPlaySegmentActionArgsSchema, PX_ALL_TRIGGER_EVENTS),
-    entrySchemaOf(PxFlowAction.goTo, PxGoToActionArgsSchema, PX_FLOW_ACTION_EVENTS),
-    entrySchemaOf(PxFlowAction.next, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
-    entrySchemaOf(PxFlowAction.previous, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
-    entrySchemaOf(PxFlowAction.nextOrEntry, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
-    entrySchemaOf(PxFlowAction.previousOrLast, PxFlowStepActionArgsSchema, PX_FLOW_ACTION_EVENTS),
-    entrySchemaOf(PxVariableAction.set, PxVariableSetActionArgsSchema, PX_FLOW_ACTION_EVENTS),
+    entrySchemaOf(PxTriggerList.startPlayback, PxTimelineActionArgsSchema, playbackEventsOf(PxTriggerList.startPlayback)),
+    entrySchemaOf(PxTriggerList.playPlayback, PxTimelineActionArgsSchema, playbackEventsOf(PxTriggerList.playPlayback)),
+    entrySchemaOf(PxTriggerList.stopPlayback, PxStopActionArgsSchema, playbackEventsOf(PxTriggerList.stopPlayback)),
+    entrySchemaOf(PxTriggerList.pausePlayback, PxTimelineActionArgsSchema, playbackEventsOf(PxTriggerList.pausePlayback)),
+    entrySchemaOf(PxTriggerList.resumePlayback, PxTimelineActionArgsSchema, playbackEventsOf(PxTriggerList.resumePlayback)),
+    entrySchemaOf(PxTimelineAction.playSegment, PxPlaySegmentActionArgsSchema, PX_ACTION_EVENTS),
+    entrySchemaOf(PxFlowAction.goTo, PxGoToActionArgsSchema, PX_ACTION_EVENTS),
+    entrySchemaOf(PxFlowAction.next, PxFlowStepActionArgsSchema, PX_ACTION_EVENTS),
+    entrySchemaOf(PxFlowAction.previous, PxFlowStepActionArgsSchema, PX_ACTION_EVENTS),
+    entrySchemaOf(PxFlowAction.nextOrEntry, PxFlowStepActionArgsSchema, PX_ACTION_EVENTS),
+    entrySchemaOf(PxFlowAction.previousOrLast, PxFlowStepActionArgsSchema, PX_ACTION_EVENTS),
+    entrySchemaOf(PxVariableAction.set, PxVariableSetActionArgsSchema, PX_ACTION_EVENTS),
 ] as const));
 /** One entry of `animator.actions`. @public */
 export type PxActionEntry = PxInfer<typeof PxActionEntrySchema>;

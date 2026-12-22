@@ -101,12 +101,18 @@ export const PxTriggerEvent = {
 export type PxTriggerEvent = typeof PxTriggerEvent[keyof typeof PxTriggerEvent];
 
 /** What a STEP does that an entry of `actions` may wait for (schema 1.29, 2026-11-22) — not a page event, so not in
- *  {@link PxTriggerEvent}: nothing listens to the page for it. `finished` — the step (`from`) reached its end; a flow
- *  action only (`{ "name": "flow.goTo", "with": { "flow": "f", "step": "loop" }, "triggers": [ { "event": "flowStep.finished" } ],
- *  "when": { "flowStep": { "flow": "f", "step": "intro" } } }`). WHY an event: "at its end, go there" is a reaction like any other — one list
- *  says them all. WHY `flowStep.finished` (`finished` until 1.33): a bare word comes from outside, a dotted name is the
- *  animation's own — and it says WHAT finished. @public */
+ *  {@link PxTriggerEvent}: nothing listens to the page for it; the step is the entry's `when.flowStep` (none: any step of
+ *  any flow). Every action may name them (1.50). WHY an event: "at its end, go there" is a reaction like any other — one list
+ *  says them all. WHY a dotted name (`finished` until 1.33): a bare word comes from outside, a dotted name is the
+ *  animation's own — and it says WHAT happened.
+ *
+ *  | Event | The moment |
+ *  |---|---|
+ *  | `flowStep.started` (1.50) | the step begins to play: the hand-over into it begins (a cut: it plays) — whatever moved the flow there; its flow's first step: as the flow starts. A change replaced while it still waits: none |
+ *  | `flowStep.finished` (1.29) | its playback reaches its natural end, after its repeats — none for a step that repeats for ever, or one left before its end. A flow action of its own flow there is the step's way on |
+ *  @public */
 export const PxStepEvent = {
+    started:  'flowStep.started',
     finished: 'flowStep.finished',
 } as const;
 export type PxStepEvent = typeof PxStepEvent[keyof typeof PxStepEvent];
@@ -394,12 +400,21 @@ export function allowedTriggerEvents(list: PxTriggerList): ReadonlyArray<PxTrigg
 export const PX_ALL_TRIGGER_EVENTS: ReadonlyArray<PxTriggerEvent> = [PxTriggerEvent.load, PxTriggerEvent.hoverIn, PxTriggerEvent.hoverOut,
     PxTriggerEvent.click, PxTriggerEvent.pointerDown, PxTriggerEvent.pointerUp, PxTriggerEvent.keyDown, PxTriggerEvent.keyUp];
 
-/** What a flow action may wait for: every page event, and a step's end (1.29). @public @advanced */
-export const PX_FLOW_ACTION_EVENTS: ReadonlyArray<PxActionEvent> = [...PX_ALL_TRIGGER_EVENTS, PxStepEvent.finished];
+/** A step's moments — its start (1.50), its end (1.29): what the flow tells, not the page. @public @advanced */
+export const PX_STEP_EVENTS: ReadonlyArray<PxStepEvent> = [PxStepEvent.started, PxStepEvent.finished];
 
-/** True for a page event — the rest (a step's end) is the flow's, nothing listens to the page for it. @public @advanced */
+/** Every event an entry may name — the page's and a step's. A flow action and `variable.set` take them all; a playback action
+ *  its own page events and a step's ({@link allowedTriggerEvents}). @public @advanced */
+export const PX_ACTION_EVENTS: ReadonlyArray<PxActionEvent> = [...PX_ALL_TRIGGER_EVENTS, ...PX_STEP_EVENTS];
+
+/** True for a step's moment — the flow tells it, nothing listens to the page for it. @public @advanced */
+export function isStepEvent(event: PxActionEvent): event is PxStepEvent {
+    return event === PxStepEvent.started || event === PxStepEvent.finished;
+}
+
+/** True for a page event — the rest (a step's moments) are the flow's, nothing listens to the page for them. @public @advanced */
 export function isPageEvent(event: PxActionEvent): event is PxTriggerEvent {
-    return event !== PxStepEvent.finished;
+    return !isStepEvent(event);
 }
 
 // @px-area control

@@ -637,7 +637,7 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.49.0',
+                version: '1.50.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -763,7 +763,7 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.49.0',
+                version: '1.50.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },
@@ -1196,3 +1196,34 @@ describe('1.47 (2026-12-15) — one choice of what plays, `stories`; `parked` is
     });
 });
 
+
+describe('1.50 (2026-12-22) — a step\'s start is an event; every action may be set off by a step\'s moments', () => {
+    const to149 = { a: 1, b: 49, c: 0 };
+    /** A 1.50 file of the fish whose one entry is `entry`. */
+    const at150With = (entry: Record<string, unknown>): Record<string, unknown> => ({
+        type: 'svg', viewBox: '0 0 10 10',
+        animator: {
+            version: '1.50.0',
+            timelines: [{ name: 't', outTime: 1000, segments: [{ name: 'stay', inTime: 0, outTime: 500 }, { name: 'right', inTime: 500, outTime: 1000 }] }],
+            flows: [{ name: 'fish', steps: [{ name: 'stay', timeline: 't', segment: 'stay' }, { name: 'right', timeline: 't', segment: 'right' }] }],
+            actions: [entry],
+        },
+    });
+    const when = { flowStep: { flow: 'fish', step: 'right' } };
+
+    it.each([
+        ['a set on a step\'s start', { name: 'variable.set', with: { variable: 'fish', value: 'stay' }, triggers: [{ event: 'flowStep.started' }], when }],
+        ['a pause on a step\'s end', { name: 'timeline.pause', with: { timeline: 't' }, triggers: [{ event: 'flowStep.finished' }], when }],
+        ['a played segment on a step\'s end', { name: 'timeline.playSegment', with: { timeline: 't', segment: 'stay' }, triggers: [{ event: 'flowStep.finished' }], when }],
+    ])('down to 1.49 is REFUSED for %s', (_what, entry) => {
+        const r = downgradeWireDocument(at150With(entry), to149);
+        expect(r.ok).toBe(false);
+        if (r.ok) return;
+        expect(r.blocking.map(s => s.code)).toEqual([PxSchemaChangeCode.stepMoments]);
+    });
+
+    it('down to 1.49 for a file 1.49 can say — a move and a set on a step\'s end', () => {
+        const r = downgradeWireDocument(at150With({ name: 'variable.set', with: { variable: 'fish', value: 'stay' }, triggers: [{ event: 'flowStep.finished' }], when }), to149);
+        expect(r.ok).toBe(true);
+    });
+});
