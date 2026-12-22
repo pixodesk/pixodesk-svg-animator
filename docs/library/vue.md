@@ -460,6 +460,7 @@ dimensions to the element that contains it — the SVG keeps its proportions eit
 | `destroy` | the player was thrown away: the component unmounted, or you passed a different `document` and a new player was built for it |
 | `playbackStop` | the playback was stopped — a `timeline.stop` trigger, `playback` `'off'`, `timeline.stop()` or the visibility gate's `stop`; at once, or on arrival for the stops that finish the pass first. A pause is `playbackPause`, the end `playbackFinish`; a seek emits nothing |
 | `flowStepChange` | a flow went to another step — `(flowStep, previous, flow)`: an entry of `actions` (a step's end too), `goTo()` on a flow's handle or the `flowSteps` prop; `flowStep` and `previous` are step names, `flow` the flow's name (`stateChange` until 2026-11-22) |
+| `variableChange` | the file's own `variable.set` changed a variable — `(name, value, previous)` (1.49); one the `variables` prop gives is not set — you are asked: set it in your state |
 
 `onWarning` and `onError` are **props**, not events. With an event, Vue would treat the message as
 handled even when nobody listens, so it would never reach the console. As props, leaving them

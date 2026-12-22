@@ -155,3 +155,4 @@ Note: passing a different `document` (or unmounting) throws the old player away 
 | `destroy` | The player was torn down (e.g. on unmount) |
 | `playbackStop` | The playback was stopped — a `timeline.stop` trigger, `playback` `'off'`, `timeline.stop()` or the visibility gate's `stop`; at once, or on arrival for the stops that finish the pass first. A pause, the end and a destroy each fire their own; a seek emits nothing |
 | `flowStepChange` | A flow went to another step — `(flowStep, previous, flow)`: an entry of `actions` (a step's end too), a flow handle's `goTo()` or the `flowSteps` prop; the step's name, the one it left, the flow's name |
+| `variableChange` | The file's own `variable.set` changed a variable — `(name, value, previous)` (1.49); one the `variables` prop gives is not set — you are asked: set it in your state |
