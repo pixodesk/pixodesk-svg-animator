@@ -20,6 +20,7 @@ export { channelKindOf, mapChannelKeyframes, movesAlongPath, type PxChannelLerp 
 export { authorCompiledAnimations, toAuthoredAnimation } from './animation/PxAuthoredAnimation';
 export { anyPropertyAnimationSchemaOf } from './format/PxAnimatorTypes';
 export { compileAnimation, compileAnimationDefinition, compileAnimationsInTree, type PxCompileContext } from './animation/PxDefinitions';
+export { unsupportedPathCommandsOf, validatePathCommands } from './animation/PxDefinitions';
 export { diffInEffect } from './effects/PlayerEffectsUtil.visualModel';
 export { createPathSampler } from './effects/text/pathSampler';
 export { layoutGlyphTextChars, materializeGlyphText, materializeGlyphTextAlongPath } from './effects/text/textGlyphsEffect';

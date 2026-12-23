@@ -6,7 +6,7 @@
 
 import { toPxDocument, PX_VARIABLE_ATTR_PREFIX, type PxDocumentJson, generateNewIds, getAnimatorConfig, isPxDocument, prepareDocument, PxDocStage, PxDiagnosticCode, PxDiagnosticKind, PxPlaybackState, type PxTimelineEngine, type PxDocument, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxPlaybackOverrideInput, type PxCommonControlProps, type PxVariablesApi, type PxVariablesOptions, type PxTimelineControls, PxTriggerEvent, PxTriggerList, type PxRunListProps } from '@pixodesk/svg-animator-core';
 import { withControlMode, applyPlaybackOverride, resolveTimelineEngine, forwardPlaybackControls, forwardFlowControls, timelineIssues, type PxRunLists, resolveControlMode, PxVariablesRuntime, withActions, type PxControlMode, type PxResolvedControlMode, type PxPlatformAdapter, type PxConditionSources } from '@pixodesk/svg-animator-core/engine';
-import { reportDocumentProblems, takeFollowedOut, validateDeprecatedTransformChannels, type PxFlowLever, type PxRunLever } from '@pixodesk/svg-animator-core/internal';
+import { reportDocumentProblems, takeFollowedOut, validateDeprecatedTransformChannels, validatePathCommands, type PxFlowLever, type PxRunLever } from '@pixodesk/svg-animator-core/internal';
 import { reportDocumentDiagnostics, createDiagnostics, PX_ANIM_ATTR_NAME, PX_DOCUMENT_ATTR_NAME } from '@pixodesk/svg-animator-core/internal';
 import { asThrownError, toPlayerCallbacks } from '../shared/PxAnimatorCallbacks';
 import type { PxPlayerCallbacks } from '../shared/PxAnimatorCallbacks';
@@ -91,6 +91,8 @@ function createAnimatorImpl(
     doc = prepareDocument(doc, { stage: PxDocStage.checked, onProblems });
     // §6: per-key transform channels still play (old migrated files), but are named as deprecated
     for (const w of validateDeprecatedTransformChannels(doc)) diag.warn(PxDiagnosticKind.document, PxDiagnosticCode.deprecatedTransformChannel, w);
+    // PX1117: a path the player reads (a morph, a stroke trim, a moving path) supports only M, L, C and Z
+    for (const w of validatePathCommands(doc)) diag.warn(PxDiagnosticKind.document, PxDiagnosticCode.unsupportedPathCommands, w);
 
     // The boundary diagnostic, STRICT: if a consumer's build mangled property names, the keys
     // reaching us are unrecognizable and this says so, instead of the animation silently rendering

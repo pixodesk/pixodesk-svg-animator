@@ -186,6 +186,16 @@ export enum PxDiagnosticCode {
     timelineIssue = 1116,
 
     /**
+     * A path the player reads uses a command it does not support. The player supports only `M`, `L`, `C` and `Z` — absolute
+     * coordinates (`z` closes too). Any other command (`Q`, `H`, `V`, `S`, `T`, `A`, or a relative lowercase one) is dropped
+     * with the rest of that path, so the shape morphs, trims or moves wrong. The paths it reads: an animated `d` (a morph), every
+     * path under `effects.strokeTrim`, and a keyframed `pathData` (`effects.textPath`, `effects.clipPath`). A static path is drawn
+     * by the browser and plays as written. Write the path with `M`, `L`, `C` and `Z` (the editor writes them so).
+     * @data the commands found, where, and the element
+     */
+    unsupportedPathCommands = 1117,
+
+    /**
      * A binding names no element, or names animations that `definitions.animations` does not have.
      * @data the binding
      */

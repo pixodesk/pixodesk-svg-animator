@@ -4,9 +4,9 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-import { isCompiledAnimation, PxKeyframeValueSchema, PxNormalizedPathValueSchema, PxPathDataValueSchema, PxTransformPartsSchema, type PxDocument, type PxAnimationDefinition, type PxEasing, type PxEasingOrRef, type PxBezierPath, type PxCompiledAnimation, type PxCompiledKeyframe, type PxCubicBezier, type PxDefinitions, type PxElementAnimation, type PxKeyframe, type PxLoop, type PxNode, type PxPathValue, type PxPropertyAnimation, type PxRgba, type PxTransformParts } from '../format/PxAnimatorTypes';
+import { isCompiledAnimation, PX_VALIDATION_ROOT_SEGMENT, PxKeyframeValueSchema, PxNormalizedPathValueSchema, PxPathDataValueSchema, PxTransformPartsSchema, type PxDocument, type PxAnimationDefinition, type PxEasing, type PxEasingOrRef, type PxBezierPath, type PxCompiledAnimation, type PxCompiledKeyframe, type PxCubicBezier, type PxDefinitions, type PxElementAnimation, type PxKeyframe, type PxLoop, type PxNode, type PxPathValue, type PxPropertyAnimation, type PxRgba, type PxTransformParts } from '../format/PxAnimatorTypes';
 import { getBindings, getDefinitions, PxAlongPathMode, PxEasingType, PxValueKind, TRANSFORM_ATTR } from '../format/PxAnimatorConstants';
-import { getAnimatorConfig, localValueKeyframe, PxTimelineEngine, PxLoopDirection, PxLoopRepeatAt } from '../format/PxAnimatorConstants';
+import { getAnimatorConfig, localValueKeyframe, PxTimelineEngine, PxLoopDirection, PxLoopRepeatAt, trackKeyframesOf } from '../format/PxAnimatorConstants';
 import { bezierToSvgPath, camelCaseToKebabWordIfNeeded, clamp, composeTransformParts, cubicBezier, interpolateBeziers, interpolateColor, interpolateNum, interpolateVec, isCamelCaseWord, parseColor, parseTransformParts, remap, reverseEasing, splitEasing, toRGBA } from '../util/PxAnimatorUtil';
 import { evaluateMotionPathSegment, sampleMotionPathKeyframes, type MotionPathMaterializationOptions, type MotionPathSegments } from '../materialize/PxMotionPath';
 import { mergeStaticTransformIntoAnimDef } from './PxStaticTransformMerge';
@@ -145,13 +145,86 @@ export function parseSvgPathToBezier(d: string): Array<PxBezierPath> {
 
         } else if (type === 'Z' || type === 'z') {
             currentPath.c = true;
-
-        } else {
-            console.warn('Unsupported path command "' + type + '"');
         }
+        // any other command: named on load as PX1117 (`validatePathCommands`)
     }
 
     return res;
+}
+
+/** The commands the path reader supports — absolute moveto, lineto, cubic curveto and close (PX1117 names any other). */
+const SUPPORTED_PATH_COMMANDS = new Set(['M', 'L', 'C', 'Z', 'z']);
+
+/** The commands in `d` the path reader does not support, each once — none: it reads the whole path. A number's exponent
+ *  (`1e-5`) is no command. @internal */
+export function unsupportedPathCommandsOf(d: string): Array<string> {
+    const letters = d.replace(/([\d.])[eE][+-]?(?=\d)/g, '$1').match(/[A-Za-z]/g) ?? [];
+    return [...new Set(letters)].filter(c => !SUPPORTED_PATH_COMMANDS.has(c));
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** A keyframe value's path string — `"M…"`, `"path(M…)"` or `{ pathData }`; none: no path string (parsed beziers too). */
+function pathStringOf(value: unknown): string | undefined {
+    const raw = typeof value === 'string' ? value : PxPathDataValueSchema.is(value) ? value.pathData : undefined;
+    return raw === undefined ? undefined : extractPathData(raw.trim());
+}
+
+/** Every keyframe value an `animate` entry or an animatable slot holds — its own keyframes and each timeline's (`byTimeline`). */
+function keyframeValuesOf(entry: unknown): Array<unknown> {
+    if (!isRecord(entry)) return [];
+    const tracks = Array.isArray(entry.byTimeline) ? entry.byTimeline.map(trackKeyframesOf) : [];
+    return [entry.keyframes, ...tracks].flatMap(list => (Array.isArray(list) ? list.map(kf => (isRecord(kf) ? kf.value : undefined)) : []));
+}
+
+/**
+ * Walks `root` and flags every element with a path the player READS holding a command it does not support (PX1117) — the reader
+ * (`parseSvgPathToBezier`) supports only absolute `M`, `L`, `C`, `Z`:
+ *
+ * | Path | Read for |
+ * |---|---|
+ * | `animate.d` keyframes (and each timeline's track) | the morph |
+ * | `d` of every path under `effects.strokeTrim` | the trim's lengths |
+ * | a keyframed `pathData` of an effect (`textPath`, `clipPath`) | the moving path |
+ *
+ * A static path is drawn by the browser and not checked (a font's glyph outlines may well say `H` and `V`). One warning per
+ * element; never mutates.
+ * @internal — the players run it on load (PX1117); on the `/internal` entry.
+ */
+export function validatePathCommands(root: PxNode): Array<string> {
+    const warnings: Array<string> = [];
+    const walk = (node: PxNode, path: Array<string>, isTrimmed: boolean): void => {
+        if (!isRecord(node)) return;
+        const found = new Set<string>();
+        const places: Array<string> = [];
+        const check = (place: string, d: string | undefined): void => {
+            const bad = d === undefined ? [] : unsupportedPathCommandsOf(d);
+            if (!bad.length) return;
+            bad.forEach(c => found.add(c));
+            if (!places.includes(place)) places.push(place);
+        };
+        // read as open JSON: any bucket may carry a `pathData`, any entry a track
+        const animateRaw: unknown = node.animate;
+        const effectsRaw: unknown = node.effects;
+        const animate = isRecord(animateRaw) ? animateRaw : undefined;
+        for (const value of keyframeValuesOf(animate?.d)) check('animate.d', pathStringOf(value));
+        const effects = isRecord(effectsRaw) ? effectsRaw : undefined;
+        const trimmed = isTrimmed || (effects !== undefined && effects.strokeTrim !== undefined);
+        const children = Array.isArray(node.children) ? node.children : [];
+        if (trimmed && !children.length && typeof node.d === 'string') check('d (under a stroke trim)', extractPathData(node.d.trim()));
+        for (const [name, bucket] of Object.entries(effects ?? {})) {
+            const slot = isRecord(bucket) ? bucket.pathData : undefined;
+            for (const value of keyframeValuesOf(slot)) check('effects.' + name + '.pathData', pathStringOf(value));
+        }
+        if (found.size) {
+            const where = typeof node.id === 'string' && node.id ? '#' + node.id : path.join('.');
+            warnings.push('path command(s) ' + [...found].join(', ') + ' in ' + places.join(', ') + ' on ' + where
+                + ' — the player supports only M, L, C and Z (absolute): the rest of that path is dropped. Write it with M, L, C and Z.');
+        }
+        children.forEach((c, i) => walk(c, [...path, 'children', '[' + i + ']'], trimmed));
+    };
+    walk(root, [PX_VALIDATION_ROOT_SEGMENT], false);
+    return warnings;
 }
 
 /**

@@ -2,7 +2,7 @@
  * Copyright (c) Pixodesk LTD.
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
-// A value the browser's Web Animations API rejects (here a unitless rect `width`) makes the WAAPI engine step aside for
+// A value the browser's Web Animations API rejects (here any rect `width`) makes the WAAPI engine step aside for
 // the frame loop. It used to find that out only AFTER building a KeyframeEffect per element × property — animations
 // that were never played, and each one made the browser log "Invalid keyframe value for property …" (513 warnings for
 // one repeater scene). The support check now runs before any effect exists.
@@ -53,8 +53,8 @@ beforeEach(() => {
     document.body.innerHTML = '<div id="stage"></div>';
     vi.stubGlobal('KeyframeEffect', StubKeyframeEffect);
     vi.stubGlobal('Animation', StubAnimation);
-    // a browser that wants a unit on CSS `width` (as Chromium does: `width: 4` is invalid, `4px` is fine)
-    vi.stubGlobal('CSS', { supports: (prop: string, value: string) => !(prop === 'width' && /^-?\d+(\.\d+)?$/.test(value)) });
+    // a browser that refuses CSS `width` in any form (the engine now writes a plain number as `4px`, which Chromium takes)
+    vi.stubGlobal('CSS', { supports: (prop: string) => prop !== 'width' });
 });
 afterEach(() => {
     vi.unstubAllGlobals();
