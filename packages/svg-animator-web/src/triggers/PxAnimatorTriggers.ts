@@ -347,9 +347,13 @@ export function wireTriggers(
                 else if (s.flowStep !== undefined) flows.controls.goTo(s.flowStep, transition);
             }
         }
-        switch (triggerActionFor(trigger, executor.state(), event, whenFinished)) {
-            case PxTriggerAction.startPlayback: gate.requestStart(direct, () => executor.startPlayback()); break;
-            case PxTriggerAction.playPlayback: gate.requestStart(direct, () => executor.playPlayback()); break;
+        // a start the gate held presses its button only if the playback is still as the event found it — page code may have
+        // started it meanwhile (2026-12-22: a play request started its timeline at once and again as the new plan's gate opened)
+        const firedIn = executor.state();
+        const startWhenLetThrough = (press: () => void): void => gate.requestStart(direct, () => { if (executor.state() === firedIn) press(); });
+        switch (triggerActionFor(trigger, firedIn, event, whenFinished)) {
+            case PxTriggerAction.startPlayback: startWhenLetThrough(() => executor.startPlayback()); break;
+            case PxTriggerAction.playPlayback: startWhenLetThrough(() => executor.playPlayback()); break;
             case PxTriggerAction.resumePlayback: executor.resumePlayback(); break;
             case PxTriggerAction.pausePlayback: executor.pausePlayback(); break;
             // an entry's own manner and jump (`behavior`, `jumpTransition`)

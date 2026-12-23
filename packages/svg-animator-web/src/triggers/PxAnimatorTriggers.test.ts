@@ -306,6 +306,24 @@ describe('setupAnimationTriggers', () => {
             expect(api.pause).toHaveBeenCalledTimes(1);
         });
 
+        // 2026-12-22: `getTimeline('right').start()` replacing a story started the timeline at once and again as the new
+        // plan's gate opened — the fish swam right, jumped back and swam again
+        it('a load start the gate holds does not start again what page code started meanwhile', () => {
+            const io = stubIntersectionObserver();
+            const { api } = createMockApi();
+            setup(api, { actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }], inViewDebounce: 0 });
+            assert(io.callback, 'the gate created no IntersectionObserver');
+            expect(api.play).not.toHaveBeenCalled();
+
+            // page code, before the gate has measured
+            api.playExecutor?.startPlayback();
+            expect(api.play).toHaveBeenCalledTimes(1);
+
+            io.callback([{ isIntersecting: true, intersectionRatio: 1 }]);
+            expect(api.play).toHaveBeenCalledTimes(1);
+            expect(api.jumpToStart).not.toHaveBeenCalled();
+        });
+
         it('honors inViewThreshold: intersecting below the threshold does not play', () => {
             const io = stubIntersectionObserver();
             const { api } = createMockApi();

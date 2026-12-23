@@ -38,13 +38,22 @@ function cssValuesOf(propName: string, channel: PxCompiledAnimation): Array<CssV
         // Percent-based CSS properties (offset-distance): the wire carries 0..1 numbers, the property
         // needs a <length-percentage> — the same maths and units as the frames engine.
         case PxValueKind.percent: return channel.keyframes.map(kf => ({ key: propName, value: (kf.value * 100) + '%' }));
-        case PxValueKind.number: return channel.keyframes.map(kf => ({ key: propName, value: '' + kf.value + (channel.unit ?? '') }));
+        case PxValueKind.number: return channel.keyframes.map(kf => ({ key: propName, value: '' + kf.value + numberUnitOf(propName, channel.unit) }));
         case PxValueKind.numberList: return channel.keyframes.map(kf => ({ key: propName, value: '' + kf.value }));
         case PxValueKind.discrete: return channel.keyframes.map(kf => ({ key: propName, value: kf.value }));
     }
 }
 
 const TRANSFORM = 'transform';
+
+/** CSS lengths a browser refuses as a plain number (Chromium: `height: 30` is invalid, `30px` is fine); `x`, `y`, `r`… take one. */
+const PX_WHEN_PLAIN = new Set(['width', 'height', 'font-size', 'letter-spacing', 'word-spacing']);
+
+/** A number channel's CSS unit: its own, else `px` on a length that needs one — the SVG attribute reads a plain number as px. */
+function numberUnitOf(propName: string, unit: string | undefined): string {
+    if (unit) return unit;
+    return PX_WHEN_PLAIN.has(camelCaseToKebabWordIfNeeded(propName)) ? 'px' : '';
+}
 
 /**
  * Clips keyframes to the [0, duration] range.
