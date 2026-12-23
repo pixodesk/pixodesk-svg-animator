@@ -14,7 +14,7 @@ import { prepareDocument } from '../pipeline/PxPrepareDocument';
 import { createDiagnostics } from '../playback/PxDiagnostics';
 import { PxDiagnosticCode } from '../playback/PxDiagnosticCode';
 import { isBindingText, isVariableName, PxFormulaResultType, PxVariableBinding, renameInBinding, renameInFormula, type PxFormulaProblem, type PxVariableValue } from './PxFormula';
-import { collectBindingSites, formulaResultTypeOf, nodeAtPath, PX_VARIABLE_NODE_MARK, PxPredefinedVariable, resolveVariableBindings, variableValueFits } from './PxVariableBindings';
+import { collectBindingSites, formulaResultTypeOf, isDirectWriteSite, isKeyframeSite, nodeAtPath, PX_VARIABLE_NODE_MARK, PxPredefinedVariable, resolveVariableBindings, variableValueFits } from './PxVariableBindings';
 import { PxVariablesRuntime } from './PxVariablesRuntime';
 import { untyped } from '../effects/effectTestKit';
 
@@ -300,12 +300,13 @@ describe('where a document reads its variables', () => {
         ]);
     });
 
-    it('never inside animate / keyframes, never in meta or structural keys', () => {
+    // 1.51 (2026-12-23): a keyframe's VALUE may be a formula — the rest of `animate` stays closed (was: "never inside animate")
+    it('inside animate only a keyframe\'s value — never its easing, never in meta or structural keys', () => {
         const doc: PxDocument = {
             type: 'svg', id: '=x',
-            children: [{ type: 'circle', meta: { label: '=x' }, animate: { fill: { keyframes: [{ time: 0, value: '=x' }] } } }],
+            children: [{ type: 'circle', meta: { label: '=x' }, animate: { fill: { keyframes: [{ time: 0, value: '=x', easing: '=x' }] } } }],
         };
-        expect(collectBindingSites(doc)).toEqual([]);
+        expect(collectBindingSites(doc).map(s => s.keyPath.join('.'))).toEqual(['animate.fill.keyframes.0.value']);
     });
 });
 
@@ -583,5 +584,59 @@ describe('1.48 — text stays text, names unique ignoring case, a formula with n
         rt.api.set('count', 3);
         rt.resolvedDocument(false);
         expect(codes.filter(c => c === PxDiagnosticCode.variableNoValue).length).toBe(2);   // once for the player's life
+    });
+});
+
+describe('a keyframe\'s value may be a formula (1.51) — an animated colour follows the palette', () => {
+    /** A square whose fill goes from the swatch `brand` to red, on the default timeline and on `press`. */
+    const square = (): PxDocument => untyped<PxDocument>({
+        type: 'svg', viewBox: '0 0 10 10',
+        animator: {
+            timelines: [{ outTime: 1000 }, { name: 'press', outTime: 500 }],
+            definitions: { variables: { brand: { type: 'color', defaultValue: '#2a7fff' } }, variableVariants: { dark: { brand: '#60a5fa' } } },
+        },
+        children: [{
+            type: 'rect', width: 10, height: 10, fill: '#000000',
+            animate: { fill: {
+                keyframes: [{ time: 0, value: '=brand' }, { time: 1000, value: '#ff0000' }],
+                byTimeline: [{ timeline: 'press', keyframes: [{ time: 0, value: '#ff0000' }, { time: 500, value: '=brand' }] }],
+            } },
+        }],
+    });
+
+    it('found in a keyframe\'s value — on the default timeline and on a track', () => {
+        const sites = collectBindingSites(square());
+        expect(sites.map(s => s.keyPath.join('.'))).toEqual([
+            'animate.fill.keyframes.0.value', 'animate.fill.byTimeline.0.keyframes.1.value',
+        ]);
+        expect(sites.every(isKeyframeSite)).toBe(true);
+    });
+
+    it('written in a copy with the variant\'s colour; the file\'s own keyframe untouched; validates clean', () => {
+        const doc = square();
+        const rt = new PxVariablesRuntime(doc, { variant: 'dark' }, undefined);
+        const resolved = untyped<{ children: Array<{ animate: { fill: { keyframes: Array<{ value: unknown }>; byTimeline: Array<{ keyframes: Array<{ value: unknown }> }> } } }> }>(rt.resolvedDocument(false));
+        expect(resolved.children[0].animate.fill.keyframes[0].value).toBe('#60a5fa');
+        expect(resolved.children[0].animate.fill.byTimeline[0].keyframes[1].value).toBe('#60a5fa');
+        expect(untyped<{ children: Array<{ animate: { fill: { keyframes: Array<{ value: unknown }> } } }> }>(doc).children[0].animate.fill.keyframes[0].value).toBe('=brand');
+        expect(validateDocument(doc).errors).toEqual([]);
+    });
+
+    it('a change of what it reads is never written straight to the element — the player rebuilds', () => {
+        const doc = square();
+        const [site] = collectBindingSites(doc);
+        const node = nodeAtPath(doc, site.nodePath);
+        expect(node && isDirectWriteSite(site, node)).toBe(false);
+    });
+
+    it('a keyframe\'s formula may not read what changes on every frame', () => {
+        const doc = untyped<PxDocument>({
+            type: 'svg', viewBox: '0 0 10 10', animator: { timelines: [{ outTime: 1000 }] },
+            children: [{ type: 'rect', width: 10, height: 10, animate: { x: { keyframes: [
+                { time: 0, value: '=player.pointer[0]' }, { time: 500, value: '=player.timeline.currentTime' }, { time: 1000, value: '=player.random * 10' },
+            ] } } }],
+        });
+        const errors = validateDocument(doc).errors;
+        expect(errors.filter(e => e.includes('changes on every frame'))).toHaveLength(2);
     });
 });

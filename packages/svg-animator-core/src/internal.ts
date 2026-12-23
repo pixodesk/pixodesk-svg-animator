@@ -68,7 +68,7 @@ export { schemaFieldUniverse } from './version/PxSchemaFieldUniverse';
 export { diffFieldUniverse, planSchemaRelease, releaseLogProblems } from './version/PxSchemaRelease';
 
 // Variables — the plumbing the players and the editor share
-export { resolveVariableBindings, isShowOneChildPositionSite, transformByPartOf, isDirectWriteTransformPartSite, transformPartWrapperKey, transformPartWrapperKeys, PX_TRANSFORM_PART_MARK, PX_VARIABLE_NODE_MARK, PX_SHOW_ONE_CHILD_POSITION_MARK, PX_CSS_DELIVERABLE_PROPERTIES, PX_PREDEFINED_VARIABLES, PX_PREDEFINED_PREFIX, PX_RANDOM_BASE_DEFAULT, nodeKeyOf, bindingPlaceOf, nodeAtPath, isDirectWriteSite, cssDeliverableKey, cssVarValue, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, variableDefaultFits, predefinedVariableOf, viewBoxCenterOf } from './variables/PxVariableBindings';
+export { resolveVariableBindings, isKeyframeSite, isPerFrameVariable, isShowOneChildPositionSite, transformByPartOf, isDirectWriteTransformPartSite, transformPartWrapperKey, transformPartWrapperKeys, PX_TRANSFORM_PART_MARK, PX_VARIABLE_NODE_MARK, PX_SHOW_ONE_CHILD_POSITION_MARK, PX_CSS_DELIVERABLE_PROPERTIES, PX_PREDEFINED_VARIABLES, PX_PREDEFINED_PREFIX, PX_RANDOM_BASE_DEFAULT, nodeKeyOf, bindingPlaceOf, nodeAtPath, isDirectWriteSite, cssDeliverableKey, cssVarValue, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, variableDefaultFits, predefinedVariableOf, viewBoxCenterOf } from './variables/PxVariableBindings';
 export type { PxResolveBindingsOptions, PxPredefinedDefinition } from './variables/PxVariableBindings';
 export { domAttributeOf } from './render/PxRenderTree';
 // a bound `transformBy` part written straight to its wrapper by the web player (no rebuild)

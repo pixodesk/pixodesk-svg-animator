@@ -251,8 +251,16 @@ player.variables.getVariantKeys();   // ['dark', 'fr']
 player.variables.setVariant(null);   // back to the defaults
 ```
 
-Switching never builds a new player: every variable whose default changed is drawn on the next frame. One
-variant at a time. What they are for: light and dark, a language, a size or a density, a campaign, an A/B pair.
+Switching never builds a new player: every variable whose default changed is drawn on the next frame — except where
+a keyframe names a variable (below). One variant at a time. What they are for: light and dark, a language, a size or a
+density, a campaign, an A/B pair.
+
+An animated attribute follows a variant when its keyframes name the variables (1.51) — a palette for an animated colour:
+
+```json
+{ "type": "rect", "width": 10, "height": 10,
+  "animate": { "fill": { "keyframes": [ { "time": 0, "value": "=brand" }, { "time": 1000, "value": "=accent" } ] } } }
+```
 
 ## CSS custom properties — `cssVariables`
 
@@ -419,6 +427,7 @@ What a change costs on the web:
 | a `player.timeline.…` variable | makes the same writes on every frame while it plays |
 | another player effect's setting, or anything else on a node with `effects` | builds the player again from the new values — the playback state, time and speed kept, no playback callbacks, `load` triggers not fired again |
 | a variable whose default is animated, when your code first gives it a value or resets it | the same rebuild — once, not per frame |
+| a keyframe's value (1.51) | the same rebuild — once per change; a keyframe may not read what changes on every frame |
 
 So bind values that change all the time — `player.pointer`, `player.timeline.…`, a value your code streams — to
 plain attributes, not to effect settings. React Native compiles the document again instead
@@ -450,6 +459,7 @@ The mistakes the player reports, once each — the full text is on the
 | A value that must literally start with `=` | written as a formula giving that text — `"='= 5'"`; `textContent` is always text |
 | An animated default bound to an item of a pair or a transform part | shows its first keyframe — only a whole attribute or a whole effect setting animates |
 | A rebuild while the playback is finished | comes back paused at the last frame |
+| A keyframe's value under `cssVariables` | the page's stylesheet does not reach it — code and variants do |
 | A value set only in the page's CSS | `get()` does not see it |
 | One variant at a time | several at once are not planned; a plain string stays valid if they ever are |
 

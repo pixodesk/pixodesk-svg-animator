@@ -1324,11 +1324,14 @@ Where a formula may stand — wherever a static value is written:
 | a part of a `transform` record | `"transform": { "translate": "=player.pointer", "rotate": "=angle" }` |
 | a `style` declaration | `"style": { "fill": "=bg" }` |
 | a player effect's setting | `"effects": { "repeater": { "copies": "=count" } }`, a gradient stop's `color` |
+| a keyframe's value (1.51) | `"animate": { "fill": { "keyframes": [ { "time": 0, "value": "=brand" }, { "time": 1000, "value": "#ff0000" } ] } }` — on a `byTimeline` track's keyframes too |
 
-Never inside `animate` (keyframes cannot name a variable — animate the variable's default instead), never in
-`meta`, never in the keys that name or structure a node: `type`, `id`, `children`, `domType`, `animator` — and never in
-`textContent`: **text is always text**, `"=5"` there reads `=5`.
-**An attribute is animated or bound, never both** — the animation wins, and validation says so.
+Inside `animate` only a keyframe's `value` — never its `time` or `easing`, never a `loop`. A keyframe's formula may not
+read what changes on every frame (`player.pointer…`, `player.timeline.…`) — validation says so; bind those to the
+attribute itself. Never in `meta`, never in the keys that name or structure a node: `type`, `id`, `children`, `domType`,
+`animator` — and never in `textContent`: **text is always text**, `"=5"` there reads `=5`.
+**An attribute is animated or bound, never both** — the animation wins, and validation says so. To make an animated
+attribute follow a variable, name the variable in its keyframes.
 
 Any other value that must literally start with `=` is written as a formula giving that text: `"='= 5'"`.
 

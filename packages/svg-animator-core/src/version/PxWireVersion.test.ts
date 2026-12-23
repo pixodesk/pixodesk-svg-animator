@@ -637,7 +637,7 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.50.0',
+                version: '1.51.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -763,7 +763,7 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.50.0',
+                version: '1.51.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },
@@ -1225,5 +1225,37 @@ describe('1.50 (2026-12-22) — a step\'s start is an event; every action may be
     it('down to 1.49 for a file 1.49 can say — a move and a set on a step\'s end', () => {
         const r = downgradeWireDocument(at150With({ name: 'variable.set', with: { variable: 'fish', value: 'stay' }, triggers: [{ event: 'flowStep.finished' }], when }), to149);
         expect(r.ok).toBe(true);
+    });
+});
+
+describe('1.51 (2026-12-23) — a keyframe\'s value may be a formula', () => {
+    const to150 = { a: 1, b: 50, c: 0 };
+    /** A 1.51 file: a square whose fill goes from the swatch `brand` to red, on the default timeline and on `press`. */
+    const at151 = (): Record<string, unknown> => ({
+        type: 'svg', viewBox: '0 0 10 10',
+        animator: {
+            version: '1.51.0',
+            timelines: [{ outTime: 1000 }, { name: 'press', outTime: 500 }],
+            definitions: { variables: { brand: { type: 'color', defaultValue: '#2a7fff' } }, variableVariants: { dark: { brand: '#60a5fa' } } },
+        },
+        children: [{
+            type: 'rect', width: 10, height: 10, fill: '#000000',
+            animate: { fill: {
+                keyframes: [{ time: 0, value: '=brand' }, { time: 1000, value: '#ff0000' }],
+                byTimeline: [{ timeline: 'press', keyframes: [{ time: 0, value: '#ff0000' }, { time: 500, value: '=brand' }] }],
+            } },
+        }],
+    });
+
+    it('down to 1.50: each keyframe\'s formula becomes its value with the defaults; nothing else changes', () => {
+        const r = downgradeWireDocument(at151(), to150);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        const out = r.doc as { children: Array<{ animate: { fill: { keyframes: Array<{ value: unknown }>; byTimeline: Array<{ keyframes: Array<{ value: unknown }> }> } } }>; animator: { definitions: { variables: unknown } } };
+        const fill = out.children[0].animate.fill;
+        expect(fill.keyframes.map(k => k.value)).toEqual(['#2a7fff', '#ff0000']);
+        expect(fill.byTimeline[0].keyframes.map(k => k.value)).toEqual(['#ff0000', '#2a7fff']);
+        // the variables stay — 1.50 has them
+        expect(out.animator.definitions.variables).toBeDefined();
     });
 });

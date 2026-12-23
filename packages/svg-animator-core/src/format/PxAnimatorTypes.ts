@@ -26,7 +26,7 @@ import { animatorOf } from './PxDocStage';
 import { isVariableName, variableNameKey, type PxFormulaProblem, type PxVariableValue } from '../variables/PxFormula';
 import type { PxVariablesApi } from '../variables/PxVariablesRuntime';
 import type { PxFlowControls, PxFlowRuntime } from '../playback/PxFlows';
-import { collectBindingSites, firstKeyframeValue, formulaResultTypeOf, isAnimatedVariableValue, nodeAtPath, predefinedVariableOf, resolveVariableBindings, variableDefaultFits, viewBoxCenterOf, type PxBindingSite } from '../variables/PxVariableBindings';
+import { collectBindingSites, firstKeyframeValue, formulaResultTypeOf, isAnimatedVariableValue, isKeyframeSite, isPerFrameVariable, nodeAtPath, predefinedVariableOf, resolveVariableBindings, variableDefaultFits, viewBoxCenterOf, type PxBindingSite } from '../variables/PxVariableBindings';
 // The diagnostics channel's payload, named by `PxEngineCallbacks` below (review §5).
 // `PxDiagnostics` imports nothing, so this edge creates no cycle either.
 import type { PxDiagnosticKind, PxDiagnosticsConfig } from '../playback/PxDiagnostics';
@@ -2932,6 +2932,16 @@ function collectVariableProblems(root: PxNode, defs: PxDefinitions | undefined, 
             const problems: Array<PxFormulaProblem> = [];
             site.binding.resultType(name => { const type = typeOf(name); return type === undefined ? undefined : formulaResultTypeOf(type); }, problems);
             for (const problem of problems) reportValidationError(ctx, path, PxValidationFindingKind.typeMismatch, problem.message);
+        }
+        // a keyframe's formula (1.51): never one that changes on every frame — each change rebuilds the player
+        if (isKeyframeSite(site)) {
+            for (const name of site.binding.names) {
+                if (isPerFrameVariable(name)) {
+                    reportValidationError(ctx, path, PxValidationFindingKind.invalidValue,
+                        'a keyframe\'s formula cannot read "' + name + '" — it changes on every frame; use a formula on the attribute itself');
+                }
+            }
+            continue;
         }
         const animate = nodeAtPath(root, site.nodePath)?.animate;
         if (animate && typeof animate === 'object' && !Array.isArray(animate) && site.keyPath.length >= 1

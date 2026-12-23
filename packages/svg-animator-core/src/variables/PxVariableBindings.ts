@@ -8,15 +8,18 @@
  * WHERE a document uses its variables, and the document with their values written in (docs/library/variables.md).
  *
  * - A formula (`=…`, 1.48) may stand wherever a STATIC value is written: a node attribute, an item of a pair or a list,
- *   a part of a `transform` record, a `style` declaration, a player effect's setting. Never inside `animate` /
- *   `keyframes`, never in `meta`, never in the keys that name or structure a node (`type`, `id`, `children`), never in
- *   `textContent` — text is always text (1.48).
+ *   a part of a `transform` record, a `style` declaration, a player effect's setting — and a keyframe's `value` under
+ *   `animate` (1.51). Never elsewhere in `animate` (a keyframe's time, easing, a loop), never in `meta`, never in the keys
+ *   that name or structure a node (`type`, `id`, `children`), never in `textContent` — text is always text (1.48).
  * - Resolving writes each binding's current value in its place, in a COPY that shares every untouched subtree. Every
  *   stage after it — validation, materialization, rendering — sees plain values, as before variables existed.
  */
 
 import { PxVariableType } from '../format/PxAnimatorConstants';
-import { PxEffectsSchema, PxShowOneChildEffectSchema, PxShowOneChildWhenSchema, type PxDocument, type PxNode, type PxVariableDefinition } from '../format/PxAnimatorTypes';
+import {
+    PxEffectsSchema, PxKeyframeSchema, PxPropertyAnimationSchema, PxShowOneChildEffectSchema, PxShowOneChildWhenSchema, PxTimelineTrackSchema,
+    type PxDocument, type PxNode, type PxVariableDefinition,
+} from '../format/PxAnimatorTypes';
 import { TransformPart } from '../effects/shared/transformParts';
 import { schemaKeys } from '../schema/PxSchema';
 import { isBindingText, PxFormulaResultType, PxVariableBinding, type PxVariableReader, type PxVariableValue } from './PxFormula';
@@ -66,9 +69,22 @@ export interface PxBindingSite {
 }
 
 /** True when a site's value can be written straight to the rendered element: on a node with no effects (or only
- *  `show`, 1.33 — it changes no geometry), outside `effects`. Everything else is rebuilt (§7). @internal */
+ *  `show`, 1.33 — it changes no geometry), outside `effects`, not a keyframe's value. Everything else is rebuilt (§7). @internal */
 export function isDirectWriteSite(site: PxBindingSite, node: { readonly effects?: unknown }): boolean {
-    return (node.effects === undefined || hasOnlyShow(node.effects)) && site.keyPath[0] !== EFFECTS_KEY;
+    return (node.effects === undefined || hasOnlyShow(node.effects)) && site.keyPath[0] !== EFFECTS_KEY && !isKeyframeSite(site);
+}
+
+/** A site in a keyframe's `value` under `animate` (1.51) — its change rebuilds the player. @public @advanced */
+export function isKeyframeSite(site: Pick<PxBindingSite, 'keyPath'>): boolean {
+    return site.keyPath[0] === ANIMATE_KEY;
+}
+
+/** The predefined variables that change on every frame — a keyframe's formula may not read them (each change would
+ *  rebuild the player, 1.51). @internal */
+export function isPerFrameVariable(name: string): boolean {
+    return name === PxPredefinedVariable.pointer || name === PxPredefinedVariable.pointerOver || name === PxPredefinedVariable.pointerDown
+        || name === PxPredefinedVariable.playbackCurrentTime || name === PxPredefinedVariable.playbackCurrentProgress
+        || name === PxPredefinedVariable.playbackIterationProgress;
 }
 
 /** The `effects.transformBy` part a site stands in (`rotate`, or an item of `translate`) — `undefined` anywhere else. The keys are
@@ -146,12 +162,37 @@ export function collectBindingSites(root: PxNode): Array<PxBindingSite> {
             }
         }
     };
+    // a keyframe's `value` under `animate` (1.51) — its time, easing and the loop stay closed
+    const walkKeyframes = (keyframes: unknown, nodePath: ReadonlyArray<number>, keyPath: Array<string | number>): void => {
+        if (!Array.isArray(keyframes)) return;
+        const valueKey = schemaKeys(PxKeyframeSchema).value;
+        keyframes.forEach((kf, i) => {
+            if (isRecord(kf) && Object.prototype.hasOwnProperty.call(kf, valueKey)) walkValue(kf[valueKey], nodePath, [...keyPath, i, valueKey]);
+        });
+    };
+    const walkAnimate = (animate: unknown, nodePath: ReadonlyArray<number>): void => {
+        if (!isRecord(animate)) return;
+        const animation = schemaKeys(PxPropertyAnimationSchema);
+        const track = schemaKeys(PxTimelineTrackSchema);
+        for (const attr of Object.keys(animate)) {
+            // a named animation (a string, a list) holds no keyframes here
+            const entry = animate[attr];
+            if (!isRecord(entry)) continue;
+            walkKeyframes(entry[animation.keyframes], nodePath, [ANIMATE_KEY, attr, animation.keyframes]);
+            const tracks = entry[animation.byTimeline];
+            if (!Array.isArray(tracks)) continue;
+            tracks.forEach((t, i) => {
+                if (isRecord(t)) walkKeyframes(t[track.keyframes], nodePath, [ANIMATE_KEY, attr, animation.byTimeline, i, track.keyframes]);
+            });
+        }
+    };
     const walkNode = (node: PxNode, nodePath: Array<number>): void => {
         const record: Record<string, unknown> = node;
         for (const key of Object.keys(record)) {
             if (STRUCTURAL_NODE_KEYS.has(key)) continue;
             walkValue(record[key], nodePath, [key]);
         }
+        walkAnimate(record[ANIMATE_KEY], nodePath);
         node.children?.forEach((child, i) => walkNode(child, [...nodePath, i]));
     };
     walkNode(root, []);

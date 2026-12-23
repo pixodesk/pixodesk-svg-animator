@@ -613,7 +613,39 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // every 1.49 file reads the same; a step's start, or a step's end on an action 1.49 did not let take it — refused
         down: (doc) => { refuseStepMoments(doc); },
     },
+    {
+        from: '1.50',
+        to: '1.51',
+        code: PxSchemaChangeCode.keyframeFormulas,
+        kind: PxWireStepKind.additive,
+        // every 1.50 file reads the same; a keyframe's formula becomes its value with the defaults — exact for the default palette
+        down: downKeyframeFormulas,
+    },
 ];
+
+/** 1.50 ← 1.51: each keyframe's formula (`animate.<attribute>.keyframes[].value`, and on each `byTimeline` track) written as
+ *  its value with the defaults. A formula with no value leaves the keyframe's value absent. */
+function downKeyframeFormulas(doc: Record<string, unknown>): void {
+    const read = wireDefaultsReader(doc);
+    const writeIn = (keyframes: unknown): void => {
+        if (Array.isArray(keyframes)) for (const kf of keyframes) if (isWireObject(kf)) writeBindingsIn(kf, read, NO_KEYS_SKIPPED);
+    };
+    const walkNode = (node: unknown): void => {
+        if (!isWireObject(node)) return;
+        const animate = node['animate'];
+        if (isWireObject(animate)) {
+            for (const entry of Object.values(animate)) {
+                if (!isWireObject(entry)) continue;
+                writeIn(entry['keyframes']);
+                const tracks = entry['byTimeline'];
+                if (Array.isArray(tracks)) for (const track of tracks) if (isWireObject(track)) writeIn(track['keyframes']);
+            }
+        }
+        const children = node['children'];
+        if (Array.isArray(children)) children.forEach(walkNode);
+    };
+    walkNode(doc);
+}
 
 /** 1.49 ← 1.50: no `flowStep.started`; a step's end only on a flow action or `variable.set` (1.49's rule). */
 function refuseStepMoments(doc: Record<string, unknown>): void {
@@ -1656,12 +1688,14 @@ function viewMomentOf(point: Record<string, unknown> | undefined, fallback: numb
     }
 }
 
-/** 1.27 → 1.26: every binding replaced by its value with the defaults (an animated default: its first keyframe), the
- *  `variables` and `variableVariants` blocks removed. A binding that has no value leaves its place absent. */
-function downVariables(doc: Record<string, unknown>): void {
+/** No key skipped — a keyframe's record is walked whole (only its `value` can hold a formula). */
+const NO_KEYS_SKIPPED: ReadonlySet<string> = new Set();
+
+/** What a name reads with a file's declared defaults (an animated default: its first keyframe) — for the down steps. */
+function wireDefaultsReader(doc: Record<string, unknown>): (name: string) => number | string | boolean | Array<number> | undefined {
     const definitions = readObjectProp(getAnimatorBlock(doc) ?? {}, 'definitions');
     const declared = definitions ? readObjectProp(definitions, 'variables') ?? {} : {};
-    const read = (name: string): number | string | boolean | Array<number> | undefined => {
+    return (name: string) => {
         const definition = readObjectProp(declared, name);
         let value: unknown = definition?.['defaultValue'];
         const animated = value && typeof value === 'object' && !Array.isArray(value) ? readObjectProp(value, 'keyframes') : undefined;
@@ -1672,24 +1706,34 @@ function downVariables(doc: Record<string, unknown>): void {
         }
         return typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean' || Array.isArray(value) ? value : undefined;
     };
-    const skip = new Set(['type', 'id', 'children', 'animate', 'meta', 'animator', 'domType', 'keyframes', 'loop']);
-    const walk = (obj: { [key: string]: unknown } | Array<unknown>): void => {
-        const keys = Array.isArray(obj) ? obj.map((_, i) => i) : Object.keys(obj).filter(k => !skip.has(k));
-        for (const key of keys) {
-            const value: unknown = Array.isArray(obj) ? obj[Number(key)] : obj[String(key)];
-            if (isBindingText(value)) {
-                const resolved = PxVariableBinding.parse(value).binding?.evaluate(read);
-                if (Array.isArray(obj)) obj[Number(key)] = resolved ?? 0;
-                else if (resolved === undefined) delete obj[String(key)];
-                else obj[String(key)] = resolved;
-            } else if (value && typeof value === 'object') {
-                walk(value as { [key: string]: unknown });
-            }
+}
+
+/** Every formula under `obj` (its keys in `skip` left alone) replaced by its value with `read`; one with no value: absent
+ *  (in a list: 0). */
+function writeBindingsIn(obj: { [key: string]: unknown } | Array<unknown>, read: (name: string) => number | string | boolean | Array<number> | undefined, skip: ReadonlySet<string>): void {
+    const keys = Array.isArray(obj) ? obj.map((_, i) => i) : Object.keys(obj).filter(k => !skip.has(k));
+    for (const key of keys) {
+        const value: unknown = Array.isArray(obj) ? obj[Number(key)] : obj[String(key)];
+        if (isBindingText(value)) {
+            const resolved = PxVariableBinding.parse(value).binding?.evaluate(read);
+            if (Array.isArray(obj)) obj[Number(key)] = resolved ?? 0;
+            else if (resolved === undefined) delete obj[String(key)];
+            else obj[String(key)] = resolved;
+        } else if (value && typeof value === 'object') {
+            writeBindingsIn(value as { [key: string]: unknown }, read, skip);
         }
-    };
+    }
+}
+
+/** 1.27 → 1.26: every binding replaced by its value with the defaults (an animated default: its first keyframe), the
+ *  `variables` and `variableVariants` blocks removed. A binding that has no value leaves its place absent. */
+function downVariables(doc: Record<string, unknown>): void {
+    const definitions = readObjectProp(getAnimatorBlock(doc) ?? {}, 'definitions');
+    const read = wireDefaultsReader(doc);
+    const skip = new Set(['type', 'id', 'children', 'animate', 'meta', 'animator', 'domType', 'keyframes', 'loop']);
     const walkNode = (node: unknown): void => {
         if (!node || typeof node !== 'object') return;
-        walk(node as { [key: string]: unknown });
+        writeBindingsIn(node as { [key: string]: unknown }, read, skip);
         const children = (node as { [key: string]: unknown })['children'];
         if (Array.isArray(children)) children.forEach(walkNode);
     };

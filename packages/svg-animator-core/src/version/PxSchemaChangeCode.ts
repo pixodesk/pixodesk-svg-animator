@@ -467,6 +467,14 @@ export enum PxSchemaChangeCode {
      * when an entry names `flowStep.started`, or a playback action or `timeline.playSegment` names a step's end.
      */
     stepMoments = 49,
+    /**
+     * 1.50 → 1.51 (2026-12-23): a keyframe's `value` may be a formula — `{ "time": 0, "value": "=brand" }` — so an animated
+     * colour follows a palette (a variant, `player.variables.set`). Only the value: a keyframe's time, easing and the loop
+     * stay plain. A keyframe's formula may not read what changes on every frame (`player.pointer…`, `player.timeline.…`).
+     * A change of what it reads builds the player again in place, its state and time kept. Up from 1.50: nothing to convert.
+     * Down to 1.50: each keyframe's formula is written as its value with the defaults (exact for the default palette).
+     */
+    keyframeFormulas = 50,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

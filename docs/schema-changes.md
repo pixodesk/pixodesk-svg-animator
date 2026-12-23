@@ -205,3 +205,7 @@ Timeline first, flows on top (2026-11-28, docs/library/playback-and-triggers.md)
 ## <a id="pxs49"></a>PXS49 · 1.49 → 1.50
 
 1.49 → 1.50 (2026-12-22): a step's start is an event — `{ "event": "flowStep.started" }`: the step begins to play (the hand-over into it begins; its flow's first step, as the flow starts); and every action may be set off by a step's moments — `timeline.start` · `play` · `stop` · `pause` · `resume` and `timeline.playSegment` too, at a step's start or its end (`flowStep.finished`). The step is the entry's `when.flowStep`. Up from 1.49: nothing to convert. Down to 1.49: refused when an entry names `flowStep.started`, or a playback action or `timeline.playSegment` names a step's end.
+
+## <a id="pxs50"></a>PXS50 · 1.50 → 1.51
+
+1.50 → 1.51 (2026-12-23): a keyframe's `value` may be a formula — `{ "time": 0, "value": "=brand" }` — so an animated colour follows a palette (a variant, `player.variables.set`). Only the value: a keyframe's time, easing and the loop stay plain. A keyframe's formula may not read what changes on every frame (`player.pointer…`, `player.timeline.…`). A change of what it reads builds the player again in place, its state and time kept. Up from 1.50: nothing to convert. Down to 1.50: each keyframe's formula is written as its value with the defaults (exact for the default palette).
