@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { cssRangeOfMoment, PxScrollMoment, type PxScrollSettings } from '../format/PxAnimatorConstants';
 import {
-    isScrollTimeline, scrollMomentFor, scrollMomentU, scrollOffsetProgress, scrollResolveAxis,
+    isScrollTimeline, scrollMomentFor, scrollMomentU, scrollOffsetProgress, scrollProgressOfPasses, scrollRepeatPx, scrollResolveAxis,
     scrollTotalDurationMs, scrollViewProgress, scrollSmoothedStep,
 } from './PxScrollMath';
 
@@ -187,5 +187,52 @@ describe('scrollSmoothedStep — smoothing', () => {
         // two half steps = one whole step
         expect(scrollSmoothedStep(scrollSmoothedStep(0, 1, 0.05, 0.5), 1, 0.05, 0.5)).toBeCloseTo(one, 9);
         expect(scrollSmoothedStep(0.9995, 1, 1 / 60, 0.5)).toBe(1);   // the last sliver snaps
+    });
+});
+
+describe('a distance as the last frame (1.52) — passes counted from the first frame', () => {
+    const repeat = (iterations?: number | 'infinite'): [PxScrollSettings, number | 'infinite' | undefined] =>
+        [{ firstFrameWhen: { domElement: 'top', screen: 0.42 }, lastFrameWhen: { scrolledBy: 1300 } }, iterations];
+
+    it('scrollMomentFor takes a distance as the last frame only — as the first one it is the default', () => {
+        expect(scrollMomentFor({ lastFrameWhen: { scrolledBy: 300 } }, 'last')).toEqual({ scrolledBy: 300 });
+        expect(scrollMomentFor({ lastFrameWhen: { scrolledBy: 300 }, follows: 'pageScroll' }, 'last')).toEqual({ scrolledBy: 300 });
+        expect(scrollMomentFor({ firstFrameWhen: { scrolledBy: 300 } }, 'first')).toEqual({ moment: PxScrollMoment.appears });
+        expect(scrollRepeatPx({ lastFrameWhen: { scrolledBy: 0 } })).toBeUndefined();
+    });
+
+    it('an element, endless: the place inside the pass — one pass per 1300 px, before the first frame too', () => {
+        const [scroll, iterations] = repeat('infinite');
+        // a 6000 px box in a 900 px window: the first frame when its top is at 378 px (u = 522)
+        const at = (top: number): number => scrollViewProgress(top, 6000, 900, scroll, iterations);
+        expect(at(378)).toBeCloseTo(0, 9);
+        expect(at(378 - 650)).toBeCloseTo(0.5, 9);
+        expect(at(378 - 1300 - 325)).toBeCloseTo(0.25, 9);
+        expect(at(378 + 325)).toBeCloseTo(0.75, 9);   // before the first frame: the pass before it
+    });
+
+    it('an element, finite: held before the first frame and after the last pass; progress over all the passes', () => {
+        const [scroll, iterations] = repeat(2);
+        const at = (top: number): number => scrollViewProgress(top, 6000, 900, scroll, iterations);
+        expect(at(378 + 100)).toBe(0);
+        expect(at(378 - 1300)).toBeCloseTo(0.5, 9);
+        expect(at(378 - 5000)).toBe(1);
+    });
+
+    it('a scroll: px from the first frame\'s share', () => {
+        const scroll: PxScrollSettings = { follows: 'pageScroll', firstFrameWhen: { scrolled: 0.25 }, lastFrameWhen: { scrolledBy: 1000 } };
+        expect(scrollOffsetProgress(1000, 4000, scroll, 'infinite')).toBeCloseTo(0, 9);
+        expect(scrollOffsetProgress(1500, 4000, scroll, 'infinite')).toBeCloseTo(0.5, 9);
+        expect(scrollOffsetProgress(500, 4000, scroll, 'infinite')).toBeCloseTo(0.5, 9);
+        expect(scrollOffsetProgress(3000, 4000, scroll, 3)).toBeCloseTo(2 / 3, 9);
+        expect(scrollOffsetProgress(0, 4000, scroll, 3)).toBe(0);
+    });
+
+    it('scrollProgressOfPasses — endless: the fraction; finite: a share of all the passes, held at both ends', () => {
+        expect(scrollProgressOfPasses(2.25, 'infinite')).toBeCloseTo(0.25, 9);
+        expect(scrollProgressOfPasses(-0.25, 'infinite')).toBeCloseTo(0.75, 9);
+        expect(scrollProgressOfPasses(1.5, 3)).toBeCloseTo(0.5, 9);
+        expect(scrollProgressOfPasses(4, 3)).toBe(1);
+        expect(scrollProgressOfPasses(0.5, undefined)).toBeCloseTo(0.5, 9);
     });
 });

@@ -246,8 +246,9 @@ export enum PxDiagnosticCode {
     scrollTriggerIgnored = 1306,
 
     /**
-     * `engine: "native"` asked for the browser's scroll timeline, but a moment is an exact place (`{ element, screen }`),
-     * which the browser cannot be given with its order known — the player measures by itself.
+     * Retired (1.52): an exact place (`{ domElement, screen }`) is given to the browser's scroll timeline too — worked out
+     * in px from the element's and the screen's sizes, again when they change. The number stays reserved so older hosts'
+     * switches keep their meaning.
      * @data the moment
      */
     scrollPlaceNeedsOwnDriver = 1307,

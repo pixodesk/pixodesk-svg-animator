@@ -1541,12 +1541,12 @@ that follow the scroll ride it through `byTimeline` ([Several timelines](#severa
 | `follows` | `thisDomElement` · `parentDomElement` · `pageDomElement` · `pageScroll` · `containerScroll` | `thisDomElement` | what the playhead follows — [What it follows](#what-it-follows) |
 | `selector` | a CSS selector **in the page** | — | the element `pageDomElement` follows, or the scrolling box `containerScroll` follows (without one: the box around the animation) |
 | `firstFrameWhen` | a moment word · `{ domElement, screen }` · `{ scrolled }` | `appears` — `{ scrolled: 0 }` with a `…Scroll` word, `fullyIn` when held | when the first frame is shown — [The two moments](#the-two-moments) |
-| `lastFrameWhen` | the same | `gone` — `{ scrolled: 1 }` with a `…Scroll` word, `startsToLeave` when held | when the last frame is shown |
+| `lastFrameWhen` | the same, or `{ scrolledBy }` (1.52) | `gone` — `{ scrolled: 1 }` with a `…Scroll` word, `startsToLeave` when held | when the last frame is shown — or px of scrolling after the first frame: [Every so many px](#every-so-many-px) |
 | `holdOnScreen` | `true` · `{ at, forScreens, offset }` | not held | held in place while the page scrolls on, playing meanwhile — instead of `follows` and `selector` — [Held on screen](#held-on-screen) |
 | `axis` | `vertical` · `horizontal` | the way the page scrolls | which way the scrolling goes, when it is not the page's own way |
 | `smoothing` | ms | none — the playhead keeps up at once | how long the playhead takes to catch up with the scrolling — smoother under momentum scrolling; the player then measures by itself ([Engine](#engine)) |
 | `inTime` · `outTime` | ms | `0` · the last keyframe | the keyframes spread between the two moments — the same window as on a clock | <!-- px names=inTime,outTime -->
-| `iterations` | a number | `1` | how many times it plays between the two moments — finite only: `"infinite"` cannot be spread over a stretch of scrolling |
+| `iterations` | a number · `"infinite"` | `1` | how many times it plays between the two moments — finite; `"infinite"` only with `{ scrolledBy }`: a pass every that many px, without end (1.52) |
 | `engine` | `auto` · `native` · `js` | `auto` | who measures the scroll and applies the values — [Engine](#engine) |
 
 A file saved with schema 1.27 or earlier (`"type": "view"`, `source`, `subject`, `range`, `pin`) is converted when
@@ -1636,6 +1636,29 @@ The player never refuses a moment; `validateDocument` reports what is off, and t
   error. Either way scrolling on moves the playhead forward, scrolling back moves it back, and nothing jumps.
 - **`pageDomElement` needs a `selector`**; a `selector` goes only with `pageDomElement` and `containerScroll`; and
   `holdOnScreen` goes with neither `follows` nor `selector`.
+
+### Every so many px
+
+A stretch between two moments grows and shrinks with the page and the window. For a pass of a set length — a wave of
+1300 px down any page — the last frame is a distance after the first (1.52):
+
+```json
+{ "name": "sway", "type": "scroll", "outTime": 1000, "iterations": "infinite",
+  "follows": "pageDomElement", "selector": ".journey-line",
+  "firstFrameWhen": { "domElement": "top", "screen": 0.42 },
+  "lastFrameWhen":  { "scrolledBy": 1300 } }
+```
+
+<!-- px-check off a distance as the last frame, prose -->
+| `iterations` | The playhead |
+|---|---|
+| absent · `1` | one pass over the 1300 px after the first frame; the first frame held before, the last one after |
+| a number k | k passes, one per 1300 px; held at both ends |
+| `"infinite"` | a pass every 1300 px without end — before the first frame too, so the first frame says only where a pass starts |
+
+- Either kind of `follows`: px after an element's moment, or after a `{ scrolled }` share.
+- On the browser's own timeline (`engine: "auto"`): the passes are counted from the page's and the element's sizes, and
+  counted again when they change — never per frame.
 
 ### Held on screen
 
@@ -1769,7 +1792,8 @@ changes, not the only one:
 Core exports what the players read a scroll timeline with, so a tool or a player of your own reads it the same way.
 `PxScrollTimelineSchema` is the scroll member of `PxTimelineSchema`. A moment is `PxScrollMomentSchema`: one of the
 seven words, a `PxScrollPlaceSchema` (`element` and `screen`, each a `PxScrollLineSchema` — a named line or a share), or
-a `PxScrollScrolledSchema`; `holdOnScreen` as an object is `PxHoldOnScreenSchema`. `PX_SCROLL_MOMENT_ORDER` lists
+a `PxScrollScrolledSchema`; the last frame's moment is `PxScrollLastMomentSchema` — those, or a `PxScrollScrolledBySchema`
+(`{ scrolledBy }`, 1.52); `holdOnScreen` as an object is `PxHoldOnScreenSchema`. `PX_SCROLL_MOMENT_ORDER` lists
 the seven words in scroll order — how two words in the wrong order are found. `followsElement(follows)` is true for
 the `…Element` words, false for the `…Scroll` words. `scrollLineShare(line, fallback)` turns a line into a share
 from the start edge: `top` / `left` 0, `center` 0.5, `bottom` / `right` 1, a number as it is.
@@ -1795,14 +1819,15 @@ from the start edge: `top` / `left` 0, `center` 0.5, `bottom` / `right` 1, a num
 <!-- px-check values PxTimelineEngineSetting pkg=core -->
 | Value | Time-driven timeline | Scroll timeline |
 |---|---|---|
-| `auto` (default) | the Web Animations API — played by the browser itself, so it stays smooth even while the page is busy — with an **automatic fallback** to the player's frame loop when the document animates something WAAPI cannot express (path morphing, gradient geometry, filters, text on a path, …) | the browser's own `ScrollTimeline` / `ViewTimeline` when both moments are words (or both `{ scrolled }`) and `smoothing` is off; otherwise the player measures the scroll itself and drives WAAPI (or the frame loop, if WAAPI declines the document) |
-| `native` | Web Animations API only | the browser's own `ScrollTimeline` / `ViewTimeline` driving WAAPI; with `smoothing`, an exact place, or a browser without scroll timelines, the player measures instead — WAAPI stays |
+| `auto` (default) | the Web Animations API — played by the browser itself, so it stays smooth even while the page is busy — with an **automatic fallback** to the player's frame loop when the document animates something WAAPI cannot express (path morphing, gradient geometry, filters, text on a path, …) | the browser's own `ScrollTimeline` / `ViewTimeline` unless `smoothing` is on — words and shares as its named ranges, an exact place or a distance (`{ scrolledBy }`) in px worked out from the sizes (1.52); otherwise the player measures the scroll itself and drives WAAPI (or the frame loop, if WAAPI declines the document) |
+| `native` | Web Animations API only | the browser's own `ScrollTimeline` / `ViewTimeline` driving WAAPI; with `smoothing`, or a browser without scroll timelines, the player measures instead — WAAPI stays |
 | `js` | a `requestAnimationFrame` loop that writes attributes every frame; honors `frameRate`; universal browser support | the player measures the scroll *and* applies values through its frame loop — identical everywhere |
 
-On a scroll timeline every moment word and every `{ scrolled }` has a browser spelling; an exact place
-(`{ domElement, screen }`) has none the browser can keep in scroll order, so with one the player measures by itself.
-So does `smoothing`. The player says so: PX1301 for `smoothing`, PX1307 for an exact place under `native`
-([the codes page](../diagnostics.md#scroll-driven-playback)).
+On a scroll timeline every moment word and every `{ scrolled }` has a browser spelling. An exact place
+(`{ domElement, screen }`) and a distance (`{ scrolledBy }`) go to the browser too (1.52): the player works the range
+out in px from the element's and the screen's sizes — the same arithmetic as its own measuring, a reversed pair taken in
+scroll order — and again when the sizes change (never per frame). Only `smoothing` makes the player measure by itself,
+and it says so: PX1301 ([the codes page](../diagnostics.md#scroll-driven-playback); PX1307 is retired).
 
 Leave it on `auto` unless you need a guarantee — for instance `js` for path morphing in
 Safari < 18.5. React Native ignores `engine` (playback is always native-driven).

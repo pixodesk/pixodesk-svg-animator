@@ -75,7 +75,7 @@ A code is permanent: numbers are never reused, and a retired one stays listed.
 | <a id="px1304"></a>**1304** | `timeline.selector` matched no element in the page, so the animation itself is followed instead (`containerScroll`: the scrolling box around it). | the selector |
 | <a id="px1305"></a>**1305** | There is no root element to observe, so a scroll-driven animation stays on its first frame. | — |
 | <a id="px1306"></a>**1306** | `timeline.triggers` does not apply to a scroll timeline — the scrollbar is the playhead. | — |
-| <a id="px1307"></a>**1307** | `engine: "native"` asked for the browser's scroll timeline, but a moment is an exact place (`{ element, screen }`), which the browser cannot be given with its order known — the player measures by itself. | the moment |
+| <a id="px1307"></a>**1307** | Retired (1.52): an exact place (`{ domElement, screen }`) is given to the browser's scroll timeline too — worked out in px from the element's and the screen's sizes, again when they change. The number stays reserved so older hosts' switches keep their meaning. | the moment |
 
 ## Playback control
 

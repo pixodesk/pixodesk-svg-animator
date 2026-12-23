@@ -621,7 +621,45 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // every 1.50 file reads the same; a keyframe's formula becomes its value with the defaults — exact for the default palette
         down: downKeyframeFormulas,
     },
+    {
+        from: '1.51',
+        to: '1.52',
+        code: PxSchemaChangeCode.pageAndScrollRepeat,
+        kind: PxWireStepKind.additive,
+        // every 1.51 file reads the same; `tellPage` dropped, a timeline's formula written as its value; a distance, endless
+        // passes and `player.place` refused
+        down: downPageAndScrollRepeat,
+    },
 ];
+
+/** 1.51 ← 1.52: no last frame as a distance, no endless scroll passes, no `player.place`; `tellPage` dropped (the file draws
+ *  the same, the page is not told); a clock timeline's `delay` / `playbackSpeed` formula written as its value with the defaults. */
+function downPageAndScrollRepeat(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    if (!isWireObject(animator)) return;
+    if (JSON.stringify(doc).includes('player.place')) throw new Error('a formula reads player.place — 1.51 has no such variable');
+    const read = wireDefaultsReader(doc);
+    const timelines = animator['timelines'];
+    if (Array.isArray(timelines)) {
+        for (const timeline of timelines) {
+            if (!isWireObject(timeline)) continue;
+            const last = timeline['lastFrameWhen'];
+            if (isWireObject(last) && 'scrolledBy' in last) throw new Error('a scroll timeline\'s last frame is a distance — 1.51 has no scrolledBy');
+            if (timeline['type'] === 'scroll' && timeline['iterations'] === 'infinite') throw new Error('a scroll timeline repeats without end — 1.51 has finite iterations only');
+            const settings: Record<string, unknown> = {};
+            for (const key of ['delay', 'playbackSpeed']) if (key in timeline) settings[key] = timeline[key];
+            writeBindingsIn(settings, read, NO_KEYS_SKIPPED);
+            for (const key of ['delay', 'playbackSpeed']) {
+                if (!(key in timeline)) continue;
+                if (settings[key] === undefined) delete timeline[key];
+                else timeline[key] = settings[key];
+            }
+        }
+    }
+    const definitions = animator['definitions'];
+    const variables = isWireObject(definitions) ? definitions['variables'] : undefined;
+    if (isWireObject(variables)) for (const definition of Object.values(variables)) if (isWireObject(definition)) delete definition['tellPage'];
+}
 
 /** 1.50 ← 1.51: each keyframe's formula (`animate.<attribute>.keyframes[].value`, and on each `byTimeline` track) written as
  *  its value with the defaults. A formula with no value leaves the keyframe's value absent. */

@@ -10,7 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PxDocument } from '@pixodesk/svg-animator-core';
 import { PxDiagnosticCode } from '@pixodesk/svg-animator-core';
-import { createSvgAnimationPlayer } from '../animator/PxAnimator';
+import { createSvgAnimationPlayer, createSvgAnimationPlayersFromPage } from '../animator/PxAnimator';
 
 /** JSON as a file has it: a binding stands where the TS type says number. */
 function doc(): PxDocument {
@@ -197,3 +197,135 @@ describe('variables on the web player', () => {
     });
 });
 
+
+describe('the page and its variables (1.52)', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+        document.body.replaceChildren();
+    });
+
+    /** A one-second clock that plays at load, with two told variables: a number (at most ten times a second) and a switch
+     *  at 500 ms (every frame). */
+    function toldDoc(): PxDocument {
+        const json: unknown = JSON.parse(JSON.stringify({
+            type: 'svg', viewBox: '0 0 100 100',
+            animator: {
+                timelines: [{ engine: 'js', outTime: 1000, whenOutOfView: 'continue' }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+                definitions: { variables: {
+                    level: { type: 'number', tellPage: true, defaultValue: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] } },
+                    lit: { type: 'boolean', tellPage: 'everyFrame', defaultValue: { keyframes: [{ time: 0, value: false }, { time: 499, value: false }, { time: 500, value: true }] } },
+                    quiet: { type: 'number', defaultValue: { keyframes: [{ time: 0, value: 5 }, { time: 1000, value: 15 }] } },
+                } },
+            },
+            children: [{ type: 'rect', width: 10, height: 10, animate: { opacity: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] } } }],
+        }));
+        return json as PxDocument;
+    }
+
+    it('a told variable is written on the animation\'s element from the start, and follows the playhead', () => {
+        const box = stage();
+        createSvgAnimationPlayer({ document: toldDoc(), container: box });
+        expect(box.getAttribute('data-px-var--level')).toBe('0');
+        expect(box.getAttribute('data-px-var--lit')).toBe('false');
+        expect(box.hasAttribute('data-px-var--quiet')).toBe(false);
+        vi.advanceTimersByTime(600);
+        expect(Number(box.getAttribute('data-px-var--level'))).toBeGreaterThan(0.4);
+        expect(box.getAttribute('data-px-var--lit')).toBe('true');
+    });
+
+    it('onVariableChange hears an animated change — true: at most ten times a second, the last value always; everyFrame: each change', () => {
+        const box = stage();
+        const heard: Array<[string, unknown, unknown]> = [];
+        createSvgAnimationPlayer({ document: toldDoc(), container: box, onVariableChange: (name, value, previous) => heard.push([name, value, previous]) });
+        vi.advanceTimersByTime(1500);
+        const level = heard.filter(h => h[0] === 'level');
+        // about ten tellings over a second, not sixty — and the last one is the end
+        expect(level.length).toBeGreaterThan(4);
+        expect(level.length).toBeLessThan(14);
+        expect(level[level.length - 1][1]).toBe(1);
+        expect(heard.filter(h => h[0] === 'lit')).toEqual([['lit', true, false]]);
+        expect(heard.some(h => h[0] === 'quiet')).toBe(false);
+    });
+
+    it('a told variable on a scroll timeline follows the scrolling', () => {
+        // the player's own measuring (jsdom has no scroll timelines): the box's top moves, a scroll event comes
+        let top = 1000;
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            return this.tagName.toLowerCase() === 'svg' ? new DOMRect(0, top, 100, 100) : new DOMRect(0, 0, 0, 0);
+        });
+        Object.defineProperty(document.documentElement, 'clientHeight', { value: 900, configurable: true });
+        const json: unknown = JSON.parse(JSON.stringify({
+            type: 'svg', viewBox: '0 0 100 100',
+            animator: { timelines: [{ type: 'scroll', engine: 'js', outTime: 1000 }], definitions: { variables: {
+                reached: { type: 'boolean', tellPage: true, defaultValue: { keyframes: [{ time: 0, value: false }, { time: 499, value: false }, { time: 500, value: true }] } },
+            } } },
+            children: [{ type: 'rect', width: 10, height: 10, animate: { opacity: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] } } }],
+        }));
+        const box = stage();
+        createSvgAnimationPlayer({ document: json as PxDocument, container: box });
+        nextFrame();
+        expect(box.getAttribute('data-px-var--reached')).toBe('false');
+        // appears (top 900) → gone (top −100): past the middle at top 300
+        top = 300;
+        window.dispatchEvent(new Event('scroll'));
+        vi.advanceTimersByTime(200);
+        expect(box.getAttribute('data-px-var--reached')).toBe('true');
+        Reflect.deleteProperty(document.documentElement, 'clientHeight');
+    });
+
+    it('player.variables.get() of an animated default is its value at the playhead — told or not', () => {
+        const box = stage();
+        const player = createSvgAnimationPlayer({ document: toldDoc(), container: box });
+        vi.advanceTimersByTime(500);
+        const quiet = player.variables.get('quiet');
+        expect(typeof quiet).toBe('number');
+        expect(Number(quiet)).toBeGreaterThan(9);
+        expect(Number(quiet)).toBeLessThan(11);
+    });
+
+    it('player.place: the box\'s centre on the page, written where it is bound', () => {
+        const box = stage();
+        const json: unknown = JSON.parse(JSON.stringify({
+            type: 'svg', viewBox: '0 0 100 100',
+            children: [{ type: 'rect', id: 'mark', width: 10, height: 10, x: '=player.place[0] / 10', y: '=player.place[1] / 10' }],
+        }));
+        vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+            return this.tagName.toLowerCase() === 'svg' ? new DOMRect(200, 300, 100, 60) : new DOMRect(0, 0, 0, 0);
+        });
+        createSvgAnimationPlayer({ document: json as PxDocument, container: box });
+        nextFrame();
+        // the centre: 250, 330 — the page is not scrolled
+        expect(box.querySelector('rect')?.getAttribute('x')).toBe('25');
+        expect(box.querySelector('rect')?.getAttribute('y')).toBe('33');
+    });
+});
+
+describe('the tag (1.52) — data-px-var--<name>, one request per address', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        document.body.replaceChildren();
+    });
+
+    it('each tag\'s values by the declared types; one request for two tags of one file', async () => {
+        const file = { type: 'svg', viewBox: '0 0 10 10', animator: { definitions: { variables: {
+            accent: { type: 'color', defaultValue: '#000000' }, size: { type: 'number', defaultValue: 1 },
+        } } }, children: [{ type: 'rect', width: '=size', height: 1, fill: '=accent' }] };
+        const fetched: Array<string> = [];
+        vi.stubGlobal('fetch', (url: string) => { fetched.push(url); return Promise.resolve({ json: () => Promise.resolve(JSON.parse(JSON.stringify(file))) }); });
+        document.body.innerHTML = '<div data-px-document="/sea.json" data-px-var--accent="#6ee7b7" data-px-var--size="4"></div>'
+            + '<div data-px-document="/sea.json"></div>';
+        const players = createSvgAnimationPlayersFromPage();
+        await vi.waitFor(() => expect(players.every(p => p.isReady())).toBe(true));
+        expect(fetched).toEqual(['/sea.json']);
+        const [a, b] = Array.from(document.querySelectorAll('rect'));
+        expect(a.getAttribute('fill')).toBe('#6ee7b7');
+        expect(a.getAttribute('width')).toBe('4');
+        expect(b.getAttribute('fill')).toBe('#000000');
+        expect(players[0].variables.get('size')).toBe(4);
+    });
+});

@@ -475,6 +475,10 @@ export enum PxSchemaChangeCode {
      * Down to 1.50: each keyframe's formula is written as its value with the defaults (exact for the default palette).
      */
     keyframeFormulas = 50,
+    /**
+     * 1.51 → 1.52 (2026-12-23): a scroll timeline may repeat every so many px — `"lastFrameWhen": { "scrolledBy": 1300 }`: one pass per 1300 px of scrolling after the first frame, whatever the page's size; with `"iterations": "infinite"` without end, forwards and backwards from the first frame. A variable may tell the page — `"tellPage": true` (at most ten times a second) or `"everyFrame"`: its value is written as `data-px-var--<name>` on the animation's element, given to `onVariableChange` and `player.variables.get()`. A clock timeline's `delay` and `playbackSpeed` may be a formula (`"=random(-4800, 0)"`), worked out when the player is built. A new predefined variable, `player.place`: where the animation's box stands on the page. Up from 1.51: nothing to convert. Down to 1.51: `tellPage` dropped; each timeline formula written as its value with the defaults; refused when a last frame is a distance, a scroll timeline repeats without end, or a formula reads `player.place`.
+     */
+    pageAndScrollRepeat = 51,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

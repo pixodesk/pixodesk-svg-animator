@@ -43,15 +43,40 @@ export function scrollDefaultMoments(scroll: PxScrollSettings | undefined): [PxS
 }
 
 /** The moment a scroll timeline uses for one end: the file's, when it fits what is followed — a word or an exact
- *  place for an element, a share scrolled for a scroll — else the default. @internal */
+ *  place for an element, a share scrolled for a scroll, a distance after the first frame (the last frame, either kind,
+ *  1.52) — else the default. @internal */
 export function scrollMomentFor(scroll: PxScrollSettings | undefined, end: 'first' | 'last'): PxScrollMomentSettings {
     const [first, last] = scrollDefaultMoments(scroll);
     const given = end === 'first' ? scroll?.firstFrameWhen : scroll?.lastFrameWhen;
     const fallback = end === 'first' ? first : last;
     if (!given) return fallback;
+    if (given.scrolledBy !== undefined) return end === 'last' && given.scrolledBy > 0 ? given : fallback;
     const ofElement = scroll?.holdOnScreen || followsElement(scroll?.follows);
     const fits = ofElement ? given.scrolled === undefined : given.scrolled !== undefined;
     return fits ? given : fallback;
+}
+
+/** The px of scrolling one pass takes when the last frame is a distance after the first (`{ scrolledBy }`, 1.52) —
+ *  `undefined` otherwise. @internal */
+export function scrollRepeatPx(scroll: PxScrollSettings | undefined): number | undefined {
+    const last = scroll?.lastFrameWhen;
+    return last?.scrolledBy !== undefined && last.scrolledBy > 0 ? last.scrolledBy : undefined;
+}
+
+/** Passes closer than this to a whole one are taken as it. */
+const PASS_EPSILON = 1e-9;
+
+/** How a number of passes since the first frame becomes the progress the engines seek to (`× duration × iterations`):
+ *  finite `iterations` — held before the first pass and after the last; `'infinite'` — the place inside the current pass,
+ *  before the first frame too (1.52). @internal */
+export function scrollProgressOfPasses(passes: number, iterations: number | 'infinite' | undefined): number {
+    if (iterations === 'infinite') {
+        const place = passes - Math.floor(passes);
+        // a hair below a whole pass is its start — the arithmetic of the moments, not a place the scrolling reached
+        return place > 1 - PASS_EPSILON ? 0 : place;
+    }
+    const count = typeof iterations === 'number' && iterations > 0 ? iterations : 1;
+    return clamp(passes / count, 0, 1);
 }
 
 /**
@@ -86,7 +111,8 @@ function progressBetween(at: number, a: number, b: number): number {
 }
 
 /**
- * Progress ∈ [0, 1] of a scroll timeline that follows an ELEMENT across the screen.
+ * Progress ∈ [0, 1] of a scroll timeline that follows an ELEMENT across the screen. With a distance as the last frame
+ * (`{ scrolledBy }`, 1.52) the passes are counted from the first frame instead — see {@link scrollProgressOfPasses}.
  *
  * @param subjectStart   the followed element's start edge in screen coordinates (`rect.top − screenRect.top`)
  * @param subjectSize    its size on the axis
@@ -95,9 +121,12 @@ function progressBetween(at: number, a: number, b: number): number {
  */
 export function scrollViewProgress(
     subjectStart: number, subjectSize: number, scrollportSize: number, scroll: PxScrollSettings | undefined,
+    iterations?: number | 'infinite',
 ): number {
     const u = scrollportSize - subjectStart;
     const a = scrollMomentU(scrollMomentFor(scroll, 'first'), subjectSize, scrollportSize);
+    const repeat = scrollRepeatPx(scroll);
+    if (repeat !== undefined) return scrollProgressOfPasses((u - a) / repeat, iterations);
     const b = scrollMomentU(scrollMomentFor(scroll, 'last'), subjectSize, scrollportSize);
     return progressBetween(u, a, b);
 }
@@ -107,7 +136,13 @@ export function scrollViewProgress(
  * `maxOffset === 0` (nothing to scroll) reports 1, matching the CSS spec's rule that a zero-length timeline is at 100%.
  * @internal
  */
-export function scrollOffsetProgress(offset: number, maxOffset: number, scroll: PxScrollSettings | undefined): number {
+export function scrollOffsetProgress(offset: number, maxOffset: number, scroll: PxScrollSettings | undefined, iterations?: number | 'infinite'): number {
+    const repeat = scrollRepeatPx(scroll);
+    if (repeat !== undefined) {
+        // px from the first frame's share of the scroll, one pass per `repeat` px (1.52)
+        const startPx = clampShare(scrollMomentFor(scroll, 'first').scrolled ?? 0) * Math.max(0, maxOffset);
+        return scrollProgressOfPasses((offset - startPx) / repeat, iterations);
+    }
     const raw = maxOffset > 0 ? clamp(offset / maxOffset, 0, 1) : 1;
     const start = clampShare(scrollMomentFor(scroll, 'first').scrolled ?? 0);
     const end = clampShare(scrollMomentFor(scroll, 'last').scrolled ?? 1);

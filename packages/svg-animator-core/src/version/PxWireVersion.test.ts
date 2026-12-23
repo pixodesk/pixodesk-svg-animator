@@ -637,7 +637,7 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.51.0',
+                version: '1.52.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -763,7 +763,7 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.51.0',
+                version: '1.52.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },
@@ -1257,5 +1257,37 @@ describe('1.51 (2026-12-23) — a keyframe\'s value may be a formula', () => {
         expect(fill.byTimeline[0].keyframes.map(k => k.value)).toEqual(['#ff0000', '#2a7fff']);
         // the variables stay — 1.50 has them
         expect(out.animator.definitions.variables).toBeDefined();
+    });
+});
+
+describe('1.52 (2026-12-23) — a distance as a scroll timeline\'s last frame, telling the page, a timeline\'s formulas, player.place', () => {
+    const to151 = { a: 1, b: 51, c: 0 };
+    /** A 1.52 file: a told variable, a clock timeline whose delay is a formula. */
+    const at152 = (): Record<string, unknown> => ({
+        type: 'svg', viewBox: '0 0 10 10',
+        animator: {
+            version: '1.52.0',
+            timelines: [{ outTime: 1000, delay: '=wait * -1', playbackSpeed: 2 }],
+            definitions: { variables: { wait: { type: 'number', defaultValue: 400 }, lit: { type: 'boolean', defaultValue: false, tellPage: true } } },
+        },
+        children: [{ type: 'rect', width: 10, height: 10 }],
+    });
+
+    it('down to 1.51: tellPage dropped, a timeline\'s formula written as its value with the defaults', () => {
+        const r = downgradeWireDocument(at152(), to151);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        const animator = (r.doc as { animator: { timelines: Array<Record<string, unknown>>; definitions: { variables: Record<string, Record<string, unknown>> } } }).animator;
+        expect(animator.timelines[0].delay).toBe(-400);
+        expect(animator.timelines[0].playbackSpeed).toBe(2);
+        expect(animator.definitions.variables['lit']).toEqual({ type: 'boolean', defaultValue: false });
+    });
+
+    it('down to 1.51: refused for a distance, endless scroll passes, player.place', () => {
+        const withScroll = (timeline: Record<string, unknown>): Record<string, unknown> => ({ type: 'svg', viewBox: '0 0 10 10', animator: { version: '1.52.0', timelines: [timeline] }, children: [] });
+        expect(downgradeWireDocument(withScroll({ type: 'scroll', outTime: 1000, lastFrameWhen: { scrolledBy: 1300 } }), to151).ok).toBe(false);
+        expect(downgradeWireDocument(withScroll({ type: 'scroll', outTime: 1000, iterations: 'infinite' }), to151).ok).toBe(false);
+        const placed = { type: 'svg', viewBox: '0 0 10 10', animator: { version: '1.52.0' }, children: [{ type: 'rect', x: '=player.place[0]', width: 1, height: 1 }] };
+        expect(downgradeWireDocument(placed, to151).ok).toBe(false);
     });
 });

@@ -26,7 +26,7 @@ import { animatorOf } from './PxDocStage';
 import { isVariableName, variableNameKey, type PxFormulaProblem, type PxVariableValue } from '../variables/PxFormula';
 import type { PxVariablesApi } from '../variables/PxVariablesRuntime';
 import type { PxFlowControls, PxFlowRuntime } from '../playback/PxFlows';
-import { collectBindingSites, firstKeyframeValue, formulaResultTypeOf, isAnimatedVariableValue, isKeyframeSite, isPerFrameVariable, nodeAtPath, predefinedVariableOf, resolveVariableBindings, variableDefaultFits, viewBoxCenterOf, type PxBindingSite } from '../variables/PxVariableBindings';
+import { collectBindingSites, firstKeyframeValue, formulaResultTypeOf, isAnimatedVariableValue, isKeyframeSite, isPerFrameVariable, isTimelineSettingSite, nodeAtPath, predefinedVariableOf, resolveVariableBindings, variableDefaultFits, viewBoxCenterOf, type PxBindingSite } from '../variables/PxVariableBindings';
 // The diagnostics channel's payload, named by `PxEngineCallbacks` below (review §5).
 // `PxDiagnostics` imports nothing, so this edge creates no cycle either.
 import type { PxDiagnosticKind, PxDiagnosticsConfig } from '../playback/PxDiagnostics';
@@ -1204,7 +1204,17 @@ export interface _PxVariableDefinition {
     description?: string;
     /** A predefined variable this one follows while the host gives it no value (`"player.pointer"`). */
     defaultSource?: string;
+    /** The page is told each time its value changes (1.52): the attribute `data-px-var--<name>` on the animation's element,
+     *  `onVariableChange`, `player.variables.get()`. `true` — at most ten times a second, the last value always;
+     *  `'everyFrame'` — every frame it changes. Absent: not told. See {@link PxTellPage}. */
+    tellPage?: boolean | PxTellPage;
 }
+
+/** `tellPage`'s word for "every frame it changes" (1.52) — `true` tells at most ten times a second. @public */
+export const PxTellPage = {
+    everyFrame: 'everyFrame',
+} as const;
+export type PxTellPage = typeof PxTellPage[keyof typeof PxTellPage];
 
 /** @public @advanced */
 export const PxVariableDefinitionSchema = implementsInterface<_PxVariableDefinition>()(px.object({
@@ -1213,6 +1223,8 @@ export const PxVariableDefinitionSchema = implementsInterface<_PxVariableDefinit
     defaultValue: px.defined(),
     description: px.string().optional(),
     defaultSource: px.string().optional(),
+    // no stated default: absent is "not told", which is neither `true` nor the word
+    tellPage: px.union([px.boolean(), px.literal(PxTellPage.everyFrame)]).optional(),
 }));
 
 /** One declared variable. @public */
@@ -1282,6 +1294,13 @@ export const PxScrollScrolledSchema = px.object({
     scrolled: px.number(),
 });
 
+/** A distance after the first frame, px of scrolling — the LAST frame's fourth form (1.52): one pass of the timeline per
+ *  that many px, whatever the page's or the element's size. With `iterations: 'infinite'` the pass repeats without end.
+ *  @public @advanced */
+export const PxScrollScrolledBySchema = px.object({
+    scrolledBy: px.number(),
+});
+
 /** One end of the stretch: one of the seven words (they adapt to the size), an exact place, or a share scrolled.
  *  @public @advanced */
 export const PxScrollMomentSchema = px.union([
@@ -1293,6 +1312,19 @@ export const PxScrollMomentSchema = px.union([
 
 /** A moment as a file writes it. @public */
 export type PxScrollMomentWire = PxInfer<typeof PxScrollMomentSchema>;
+
+/** The last frame's moment: the three forms of the first, or a distance after it (`{ scrolledBy }`, 1.52).
+ *  @public @advanced */
+export const PxScrollLastMomentSchema = px.union([
+    px.enum([PxScrollMoment.appears, PxScrollMoment.halfIn, PxScrollMoment.fullyIn, PxScrollMoment.centered,
+        PxScrollMoment.startsToLeave, PxScrollMoment.halfOut, PxScrollMoment.gone] as const),
+    PxScrollPlaceSchema,
+    PxScrollScrolledSchema,
+    PxScrollScrolledBySchema,
+]);
+
+/** The last frame's moment as a file writes it. @public */
+export type PxScrollLastMomentWire = PxInfer<typeof PxScrollLastMomentSchema>;
 
 /** `holdOnScreen` as an object — where it is held and for how long. @public @advanced */
 export const PxHoldOnScreenSchema = px.object({
@@ -1580,8 +1612,9 @@ export interface _PxScrollTimeline {
     selector?: string;
     /** When the first frame is shown. Default `appears` (an element), `{ scrolled: 0 }` (a scroll), `fullyIn` (held). */
     firstFrameWhen?: PxScrollMomentWire;
-    /** When the last frame is shown. Default `gone` (an element), `{ scrolled: 1 }` (a scroll), `startsToLeave` (held). */
-    lastFrameWhen?: PxScrollMomentWire;
+    /** When the last frame is shown. Default `gone` (an element), `{ scrolled: 1 }` (a scroll), `startsToLeave` (held). Or a
+     *  distance after the first frame, `{ scrolledBy: px }` (1.52) — one pass per that many px. */
+    lastFrameWhen?: PxScrollLastMomentWire;
     /** Held in place on the screen while the page scrolls on, and plays meanwhile — instead of `follows`. */
     holdOnScreen?: boolean | PxHoldOnScreen;
     /** Which way the scrolling goes. Absent = the way the page scrolls. */
@@ -1592,8 +1625,9 @@ export interface _PxScrollTimeline {
     inTime?: number;
     /** CONTENT ms where the window ends — the keyframes spread between the two moments end here. */
     outTime?: number;
-    /** How many times it plays between the two moments. Finite only. */
-    iterations?: number;
+    /** How many times it plays between the two moments. Finite — or `'infinite'` with `lastFrameWhen: { scrolledBy }`
+     *  (1.52): one pass per that many px, without end, forwards and backwards from the first frame. */
+    iterations?: number | 'infinite';
     /** How the animated attributes get updated. Default `auto`. */
     engine?: PxTimelineEngineSetting;
 }
@@ -1606,14 +1640,14 @@ export const PxScrollTimelineSchema = implementsInterface<_PxScrollTimeline>()(p
         PxScrollFollows.pageScroll, PxScrollFollows.containerScroll] as const, PxScrollFollows.thisDomElement).optional(),
     selector: px.string().optional(),
     firstFrameWhen: PxScrollMomentSchema.optional(),
-    lastFrameWhen: PxScrollMomentSchema.optional(),
+    lastFrameWhen: PxScrollLastMomentSchema.optional(),
     holdOnScreen: px.union([px.boolean(), PxHoldOnScreenSchema]).optional(),
     // no stated default: absent is "the way the page scrolls", which is neither value
     axis: px.enum([PxScrollAxis.vertical, PxScrollAxis.horizontal] as const).optional(),
     smoothing: px.number().optional(),
     inTime: px.number(0).optional(),
     outTime: px.number().optional(),
-    iterations: px.number().optional(),
+    iterations: px.union([px.number(), px.literal('infinite')]).optional(),
     engine: PxTimelineEngineSchema,
 }));
 const _ck_PxScrollTimeline: KeysMatch<PxInfer<typeof PxScrollTimelineSchema>, _PxScrollTimeline> = true;
@@ -2781,9 +2815,20 @@ function collectScrollTimelineProblems(timeline: _PxScrollTimeline, index: numbe
         }
     };
     const words: Array<number> = [];
+    const last = timeline.lastFrameWhen;
+    // a distance after the first frame (1.52): fits both kinds; a positive number of px
+    const repeatPx = last && typeof last === 'object' && 'scrolledBy' in last ? last.scrolledBy : undefined;
+    if (repeatPx !== undefined && !(typeof repeatPx === 'number' && repeatPx > 0)) {
+        reportValidationError(ctx, path('lastFrameWhen', 'scrolledBy'), PxValidationFindingKind.invalidValue,
+            JSON.stringify(repeatPx) + ' is not a distance — px of scrolling, more than 0; the default moment is used');
+    }
+    if (timeline.iterations === 'infinite' && repeatPx === undefined) {
+        reportValidationError(ctx, path('iterations'), PxValidationFindingKind.invalidValue,
+            '"infinite" needs lastFrameWhen { scrolledBy } — endless passes cannot be spread between two moments; one pass is played');
+    }
     for (const key of ['firstFrameWhen', 'lastFrameWhen'] as const) {
         const moment = timeline[key];
-        if (moment === undefined) continue;
+        if (moment === undefined || (typeof moment === 'object' && 'scrolledBy' in moment)) continue;
         const isScrolled = typeof moment === 'object' && 'scrolled' in moment;
         if (ofElement === isScrolled) {
             reportValidationError(ctx, path(key), PxValidationFindingKind.invalidValue, ofElement
@@ -2939,6 +2984,16 @@ function collectVariableProblems(root: PxNode, defs: PxDefinitions | undefined, 
                 if (isPerFrameVariable(name)) {
                     reportValidationError(ctx, path, PxValidationFindingKind.invalidValue,
                         'a keyframe\'s formula cannot read "' + name + '" — it changes on every frame; use a formula on the attribute itself');
+                }
+            }
+            continue;
+        }
+        // a clock timeline's delay or playback speed (1.52): read when a playback starts — never what changes on every frame
+        if (isTimelineSettingSite(site)) {
+            for (const name of site.binding.names) {
+                if (isPerFrameVariable(name)) {
+                    reportValidationError(ctx, path, PxValidationFindingKind.invalidValue,
+                        'a timeline\'s formula cannot read "' + name + '" — it changes on every frame');
                 }
             }
             continue;

@@ -22,7 +22,7 @@
 // ============================================================================
 
 import type { PxVariableValue } from '../variables/PxFormulaKinds';
-import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollMomentWire, PxTimeline, PxActions, PxActionRule, PxConditionRule, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxPlayByDefault, PxStepTransition, PxJumpTransition, PxTimelineSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
+import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollLastMomentWire, PxTimeline, PxActions, PxActionRule, PxConditionRule, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxPlayByDefault, PxStepTransition, PxJumpTransition, PxTimelineSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
 // (TYPES only from PxAnimatorTypes: it reads this module's constants while it loads.)
 import { animatorOf, prepOf, stageAtLeast, stampPrep, trustedView, PxDocStage, type PxDocPrep } from './PxDocStage';
 
@@ -624,13 +624,15 @@ export function clampShare(share: number): number {
 }
 
 /** One end of a scroll timeline's stretch in the RUNTIME VIEW — the settings form of the wire's word-or-object:
- *  `{ moment }` for a word, `{ domElement, screen }` for an exact place, `{ scrolled }` for a share of the scroll.
+ *  `{ moment }` for a word, `{ domElement, screen }` for an exact place, `{ scrolled }` for a share of the scroll,
+ *  `{ scrolledBy }` for a distance after the first frame (the last frame only, 1.52).
  *  @internal */
 export interface PxScrollMomentSettings {
     moment?: PxScrollMoment;
     domElement?: PxScrollLine | number;
     screen?: PxScrollLine | number;
     scrolled?: number;
+    scrolledBy?: number;
 }
 
 /** A scroll timeline's own settings in the RUNTIME VIEW (`animator.scroll` after `resolveAnimatorTimeline`): the
@@ -2128,11 +2130,14 @@ export function deriveRuntimeView(doc: PxDocument): PxAnimatorRuntimeConfig | un
     view = { ...view, actionRules: actionRulesOf(view.actions), conditionRules: conditionRulesOf(view.actions), flowStepViews: flowStepViewsOf(view.flows, (cfg as PxAnimatorConfig).timelines) };
     // Resolve the window (first-use review §4) — the ONE place, so every engine just reads
     // `duration`: an absent `outTime` means the max raw keyframe time, else the old default;
-    // a `playbackSpeed` that is not a positive finite number is ignored (it would stall or reverse the playback).
-    if (view.duration === undefined || (view.playbackSpeed !== undefined && !isWirePlaybackSpeed(view.playbackSpeed))) {
+    // a `playbackSpeed` that is not a positive finite number is ignored (it would stall or reverse the playback); a `delay`
+    // that is no number — a formula the variables did not work out (1.52) — is no delay.
+    const strayDelay = view.delay !== undefined && typeof view.delay !== 'number';
+    if (view.duration === undefined || (view.playbackSpeed !== undefined && !isWirePlaybackSpeed(view.playbackSpeed)) || strayDelay) {
         view = { ...view };
         if (view.duration === undefined) view.duration = (maxKeyframeTimeOf(doc) ?? PX_DEFAULT_DURATION_MS) - (view.inTime ?? 0);
         if (view.playbackSpeed !== undefined && !isWirePlaybackSpeed(view.playbackSpeed)) delete view.playbackSpeed;
+        if (strayDelay) delete view.delay;
     }
     return view;
 }
@@ -2218,6 +2223,7 @@ export function resolveAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimato
     } else { // 'time', absent, or unknown — the time-driven timeline is the default
         if (timeline.frameRate !== undefined) flat.frameRate = timeline.frameRate;
         foldWindow(timeline, flat);
+        // a formula (1.52) travels as its text — an editor keeps it; `getAnimatorConfig` drops it before any engine reads it
         if (timeline.playbackSpeed !== undefined) flat.playbackSpeed = timeline.playbackSpeed;
         if (timeline.delay !== undefined) flat.delay = timeline.delay;
         if (timeline.iterations !== undefined) flat.iterations = timeline.iterations;
@@ -2264,10 +2270,12 @@ export function isOnDefaultTimeline(segment: { timeline?: string } | undefined):
 function momentSettingsOf(moment: unknown): PxScrollMomentSettings | undefined {
     if (typeof moment === 'string') return (PX_SCROLL_MOMENT_ORDER as ReadonlyArray<string>).includes(moment) ? { moment: moment as PxScrollMoment } : undefined;
     if (!moment || typeof moment !== 'object' || Array.isArray(moment)) return undefined;
-    const raw = moment as { domElement?: unknown; screen?: unknown; scrolled?: unknown };
+    const raw = moment as { domElement?: unknown; screen?: unknown; scrolled?: unknown; scrolledBy?: unknown };
     const line = (value: unknown): PxScrollLine | number | undefined =>
         typeof value === 'number' || (typeof value === 'string' && value in PxScrollLine) ? value as PxScrollLine | number : undefined;
     const settings: PxScrollMomentSettings = {};
+    // a distance after the first frame (1.52): more than 0 px, or not read
+    if (typeof raw.scrolledBy === 'number' && raw.scrolledBy > 0) return { scrolledBy: raw.scrolledBy };
     if (typeof raw.scrolled === 'number') settings.scrolled = raw.scrolled;
     const element = line(raw.domElement); if (element !== undefined) settings.domElement = element;
     const screen = line(raw.screen); if (screen !== undefined) settings.screen = screen;
@@ -2275,8 +2283,9 @@ function momentSettingsOf(moment: unknown): PxScrollMomentSettings | undefined {
 }
 
 /** The wire's shortest spelling of a moment: the word alone, or the object as it is. */
-function wireMomentOf(settings: PxScrollMomentSettings): PxScrollMomentWire | undefined {
+function wireMomentOf(settings: PxScrollMomentSettings): PxScrollLastMomentWire | undefined {
     if (settings.moment !== undefined) return settings.moment;
+    if (settings.scrolledBy !== undefined) return { scrolledBy: settings.scrolledBy };
     if (settings.scrolled !== undefined) return { scrolled: settings.scrolled };
     if (settings.domElement !== undefined || settings.screen !== undefined) {
         return { domElement: settings.domElement ?? PxScrollLine.top, screen: settings.screen ?? PxScrollLine.bottom };
@@ -2342,12 +2351,15 @@ export function nestAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorCo
         const timeline: _PxScrollTimeline = { type: 'scroll' };
         if (engine !== undefined) timeline.engine = engine;
         writeWindow(timeline);
-        // Finite iterations only: 'infinite' cannot be spread between two moments.
+        // Finite iterations — or 'infinite' with a distance as the last frame (1.52): one pass per that many px, without end
         if (typeof iterations === 'number') timeline.iterations = iterations;
+        else if (iterations === 'infinite' && scroll?.lastFrameWhen?.scrolledBy !== undefined) timeline.iterations = iterations;
         if (scroll) {
             if (scroll.follows !== undefined) timeline.follows = scroll.follows;
             if (scroll.selector !== undefined) timeline.selector = scroll.selector;
-            const first = scroll.firstFrameWhen && wireMomentOf(scroll.firstFrameWhen); if (first !== undefined) timeline.firstFrameWhen = first;
+            // a distance is a last frame's form only (1.52)
+            const first = scroll.firstFrameWhen && scroll.firstFrameWhen.scrolledBy === undefined ? wireMomentOf(scroll.firstFrameWhen) : undefined;
+            if (first !== undefined && (typeof first !== 'object' || !('scrolledBy' in first))) timeline.firstFrameWhen = first;
             const last = scroll.lastFrameWhen && wireMomentOf(scroll.lastFrameWhen); if (last !== undefined) timeline.lastFrameWhen = last;
             if (scroll.holdOnScreen) {
                 const hold: { at?: PxHoldAt; forScreens?: number; offset?: number } = {};

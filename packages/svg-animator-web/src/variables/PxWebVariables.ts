@@ -20,14 +20,22 @@
  * node with no other effect — to that part's own wrapper (its keyframed neighbours untouched). Anything else — another
  * effect's setting, an animated default switching on or off — builds the player again, its state and time kept (the
  * host's `rebuild`).
+ *
+ * The page (1.52):
+ *
+ * | What | How |
+ * |---|---|
+ * | `player.variables.get()` of an animated default | its value at the playhead of its timeline, worked out when asked |
+ * | a `tellPage` variable | its value read once a frame while its timeline moves and the animation is near the screen (a scroll timeline: frames with scrolling; a clock: while it plays); on a change — the attribute `data-px-var--<name>` on the animation's element (only when its text changed), then `onVariableChange` for an animated value. `true`: at most once per 100 ms, the last value always; `everyFrame`: every frame |
+ * | `player.place` | the box's centre on the page, measured at the start, when the fonts are in, when the window or the page resizes, when the box changes size or comes near the screen — never per frame; a change under half a pixel is not set |
  */
 
 import type { PxDocument, PxNode, PxTimelineControls } from '@pixodesk/svg-animator-core';
-import { PxPredefinedVariable, type PxVariableValue } from '@pixodesk/svg-animator-core';
-import type { PxBindingSite, PxVariablesRuntime } from '@pixodesk/svg-animator-core/engine';
+import { PxPredefinedVariable, PX_VARIABLE_ATTR_PREFIX, variableValueText, type PxVariableValue } from '@pixodesk/svg-animator-core';
+import type { PxBindingSite, PxToldVariable, PxVariablesRuntime } from '@pixodesk/svg-animator-core/engine';
 import {
     bindingPlaceOf, cssVarValue, domAttributeOf, isDirectWriteSite, isDirectWriteTransformPartSite, isShowOneChildPositionSite, nodeKeyOf, PX_VARIABLE_NODE_MARK,
-    camelCaseToKebabWordIfNeeded, transformByPartOf, transformByPartWrapperTransform, transformPartWrapperKey, transformPartWrapperKeys, TransformPart,
+    camelCaseToKebabWordIfNeeded, timelinesOf, transformByPartOf, transformByPartWrapperTransform, transformPartWrapperKey, transformPartWrapperKeys, TransformPart,
 } from '@pixodesk/svg-animator-core/internal';
 import { webRaf } from '../shared/PxWebRaf';
 
@@ -39,7 +47,32 @@ export interface PxWebVariablesHost {
     rebuild(): void;
     /** Values changed and were drawn — the conditions of `actions` read them again (1.33). */
     changed?(): void;
+    /** A timeline's controls by name — `undefined`: the default one (1.52: an animated default's playhead). */
+    timeline?(name: string | undefined): PxTimelineControls | undefined;
+    /** The element the page put the animation in — a told variable is written on it (1.52). */
+    container?(): Element | null;
 }
+
+/** What a told variable's telling needs to know of one of the file's timelines. */
+interface PxToldTimeline {
+    readonly scroll: boolean;
+    /** Content ms where its window starts — keyframe times are content ms, the playhead's are the window's. */
+    readonly windowStart: number;
+}
+
+/** What a told variable was last told as. */
+interface PxToldState {
+    value: PxVariableValue | undefined;
+    text: string | undefined;
+    at: number;
+}
+
+/** `tellPage: true` tells at most this often, ms (the last value always arrives). */
+const TELL_INTERVAL_MS = 100;
+/** `player.place` is not set again for a move smaller than this, px. */
+const PLACE_TOLERANCE_PX = 0.5;
+/** Near the screen: within one screen of it — told variables are read while near, `player.place` measured on coming near. */
+const NEAR_MARGIN = '100%';
 
 const POINTER_PREFIX = 'player.pointer';
 const PLAYBACK_PREFIX = 'player.timeline.';
@@ -61,6 +94,17 @@ export class PxWebVariables {
     private readonly detachRuntime: () => void;
     private detachPointer: () => void = () => { /* nothing attached */ };
     private detachPrefers: () => void = () => { /* nothing attached */ };
+    private detachTelling: () => void = () => { /* nothing attached */ };
+    private detachPlace: () => void = () => { /* nothing attached */ };
+    /** The file's timelines by name (`''`: the default one) — the told variables' playheads. */
+    private timelineInfo = new Map<string, PxToldTimeline>();
+    private readonly told: ReadonlyArray<PxToldVariable>;
+    private readonly toldState = new Map<string, PxToldState>();
+    private tellFramePending = false;
+    private tellLooping = false;
+    private trailingTell: ReturnType<typeof setTimeout> | undefined;
+    private near = true;
+    private lastPlace: [number, number] | undefined;
 
     constructor(
         readonly runtime: PxVariablesRuntime,
@@ -68,6 +112,9 @@ export class PxWebVariables {
         private readonly raf: (cb: () => void) => void = webRaf,
     ) {
         this.detachRuntime = runtime.attach(() => this.requestFrame());
+        this.told = runtime.toldVariables();
+        // an animated default's value is its value at the playhead, worked out when asked (1.52)
+        runtime.setAnimatedReader(name => this.liveValueOf(name));
         this.setupPrefers();
     }
 
@@ -75,12 +122,17 @@ export class PxWebVariables {
     bind(renderedDoc: PxDocument, root: Element | null): void {
         this.root = root;
         this.elements = indexMarkedElements(renderedDoc, root);
+        this.timelineInfo = timelineInfoOf(renderedDoc);
         this.setupPointer();
+        this.setupPlace();
+        this.setupTelling();
         this.onPlaybackActivity();
     }
 
-    /** The playback moved (a button, a seek, a trigger) — the playback variables follow while it plays. */
+    /** The playback moved (a button, a seek, a trigger) — the playback variables follow while it plays; so do the told ones
+     *  of a clock timeline (1.52). */
     onPlaybackActivity(): void {
+        this.startTellLoop();
         if (this.destroyed || this.playbackLooping || !this.runtime.usesAnyOf(PLAYBACK_PREFIX)) return;
         this.playbackLooping = true;
         const tick = (): void => {
@@ -105,6 +157,155 @@ export class PxWebVariables {
         this.detachRuntime();
         this.detachPointer();
         this.detachPrefers();
+        this.detachTelling();
+        this.detachPlace();
+        this.runtime.setAnimatedReader(undefined);
+    }
+
+    // ── the page: told variables (1.52) ──────────────────────────────────────────────────────────
+
+    /** An animated default's value at the playhead of its (first) timeline — `undefined` before the player can say. */
+    private liveValueOf(name: string): PxVariableValue | undefined {
+        const timeline = this.runtime.animatedTimelinesOf(name)[0];
+        const controls = this.host.timeline?.(timeline);
+        const ms = controls?.getCurrentTime();
+        if (typeof ms !== 'number' || !Number.isFinite(ms)) return undefined;
+        const info = this.timelineInfo.get(timeline ?? '');
+        return this.runtime.animatedValueAt(name, timeline, ms + (info?.windowStart ?? 0));
+    }
+
+    /** True when a told variable moves on a scroll timeline — read on the frames with scrolling. */
+    private toldOnScroll(): boolean {
+        return this.told.some(t => this.runtime.animatedTimelinesOf(t.name).some(tl => this.timelineInfo.get(tl ?? '')?.scroll));
+    }
+
+    /** True when a told variable moves on a clock timeline that plays now. */
+    private toldClockPlaying(): boolean {
+        return this.told.some(t => this.runtime.animatedTimelinesOf(t.name).some(tl => !this.timelineInfo.get(tl ?? '')?.scroll && !!this.host.timeline?.(tl)?.isPlaying()));
+    }
+
+    private setupTelling(): void {
+        this.detachTelling();
+        this.detachTelling = () => { /* nothing attached */ };
+        if (!this.told.length || typeof window === 'undefined') return;
+        // the attributes say the values from the start; the callback hears changes only
+        this.tell(false, true);
+        const cleanups: Array<() => void> = [];
+        if (this.toldOnScroll()) {
+            const onScroll = (): void => { if (this.near) this.requestTell(); };
+            // capture: the scrolling of any box reaches it — a scroll timeline may follow one
+            window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+            window.addEventListener('resize', onScroll, { passive: true });
+            cleanups.push(() => { window.removeEventListener('scroll', onScroll, { capture: true }); window.removeEventListener('resize', onScroll); });
+            const target = this.root;
+            if (target && typeof IntersectionObserver !== 'undefined') {
+                const observer = new IntersectionObserver(entries => {
+                    const latest = entries[entries.length - 1];
+                    if (latest) this.near = latest.isIntersecting;
+                    this.requestTell();   // one reading as it comes near or goes away
+                }, { rootMargin: NEAR_MARGIN });
+                observer.observe(target);
+                cleanups.push(() => observer.disconnect());
+            }
+        }
+        cleanups.push(() => { if (this.trailingTell !== undefined) clearTimeout(this.trailingTell); this.trailingTell = undefined; });
+        this.detachTelling = () => { for (const c of cleanups) c(); };
+    }
+
+    private requestTell(): void {
+        if (this.tellFramePending || this.destroyed) return;
+        this.tellFramePending = true;
+        this.raf(() => { this.tellFramePending = false; this.tell(true, false); });
+    }
+
+    /** While a told variable's clock timeline plays: one reading a frame. */
+    private startTellLoop(): void {
+        if (this.destroyed || this.tellLooping || !this.told.length || !this.toldClockPlaying()) return;
+        this.tellLooping = true;
+        const tick = (): void => {
+            if (this.destroyed) { this.tellLooping = false; return; }
+            this.tell(true, false);
+            if (this.toldClockPlaying()) this.raf(tick);
+            else { this.tellLooping = false; this.tell(true, false); }
+        };
+        this.raf(tick);
+    }
+
+    /**
+     * Reads every told variable and tells what changed: first every attribute (only when its text changed), then the callbacks
+     * (`fromAnimation`: an animated value's change — the app's own values are never called back). `force`: the attributes
+     * are written as they are now, no callback, no wait.
+     */
+    private tell(fromAnimation: boolean, force: boolean): void {
+        if (this.destroyed) return;
+        const now = Date.now();
+        const element = this.host.container?.() ?? this.root?.parentElement ?? this.root;
+        const calls: Array<[string, PxVariableValue, PxVariableValue | undefined]> = [];
+        let wait: number | undefined;
+        for (const told of this.told) {
+            const value = this.runtime.valueOf(told.name);
+            const state = this.toldState.get(told.name);
+            if (!force && state && sameValue(state.value, value)) continue;
+            if (!force && !told.everyFrame && state && now - state.at < TELL_INTERVAL_MS) {
+                // too soon: the last value is told when the interval is over
+                const left = TELL_INTERVAL_MS - (now - state.at);
+                wait = wait === undefined ? left : Math.min(wait, left);
+                continue;
+            }
+            const type = this.runtime.declaredTypeOf(told.name);
+            const text = type !== undefined ? variableValueText(type, value) : undefined;
+            if (element && (force || text !== state?.text)) {
+                const attr = PX_VARIABLE_ATTR_PREFIX + told.name.toLowerCase();
+                if (text === undefined) element.removeAttribute(attr);
+                else element.setAttribute(attr, text);
+            }
+            if (fromAnimation && !force && value !== undefined && this.runtime.animatedValueOf(told.name) !== undefined) calls.push([told.name, value, state?.value]);
+            this.toldState.set(told.name, { value, text, at: force && !state ? 0 : now });
+        }
+        for (const [name, value, previous] of calls) this.runtime.tellAnimatedChange(name, value, previous);
+        if (wait !== undefined && this.trailingTell === undefined) {
+            this.trailingTell = setTimeout(() => { this.trailingTell = undefined; this.tell(true, false); }, wait);
+        }
+    }
+
+    // ── the page: player.place (1.52) ────────────────────────────────────────────────────────────
+
+    private setupPlace(): void {
+        this.detachPlace();
+        this.detachPlace = () => { /* nothing attached */ };
+        const target = this.root;
+        if (!target || !this.runtime.uses(PxPredefinedVariable.place) || typeof window === 'undefined') return;
+        let frame = false;
+        const measure = (): void => {
+            frame = false;
+            if (this.destroyed) return;
+            const place = placeOnPage(target);
+            const last = this.lastPlace;
+            if (last && Math.abs(last[0] - place[0]) < PLACE_TOLERANCE_PX && Math.abs(last[1] - place[1]) < PLACE_TOLERANCE_PX) return;
+            this.lastPlace = place;
+            this.runtime.setPredefined(PxPredefinedVariable.place, place);
+        };
+        const schedule = (): void => { if (!frame && !this.destroyed) { frame = true; this.raf(measure); } };
+        // at once: the first paint has it
+        measure();
+        const cleanups: Array<() => void> = [];
+        window.addEventListener('resize', schedule, { passive: true });
+        cleanups.push(() => window.removeEventListener('resize', schedule));
+        if (typeof ResizeObserver !== 'undefined') {
+            const sizes = new ResizeObserver(schedule);
+            sizes.observe(document.documentElement);
+            sizes.observe(target);
+            cleanups.push(() => sizes.disconnect());
+        }
+        if (typeof IntersectionObserver !== 'undefined') {
+            const coming = new IntersectionObserver(schedule, { rootMargin: NEAR_MARGIN });
+            coming.observe(target);
+            cleanups.push(() => coming.disconnect());
+        }
+        let live = true;
+        cleanups.push(() => { live = false; });
+        document.fonts?.ready.then(() => { if (live) schedule(); }).catch(() => { /* no fonts to wait for */ });
+        this.detachPlace = () => { for (const c of cleanups) c(); };
     }
 
     // ── the frame ────────────────────────────────────────────────────────────────────────────────
@@ -132,6 +333,8 @@ export class PxWebVariables {
             this.host.rebuild();
             return;
         }
+        // a told variable the app or the file set: its attribute follows (1.52)
+        if (this.told.some(t => changes.names.has(t.name))) this.tell(false, false);
         // one write per bound attribute — every site of that attribute evaluated together
         const written = new Set<string>();
         for (const site of sites) {
@@ -257,6 +460,40 @@ export class PxWebVariables {
             scheme.removeEventListener?.('change', update);
         };
     }
+}
+
+/** The file's timelines as the told variables need them — by name, the default one under `''` (the document's own list:
+ *  the runtime view has none). */
+function timelineInfoOf(doc: PxDocument): Map<string, PxToldTimeline> {
+    const out = new Map<string, PxToldTimeline>();
+    for (const timeline of timelinesOf(doc)) {
+        const info: PxToldTimeline = { scroll: timeline.scroll, windowStart: timeline.windowStart };
+        if (timeline.isDefault) out.set('', info);
+        if (timeline.id !== undefined) out.set(timeline.id, info);
+    }
+    return out;
+}
+
+/** Where a box's centre stands on the page, px from its top-left — in the window for a box fixed to it. */
+function placeOnPage(el: Element): [number, number] {
+    const rect = el.getBoundingClientRect();
+    const fixed = isFixed(el);
+    const x = rect.left + rect.width / 2 + (fixed ? 0 : window.scrollX);
+    const y = rect.top + rect.height / 2 + (fixed ? 0 : window.scrollY);
+    return [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
+}
+
+/** The box, or one around it, is fixed to the window. */
+function isFixed(el: Element): boolean {
+    for (let p: Element | null = el; p && p !== document.documentElement; p = p.parentElement) {
+        if (getComputedStyle(p).position === 'fixed') return true;
+    }
+    return false;
+}
+
+function sameValue(a: PxVariableValue | undefined, b: PxVariableValue | undefined): boolean {
+    if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((v, i) => v === b[i]);
+    return a === b;
 }
 
 /** The rendered elements of every marked node, by node key — a marked node may be rendered several times (an inlined

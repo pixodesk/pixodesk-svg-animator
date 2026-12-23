@@ -629,6 +629,16 @@ createSvgAnimationPlayersFromPage();
 createSvgAnimationPlayersFromPage();
 ```
 
+The same file on many tags is fetched once per call (1.52); each tag builds from its own copy. A tag gives its copy its
+own values with `data-px-var--<name>` — the seaweed of one file in three colours — and the player writes a variable the
+file marks `tellPage` back onto the tag, for the page's CSS ([The page and its variables](./variables.md#the-page-and-its-variables)):
+
+```html
+<div class="edge" data-px-document="/sea-edge.json" data-px-var--accent="#fda4af"></div>
+<div class="edge" data-px-document="/sea-edge.json" data-px-var--accent="#6ee7b7"></div>
+<div class="mark" data-px-document="/section-light.json"></div>   <!-- the player adds data-px-var--reached="true" -->
+```
+
 Showing the same JSON file twice is safe here, unlike inlining the same pre-rendered SVG twice:
 each instance gives the document fresh element ids, so the copies do not clash. The same holds
 from code — `createSvgAnimationPlayer` with a `container` always renders with fresh ids:

@@ -11,6 +11,7 @@ import { bezierToSvgPath, camelCaseToKebabWordIfNeeded, clamp, composeTransformP
 import { getSelector } from './PxAnimatorFrameLoop';
 import { setupEngineTriggers } from '../triggers/PxAnimatorTriggers';
 import type { PxEngineAnimationPlayerApi, PxNativeRangeOffset } from '../shared/PxAnimatorWebTypes';
+import type { PxNativeMeasuredRange } from '../scroll/PxScrollDriver';
 
 
 /** One WAAPI keyframe's CSS: the property it writes and the value, before the `offset` / `easing`. */
@@ -188,6 +189,8 @@ export interface PxWebApiScrollTimeline {
     timeline: AnimationTimeline;
     rangeStart?: PxNativeRangeOffset;
     rangeEnd?: PxNativeRangeOffset;
+    /** Ranges (and passes) in px the sizes decide (1.52) — applied to every animation, again when the sizes change. */
+    measured?: PxNativeMeasuredRange;
 }
 
 /** A flow step's document moving nothing is no mistake of the file (another flow may hold its attributes) — the file
@@ -241,7 +244,10 @@ export function createWebApiAnimator(
     const _iterations = config.iterations;
     let iterations: number | undefined;
     if (typeof _iterations === 'number') iterations = _iterations;
-    if (_iterations === 'infinite') iterations = Infinity;
+    // endless passes on the browser's scroll timeline are counted from the sizes (`measured`, 1.52) — never Infinity there
+    if (_iterations === 'infinite') iterations = scrollTimeline ? undefined : Infinity;
+    // a range the sizes decide (1.52): its timing now; followed below, once the animations exist
+    const measuredTiming = scrollTimeline?.measured?.now() ?? undefined;
 
     const unsupportedSet = new Set<string>();
 
@@ -310,7 +316,8 @@ export function createWebApiAnimator(
             // pre-animation state (the Web Animations API "after" phase with fill:'none').
             fill: config.fill ?? 'forwards',
             direction: config.direction ? cssPlaybackDirection(config.direction) : undefined,
-            iterations: iterations
+            iterations: measuredTiming?.iterations ?? iterations,
+            iterationStart: measuredTiming?.iterationStart,
         };
 
         for (let i = 0; i < elements.length; i++) {
@@ -326,8 +333,10 @@ export function createWebApiAnimator(
                         const anim = new Animation(effect, scrollTimeline ? scrollTimeline.timeline : document.timeline);
                         if (scrollTimeline) {
                             // `rangeStart` / `rangeEnd` are newer WAAPI members the DOM typings lack
-                            if (scrollTimeline.rangeStart) Object.assign(anim, { rangeStart: scrollTimeline.rangeStart });
-                            if (scrollTimeline.rangeEnd) Object.assign(anim, { rangeEnd: scrollTimeline.rangeEnd });
+                            const rangeStart = measuredTiming?.rangeStart ?? scrollTimeline.rangeStart;
+                            const rangeEnd = measuredTiming?.rangeEnd ?? scrollTimeline.rangeEnd;
+                            if (rangeStart) Object.assign(anim, { rangeStart });
+                            if (rangeEnd) Object.assign(anim, { rangeEnd });
                         }
 
                         if (callbacks?.onFinish) anim.onfinish = () => {
@@ -357,6 +366,14 @@ export function createWebApiAnimator(
             }
         }
     }
+
+    // a range the sizes decide (1.52): every animation moved to the new range and passes when they change
+    const unwatchRange = scrollTimeline?.measured?.watch(timing => {
+        for (const anim of animations) {
+            anim.effect?.updateTiming({ iterations: timing.iterations ?? iterations, iterationStart: timing.iterationStart ?? 0 });
+            Object.assign(anim, { rangeStart: timing.rangeStart, rangeEnd: timing.rangeEnd });
+        }
+    });
 
     ////////////////////////////////////////////////////////////////
 
@@ -410,8 +427,13 @@ export function createWebApiAnimator(
             animations.forEach(a => (a.playbackRate = rate));
         },
         "getTotalTime": (): number | null => {
-            const res = animations[0]?.currentTime ?? null;
-            return res !== null ? +res : null;
+            const first = animations[0];
+            const res = first?.currentTime ?? null;
+            if (res === null || typeof res === 'number') return res;
+            // a scroll-driven animation's time is a share (`CSSUnitValue`): its content ms from the computed timing (1.52)
+            const timing = first?.effect?.getComputedTiming();
+            if (!timing || typeof timing.progress !== 'number' || !config.duration) return null;
+            return ((timing.currentIteration ?? 0) + timing.progress) * config.duration;
         },
         "setTotalTime": (time: number) => {
             // Clamp like every other engine (review §3). A duration is not always declared,
@@ -426,6 +448,7 @@ export function createWebApiAnimator(
         },
 
         "destroy": () => {
+            unwatchRange?.();
             api.jumpToStart();
             animations.splice(0, animations.length);
             if (!removeCalled) {

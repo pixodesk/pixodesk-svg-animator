@@ -17,14 +17,15 @@
  */
 
 import { PxVariableType } from '../format/PxAnimatorConstants';
-import type { PxDocument, PxNode, PxVariableDefinition } from '../format/PxAnimatorTypes';
+import { PxTellPage, type PxDocument, type PxNode, type PxVariableDefinition } from '../format/PxAnimatorTypes';
 import { getAnimatorConfig } from '../format/PxAnimatorConstants';
 import { PxDocStage } from '../format/PxDocStage';
 import { prepareDocument } from '../pipeline/PxPrepareDocument';
 import { PxDiagnosticCode } from '../playback/PxDiagnosticCode';
 import { PxDiagnosticKind, type PxDiagnostics } from '../playback/PxDiagnostics';
 import { deepEquals } from '../util/PxDeepEquals';
-import { isVariableName, type PxVariableValue } from './PxFormula';
+import { isVariableName, variableNameKey, type PxVariableValue } from './PxFormula';
+import { animatedVariableTimelines, animatedVariableValueAt, variableValueFromText } from './PxVariablePage';
 import {
     bindingPlaceOf, collectBindingSites, cssDeliverableKey, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, nodeAtPath,
     predefinedVariableOf, PxPredefinedVariable, resolveVariableBindings, variableValueFits, viewBoxCenterOf, type PxBindingSite,
@@ -39,8 +40,9 @@ export interface PxVariablesOptions {
     variant?: string | null;
     /**
      * Told when the file's own `variable.set` changes a variable, or asks to change one a component's `variables` prop holds
-     * (1.49): the prop is the app's, so the app decides — set the state, the prop brings the value in. Never told for the
-     * app's own `variables` or `player.variables.set()`.
+     * (1.49): the prop is the app's, so the app decides — set the state, the prop brings the value in. Also told when a
+     * `tellPage` variable's animated value changes (1.52) — at most ten times a second, or every frame with
+     * `"tellPage": "everyFrame"`. Never told for the app's own `variables` or `player.variables.set()`.
      */
     onVariableChange?: (name: string, value: PxVariableValue, previous: PxVariableValue | undefined) => void;
     /**
@@ -74,6 +76,13 @@ export interface PxVariablesApi {
     getVariant(): string | null;
     /** The variants the file has. */
     getVariantKeys(): Array<string>;
+}
+
+/** A variable the page is told about (`tellPage`, 1.52). @public @advanced */
+export interface PxToldVariable {
+    readonly name: string;
+    /** `"tellPage": "everyFrame"` — every frame it changes; else at most ten times a second. */
+    readonly everyFrame: boolean;
 }
 
 /** What changed since the platform's last frame. @public @advanced */
@@ -112,6 +121,8 @@ export class PxVariablesRuntime {
     private readonly warnedHeld = new Set<string>();
     /** The app's `onVariableChange` — a component passes its latest one (`setChangeListener`). */
     private changeListener: PxVariablesOptions['onVariableChange'];
+    /** The platform's reading of an animated default at the playhead (1.52) — none: its first keyframe. */
+    private animatedReader: ((name: string) => PxVariableValue | undefined) | undefined;
 
     private readonly pendingNames = new Set<string>();
     private pendingStructural = false;
@@ -217,7 +228,8 @@ export class PxVariablesRuntime {
 
     // ── values ───────────────────────────────────────────────────────────────────────────────────
 
-    /** The current value of a name (animated defaults: their first keyframe's value). */
+    /** The current value of a name (animated defaults: their value at the playhead when the platform reads it, 1.52 —
+     *  else their first keyframe's value). */
     valueOf(name: string): PxVariableValue | undefined {
         const hosted = this.host.get(name);
         if (hosted !== undefined) return hosted;
@@ -226,7 +238,7 @@ export class PxVariablesRuntime {
             const sourced = definition.defaultSource !== undefined ? this.live.get(definition.defaultSource) : undefined;
             if (sourced !== undefined) return sourced;
             const fileValue = this.fileValueOf(name, definition);
-            if (isAnimatedVariableValue(fileValue)) return firstKeyframeValue(fileValue);
+            if (isAnimatedVariableValue(fileValue)) return this.animatedReader?.(name) ?? firstKeyframeValue(fileValue);
             return isVariableValue(fileValue) ? fileValue : undefined;
         }
         const predefined = predefinedVariableOf(name);
@@ -242,6 +254,65 @@ export class PxVariablesRuntime {
         if (definition.defaultSource !== undefined && this.live.has(definition.defaultSource)) return undefined;
         const fileValue = this.fileValueOf(name, definition);
         return isAnimatedVariableValue(fileValue) ? fileValue : undefined;
+    }
+
+    // ── the page (1.52) ──────────────────────────────────────────────────────────────────────────
+
+    /** The variables the page is told about — declared with `tellPage`, in the file's order. */
+    toldVariables(): Array<PxToldVariable> {
+        const out: Array<PxToldVariable> = [];
+        for (const [name, definition] of this.definitions) {
+            if (definition.tellPage === true || definition.tellPage === PxTellPage.everyFrame) out.push({ name, everyFrame: definition.tellPage === PxTellPage.everyFrame });
+        }
+        return out;
+    }
+
+    /** A declared variable's type (`undefined` for an unknown or a predefined name). */
+    declaredTypeOf(name: string): PxVariableType | undefined {
+        return this.definitions.get(name)?.type;
+    }
+
+    /** The timelines a variable's animated default moves on (plain keyframes: `undefined`, the default timeline) — none when
+     *  its value is not animated now. */
+    animatedTimelinesOf(name: string): Array<string | undefined> {
+        const animated = this.animatedValueOf(name);
+        return animated ? animatedVariableTimelines(animated) : [];
+    }
+
+    /** An animated default's value at a content time of one of its timelines; `undefined` when it is not animated now. */
+    animatedValueAt(name: string, timeline: string | undefined, contentMs: number): PxVariableValue | undefined {
+        const animated = this.animatedValueOf(name);
+        const type = this.definitions.get(name)?.type;
+        if (!animated || type === undefined) return undefined;
+        return animatedVariableValueAt(type, animated, timeline, contentMs, getAnimatorConfig(this.source)?.definitions);
+    }
+
+    /** The platform reads animated defaults at the playhead from now on (`undefined`: back to the first keyframe). */
+    setAnimatedReader(reader: ((name: string) => PxVariableValue | undefined) | undefined): void {
+        this.animatedReader = reader;
+    }
+
+    /** A told variable's animated value changed — the app's `onVariableChange` hears it. */
+    tellAnimatedChange(name: string, value: PxVariableValue, previous: PxVariableValue | undefined): void {
+        this.changeListener?.(name, value, previous);
+    }
+
+    /** Values the page wrote as text (`data-px-var--<name>`, 1.52) — names in any letter case; each read by its declared
+     *  type and applied as the host's value, in one change. An unknown name, or a text that does not fit, is told and
+     *  skipped. */
+    applyHostTexts(texts: Readonly<Record<string, string>>): void {
+        const byKey = new Map<string, string>();
+        for (const name of this.definitions.keys()) byKey.set(variableNameKey(name), name);
+        const values: Record<string, PxVariableValue> = {};
+        for (const [written, text] of Object.entries(texts)) {
+            const name = byKey.get(variableNameKey(written));
+            const type = name !== undefined ? this.definitions.get(name)?.type : undefined;
+            if (name === undefined || type === undefined) { this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableUnknown, written); continue; }
+            const value = variableValueFromText(type, text);
+            if (value === undefined) { this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableTypeMismatch, name, type, text); continue; }
+            values[name] = value;
+        }
+        if (Object.keys(values).length) this.api.setVariables(values);
     }
 
     /** The custom property a variable is delivered to as CSS, or `undefined` (code delivery). */

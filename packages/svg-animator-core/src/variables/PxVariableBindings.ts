@@ -35,6 +35,9 @@ const ANIMATE_KEY = 'animate';
 const META_KEY = 'meta';
 const ID_KEY = 'id';
 const CHILDREN_KEY = 'children';
+const ANIMATOR_KEY = 'animator';
+const TIMELINES_KEY = 'timelines';
+const SCROLL_TYPE = 'scroll';
 
 /** The `meta` key the player marks a node with when its bound values are written straight to its element (§7) —
  *  in memory only, never written to a file. @internal */
@@ -69,9 +72,20 @@ export interface PxBindingSite {
 }
 
 /** True when a site's value can be written straight to the rendered element: on a node with no effects (or only
- *  `show`, 1.33 — it changes no geometry), outside `effects`, not a keyframe's value. Everything else is rebuilt (§7). @internal */
+ *  `show`, 1.33 — it changes no geometry), outside `effects`, not a keyframe's value, not a timeline's setting. Everything else
+ *  is rebuilt (§7). @internal */
 export function isDirectWriteSite(site: PxBindingSite, node: { readonly effects?: unknown }): boolean {
-    return (node.effects === undefined || hasOnlyShow(node.effects)) && site.keyPath[0] !== EFFECTS_KEY && !isKeyframeSite(site);
+    return (node.effects === undefined || hasOnlyShow(node.effects)) && site.keyPath[0] !== EFFECTS_KEY && !isKeyframeSite(site)
+        && !isTimelineSettingSite(site);
+}
+
+/** The settings of a clock timeline a formula may stand in (1.52) — numbers read when a playback starts. @internal */
+export const PX_TIMELINE_FORMULA_KEYS: ReadonlyArray<string> = ['delay', 'playbackSpeed'];
+
+/** A site in a clock timeline's setting — `animator.timelines[i].delay` / `.playbackSpeed` (1.52); its change rebuilds the
+ *  player. @public @advanced */
+export function isTimelineSettingSite(site: Pick<PxBindingSite, 'nodePath' | 'keyPath'>): boolean {
+    return site.nodePath.length === 0 && site.keyPath[0] === ANIMATOR_KEY;
 }
 
 /** A site in a keyframe's `value` under `animate` (1.51) — its change rebuilds the player. @public @advanced */
@@ -196,6 +210,15 @@ export function collectBindingSites(root: PxNode): Array<PxBindingSite> {
         node.children?.forEach((child, i) => walkNode(child, [...nodePath, i]));
     };
     walkNode(root, []);
+    // a clock timeline's delay and playback speed (1.52) — the root's animator, nothing else in it
+    const animator: unknown = (root as Record<string, unknown>)[ANIMATOR_KEY];
+    const timelines = isRecord(animator) ? animator[TIMELINES_KEY] : undefined;
+    if (Array.isArray(timelines)) {
+        timelines.forEach((timeline, i) => {
+            if (!isRecord(timeline) || timeline['type'] === SCROLL_TYPE) return;
+            for (const key of PX_TIMELINE_FORMULA_KEYS) walkValue(timeline[key], [], [ANIMATOR_KEY, TIMELINES_KEY, i, key]);
+        });
+    }
     return sites;
 }
 
@@ -265,7 +288,8 @@ export function resolveVariableBindings(doc: PxDocument, sites: ReadonlyArray<Px
             continue;
         }
 
-        if (value === undefined) copy.deleteAt(node, site.keyPath);
+        if (value === undefined && isTimelineSettingSite(site)) copy.setAt(node, site.keyPath, undefined);
+        else if (value === undefined) copy.deleteAt(node, site.keyPath);
         else copy.setAt(node, site.keyPath, value);
 
         // the web player's live mode: a bound `showOneChild` position keeps its text — read again as it changes (1.42)
@@ -390,6 +414,9 @@ export const PxPredefinedVariable = {
     prefersColorScheme:       'player.prefers.colorScheme',
     /** A number 0 – 1 the player picks once when it starts — what every `random()` starts from (1.45). */
     random:                   PX_RANDOM_BASE_VARIABLE,
+    /** Where the centre of the animation's box stands on the page, px from its top-left (1.52) — measured when the player
+     *  starts and when the page's layout changes, never per frame. */
+    place:                    'player.place',
 } as const;
 export type PxPredefinedVariable = typeof PxPredefinedVariable[keyof typeof PxPredefinedVariable];
 
@@ -415,6 +442,7 @@ export const PX_PREDEFINED_VARIABLES: ReadonlyArray<PxPredefinedDefinition> = [
     { name: PxPredefinedVariable.prefersReducedMotion, type: PxVariableType.boolean, defaultValue: () => false },
     { name: PxPredefinedVariable.prefersColorScheme, type: PxVariableType.string, defaultValue: () => 'light' },
     { name: PxPredefinedVariable.random, type: PxVariableType.number, defaultValue: () => PX_RANDOM_BASE_DEFAULT },
+    { name: PxPredefinedVariable.place, type: PxVariableType.vector, defaultValue: () => [0, 0] },
 ];
 
 /** `player.random` where no player picks one — an editor's canvas, a baked export (1.45). @internal */

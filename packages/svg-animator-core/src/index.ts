@@ -46,7 +46,7 @@ export { toPxDocument, isCompiledAnimation, PxDocumentSchema, PxAnimatorConfigSc
 export { PxTimelineEngine, PxCloneOmit, PxTimelineEngineSetting, PX_PLAYBACK_DEFAULTS, PX_TRANSFORM_PART_KEYS, PX_DEFAULT_ID, PX_DEFAULT_TIMELINE } from './format/PxAnimatorConstants';
 
 // Document / model types
-export type { PxDocument, PxDocumentJson, PxAnimationDefinition, PxAnimationPlayerApi, PxTimelineControls, PxEngineCallbacks, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBezierPath, PxBinding, PxDefinitions, PxElementAnimation, PxGlyph, PxGlyphFont, PxKeyframe, PxLoop, PxNode, PxPropertyAnimation, PxAnyPropertyAnimation, PxCompiledAnimation, PxCompiledKeyframe, PxCubicBezier, PxEasing, PxStepEasing, PxPathValue, PxRgba, PxScrollMomentWire, PxHoldOnScreen, PxSvgNode, PxTimeline, PxTransformParts, PxActions, PxTriggerEventFilter, PxTriggerEventObject, PxFlowStep, PxFlow, PxActionEntry, PxActionRule, PxConditionRule, PxActionWhen, PxActionArgs, PxTimelineActionArgs, PxStopActionArgs, PxGoToActionArgs, PxFlowStepActionArgs, PxTimelineTrack, PxActionsInput, PxTransformValue, PxRunListProps } from './format/PxAnimatorTypes';
+export type { PxDocument, PxDocumentJson, PxAnimationDefinition, PxAnimationPlayerApi, PxTimelineControls, PxEngineCallbacks, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBezierPath, PxBinding, PxDefinitions, PxElementAnimation, PxGlyph, PxGlyphFont, PxKeyframe, PxLoop, PxNode, PxPropertyAnimation, PxAnyPropertyAnimation, PxCompiledAnimation, PxCompiledKeyframe, PxCubicBezier, PxEasing, PxStepEasing, PxPathValue, PxRgba, PxScrollMomentWire, PxScrollLastMomentWire, PxHoldOnScreen, PxSvgNode, PxTimeline, PxTransformParts, PxActions, PxTriggerEventFilter, PxTriggerEventObject, PxFlowStep, PxFlow, PxActionEntry, PxActionRule, PxConditionRule, PxActionWhen, PxActionArgs, PxTimelineActionArgs, PxStopActionArgs, PxGoToActionArgs, PxFlowStepActionArgs, PxTimelineTrack, PxActionsInput, PxTransformValue, PxRunListProps } from './format/PxAnimatorTypes';
 // VALUE exports, not `export type`: each wire enum is a const namespace AND the string type
 // derived from it under the same name (review §2.7), so a consumer gets both `PxTriggerEvent.click`
 // and `start?: PxTriggerEvent` from one import.
@@ -54,12 +54,13 @@ export { PxFillMode, PxStopPlaybackBehavior, PxWhenFinished, PxOutOfViewBehavior
 
 // Variables (schema 1.27) — declared in `definitions.variables`, read by `"=name"` / `"=…"` bindings
 export { PxVariableType } from './format/PxAnimatorConstants';
-export { PxVariableDefinitionSchema } from './format/PxAnimatorTypes';
+export { PxVariableDefinitionSchema, PxTellPage } from './format/PxAnimatorTypes';
 export type { PxVariableDefinition } from './format/PxAnimatorTypes';
 export { isBindingText, isVariableName } from './variables/PxFormula';
 export type { PxVariableValue } from './variables/PxFormula';
 export { PxPredefinedVariable, variableValueFits } from './variables/PxVariableBindings';
 export type { PxVariablesApi, PxVariablesOptions } from './variables/PxVariablesRuntime';
+export { PX_VARIABLE_ATTR_PREFIX, variableValueFromText, variableValueText } from './variables/PxVariablePage';
 
 export { getBindings, getChildren, getDefinitions } from './format/PxAnimatorConstants';
 export { getAnimatorConfig, isPxDocument, nestAnimatorTimeline } from './format/PxAnimatorConstants';
@@ -114,6 +115,8 @@ export {
     PxScrollMomentSchema,
     PxScrollPlaceSchema,
     PxScrollScrolledSchema,
+    PxScrollScrolledBySchema,
+    PxScrollLastMomentSchema,
     PxScrollLineSchema,
     PxHoldOnScreenSchema,
     PxTextPathEffectSchema,

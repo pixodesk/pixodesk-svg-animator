@@ -649,21 +649,86 @@ describe('createNativeScrollTimeline — the browser\'s own timeline', () => {
         expect(native?.rangeEnd).toEqual({ offset: percent(100) });
     });
 
-    it('an exact place falls back to the player\'s own measuring — even one CSS could spell (entry-crossing)', () => {
+    it('an exact place with no CSS.px in this browser falls back to the player\'s own measuring', () => {
         for (const place of [{ domElement: 'top' as const, screen: 0.8 }, { domElement: 0.3, screen: 'bottom' as const }]) {
             expect(createNativeScrollTimeline(svgInPage(), scrollConfig({ firstFrameWhen: place }))).toBeNull();
         }
         expect(viewOptions).toHaveLength(0);
     });
 
-    it('an exact place warns 1307 only when engine "native" asked for the browser\'s timeline', () => {
+    // 1.52: an exact place goes to the browser's timeline too — px of its `cover` range from the sizes (1307 retired)
+    it('an exact place → ViewTimeline, px of cover from the sizes, no warning — under engine "native" too', () => {
+        stubCssPercentAndPx();
         const codes: Array<PxDiagnosticCode> = [];
-        const place: PxScrollSettings = { firstFrameWhen: { domElement: 'top', screen: 0.8 } };
-        createNativeScrollTimeline(svgInPage(), scrollConfig(place), recordingDiag(codes));
+        const svg = sizedSvgInPage(100, 900);
+        const places: PxScrollSettings = { firstFrameWhen: { domElement: 'center', screen: 0.49 }, lastFrameWhen: { domElement: 'center', screen: 0.23 } };
+        const native = createNativeScrollTimeline(svg, scrollConfig(places, { engine: PxTimelineEngineSetting.native }), recordingDiag(codes));
         expect(codes).toEqual([]);
-        createNativeScrollTimeline(svgInPage(), scrollConfig(place, { engine: PxTimelineEngineSetting.native }), recordingDiag(codes));
-        expect(codes).toEqual([PxDiagnosticCode.scrollPlaceNeedsOwnDriver]);
+        expect(viewOptions[0].subject).toBe(svg);
+        // u = (1 − screen) × 900 + 0.5 × 100: 509 and 743
+        expect(native?.measured?.now()).toEqual({ rangeStart: { rangeName: 'cover', offset: px(509) }, rangeEnd: { rangeName: 'cover', offset: px(743) } });
     });
+
+    it('an exact place and a word in reversed order → px of cover, taken in scroll order', () => {
+        stubCssPercentAndPx();
+        const native = createNativeScrollTimeline(sizedSvgInPage(100, 900), scrollConfig({ firstFrameWhen: { moment: PxScrollMoment.gone }, lastFrameWhen: { domElement: 'top', screen: 0.5 } }));
+        // gone: 1000; the top at the middle: 450
+        expect(native?.measured?.now()).toEqual({ rangeStart: { rangeName: 'cover', offset: px(450) }, rangeEnd: { rangeName: 'cover', offset: px(1000) } });
+    });
+
+    it('a distance, endless → the whole cover range, its length ÷ the distance as passes, started where the first frame puts them', () => {
+        stubCssPercentAndPx();
+        const native = createNativeScrollTimeline(sizedSvgInPage(100, 900), scrollConfig({
+            firstFrameWhen: { domElement: 'top', screen: 0.42 }, lastFrameWhen: { scrolledBy: 1300 },
+        }, { iterations: 'infinite' }));
+        const timing = native?.measured?.now();
+        // the first frame at u = 0.58 × 900 = 522; cover = 1000
+        expect(timing?.rangeStart).toEqual({ rangeName: 'cover', offset: px(0) });
+        expect(timing?.rangeEnd).toEqual({ rangeName: 'cover', offset: px(1000) });
+        expect(timing?.iterations).toBeCloseTo(1000 / 1300, 9);
+        expect(timing?.iterationStart).toBeCloseTo(1 - 522 / 1300, 9);
+    });
+
+    it('a distance, finite → from the first frame for k passes, cut where the element is gone', () => {
+        stubCssPercentAndPx();
+        const native = createNativeScrollTimeline(sizedSvgInPage(100, 900), scrollConfig({
+            firstFrameWhen: { moment: PxScrollMoment.appears }, lastFrameWhen: { scrolledBy: 300 },
+        }, { iterations: 5 }));
+        // 5 × 300 = 1500 > cover 1000: cut at 1000 — 1000 / 300 passes
+        const timing = native?.measured?.now();
+        expect(timing?.rangeStart).toEqual({ rangeName: 'cover', offset: px(0) });
+        expect(timing?.rangeEnd).toEqual({ rangeName: 'cover', offset: px(1000) });
+        expect(timing?.iterations).toBeCloseTo(1000 / 300, 9);
+    });
+
+    it('a distance on the page\'s scroll → shares of the whole scroll, the passes counted from the first frame\'s share', () => {
+        stubCssPercentAndPx();
+        const scroller = document.scrollingElement ?? document.documentElement;
+        Object.defineProperty(scroller, 'scrollHeight', { value: 5000, configurable: true });
+        Object.defineProperty(scroller, 'clientHeight', { value: 1000, configurable: true });
+        const finite = createNativeScrollTimeline(svgInPage(), scrollConfig({ follows: PxScrollFollows.pageScroll, firstFrameWhen: { scrolled: 0.25 }, lastFrameWhen: { scrolledBy: 1300 } }, { iterations: 2 }));
+        // 4000 px to scroll, from 1000 for 2 × 1300 = to 3600
+        expect(finite?.measured?.now()).toEqual({ rangeStart: { offset: percent(25) }, rangeEnd: { offset: percent(90) }, iterations: 2 });
+        const endless = createNativeScrollTimeline(svgInPage(), scrollConfig({ follows: PxScrollFollows.pageScroll, firstFrameWhen: { scrolled: 0.25 }, lastFrameWhen: { scrolledBy: 1300 } }, { iterations: 'infinite' }));
+        const timing = endless?.measured?.now();
+        expect(timing?.rangeStart).toEqual({ offset: percent(0) });
+        expect(timing?.rangeEnd).toEqual({ offset: percent(100) });
+        expect(timing?.iterations).toBeCloseTo(4000 / 1300, 9);
+        expect(timing?.iterationStart).toBeCloseTo(1 - 1000 / 1300, 9);
+    });
+
+    it('a distance with nothing to scroll → the player measures by itself', () => {
+        stubCssPercentAndPx();
+        expect(createNativeScrollTimeline(svgInPage(), scrollConfig({ follows: PxScrollFollows.pageScroll, lastFrameWhen: { scrolledBy: 1300 } }, { iterations: 'infinite' }))).toBeNull();
+    });
+
+    /** An svg in the page `height` px tall, in a window `screen` px tall. */
+    function sizedSvgInPage(height: number, screen: number): HTMLElement {
+        const svg = svgInPage();
+        svg.getBoundingClientRect = () => rectOf(0, height);
+        Object.defineProperty(document.documentElement, 'clientHeight', { value: screen, configurable: true });
+        return svg;
+    }
 
     it('smoothing measures by itself (warns 1301)', () => {
         const codes: Array<PxDiagnosticCode> = [];
@@ -687,6 +752,15 @@ function percent(value: number): { value: number; unit: string } {
 
 function stubCssPercent(): void {
     vi.stubGlobal('CSS', { percent });
+}
+
+/** A Typed OM length in px, as the stubbed `CSS.px` makes it. */
+function px(value: number): { value: number; unit: string } {
+    return { value, unit: 'px' };
+}
+
+function stubCssPercentAndPx(): void {
+    vi.stubGlobal('CSS', { percent, px });
 }
 
 /** A diagnostics channel that records the codes it is told. */

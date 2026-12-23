@@ -14,8 +14,10 @@ import { prepareDocument } from '../pipeline/PxPrepareDocument';
 import { createDiagnostics } from '../playback/PxDiagnostics';
 import { PxDiagnosticCode } from '../playback/PxDiagnosticCode';
 import { isBindingText, isVariableName, PxFormulaResultType, PxVariableBinding, renameInBinding, renameInFormula, type PxFormulaProblem, type PxVariableValue } from './PxFormula';
-import { collectBindingSites, formulaResultTypeOf, isDirectWriteSite, isKeyframeSite, nodeAtPath, PX_VARIABLE_NODE_MARK, PxPredefinedVariable, resolveVariableBindings, variableValueFits } from './PxVariableBindings';
+import { collectBindingSites, formulaResultTypeOf, isDirectWriteSite, isKeyframeSite, isTimelineSettingSite, nodeAtPath, PX_VARIABLE_NODE_MARK, PxPredefinedVariable, resolveVariableBindings, variableValueFits } from './PxVariableBindings';
 import { PxVariablesRuntime } from './PxVariablesRuntime';
+import { animatedVariableTimelines, animatedVariableValueAt, variableValueFromText, variableValueText } from './PxVariablePage';
+import { PxVariableType } from '../format/PxAnimatorConstants';
 import { untyped } from '../effects/effectTestKit';
 
 const parse = (text: string) => {
@@ -638,5 +640,107 @@ describe('a keyframe\'s value may be a formula (1.51) — an animated colour fol
         });
         const errors = validateDocument(doc).errors;
         expect(errors.filter(e => e.includes('changes on every frame'))).toHaveLength(2);
+    });
+});
+
+describe('1.52 — the page and its variables', () => {
+
+    it('a clock timeline\'s delay and playback speed may be a formula: found, written into the timeline, never written to an element', () => {
+        const doc: PxDocument = untyped({
+            type: 'svg', viewBox: '0 0 10 10',
+            animator: { timelines: [
+                { outTime: 1000, delay: '=random(-1000, 0)', playbackSpeed: '=speed' },
+                { name: 'trip', type: 'scroll', outTime: 1000, delay: '=nope' },
+            ], definitions: { variables: { speed: { type: 'number', defaultValue: 2 } } } },
+            children: [{ type: 'rect', width: 10, height: 10 }],
+        });
+        const sites = collectBindingSites(doc).filter(isTimelineSettingSite);
+        expect(sites.map(s => s.keyPath.join('.'))).toEqual(['animator.timelines.0.delay', 'animator.timelines.0.playbackSpeed']);
+        expect(sites.every(site => !isDirectWriteSite(site, doc))).toBe(true);
+        const resolved = resolveVariableBindings(doc, sites, { read: name => (name === 'speed' ? 2 : name === PxPredefinedVariable.random ? 0.5 : undefined) });
+        const timeline = (resolved as { animator: { timelines: Array<{ delay?: unknown; playbackSpeed?: unknown }> } }).animator.timelines[0];
+        expect(timeline.playbackSpeed).toBe(2);
+        expect(typeof timeline.delay).toBe('number');
+        expect((doc as { animator: { timelines: Array<{ delay?: unknown }> } }).animator.timelines[0].delay).toBe('=random(-1000, 0)');
+        // the clock's formulas validate as their values; a scroll timeline has no delay, formula or not
+        expect(validateDocument(doc).errors).toEqual(['root.animator.timelines[1].delay: unexpected extra key']);
+    });
+
+    it('a timeline\'s formula may not read what changes on every frame', () => {
+        const doc = { type: 'svg', viewBox: '0 0 10 10', animator: { timelines: [{ outTime: 1000, delay: '=player.pointer[0]' }] }, children: [] };
+        expect(validateDocument(doc).errors.join('\n')).toMatch(/cannot read "player\.pointer"/);
+    });
+
+    it('player.place: a vector, [0, 0] until the player measures', () => {
+        expect(PxPredefinedVariable.place).toBe('player.place');
+        const rt = new PxVariablesRuntime(untyped({ type: 'svg', viewBox: '0 0 10 10', children: [{ type: 'rect', x: '=player.place[0]', width: 1, height: 1 }] }), undefined, undefined);
+        expect(rt.api.get(PxPredefinedVariable.place)).toEqual([0, 0]);
+        expect(rt.uses(PxPredefinedVariable.place)).toBe(true);
+    });
+
+    it('tellPage: true or "everyFrame" — another word is no value', () => {
+        const withTell = (tellPage: unknown) => ({ type: 'svg', viewBox: '0 0 10 10', animator: { definitions: { variables: { lit: { type: 'boolean', defaultValue: false, tellPage } } } }, children: [] });
+        expect(validateDocument(withTell(true)).valid).toBe(true);
+        expect(validateDocument(withTell('everyFrame')).valid).toBe(true);
+        expect(validateDocument(withTell('often')).valid).toBe(false);
+        const rt = new PxVariablesRuntime(untyped({ type: 'svg', viewBox: '0 0 10 10', animator: { definitions: { variables: {
+            a: { type: 'boolean', defaultValue: false, tellPage: true }, b: { type: 'number', defaultValue: 0, tellPage: 'everyFrame' }, c: { type: 'number', defaultValue: 0 },
+        } } }, children: [] }), undefined, undefined);
+        expect(rt.toldVariables()).toEqual([{ name: 'a', everyFrame: false }, { name: 'b', everyFrame: true }]);
+    });
+
+    it('an animated default at a content time — numbers eased, true-or-false switched halfway, colours blended, on a named track too', () => {
+        const linear = { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 10 }] };
+        expect(animatedVariableValueAt(PxVariableType.number, linear, undefined, 250, undefined)).toBeCloseTo(2.5, 9);
+        expect(animatedVariableValueAt(PxVariableType.number, linear, undefined, -5, undefined)).toBe(0);
+        expect(animatedVariableValueAt(PxVariableType.number, linear, undefined, 5000, undefined)).toBe(10);
+        const eased = { keyframes: [{ time: 0, value: 0, easing: [0.42, 0, 1, 1] }, { time: 1000, value: 10 }] };
+        expect(animatedVariableValueAt(PxVariableType.number, eased, undefined, 500, undefined)).toBeLessThan(5);
+        const flag = { keyframes: [{ time: 0, value: false }, { time: 269, value: false }, { time: 270, value: true }] };
+        expect(animatedVariableValueAt(PxVariableType.boolean, flag, undefined, 269, undefined)).toBe(false);
+        expect(animatedVariableValueAt(PxVariableType.boolean, flag, undefined, 270, undefined)).toBe(true);
+        const colour = { keyframes: [{ time: 0, value: '#000000' }, { time: 100, value: '#ffffff' }] };
+        expect(animatedVariableValueAt(PxVariableType.color, colour, undefined, 50, undefined)).toBe('#808080');
+        const tracked = { byTimeline: [{ timeline: 'trip', keyframes: [{ time: 0, value: 1 }, { time: 10, value: 3 }] }] };
+        expect(animatedVariableValueAt(PxVariableType.number, tracked, 'trip', 5, undefined)).toBe(2);
+        expect(animatedVariableValueAt(PxVariableType.number, tracked, undefined, 5, undefined)).toBeUndefined();
+        expect(animatedVariableTimelines(tracked)).toEqual(['trip']);
+        expect(animatedVariableTimelines(linear)).toEqual([undefined]);
+    });
+
+    it('the attribute\'s text, both ways', () => {
+        expect(variableValueFromText(PxVariableType.number, ' 12.5 ')).toBe(12.5);
+        expect(variableValueFromText(PxVariableType.number, 'twelve')).toBeUndefined();
+        expect(variableValueFromText(PxVariableType.boolean, 'true')).toBe(true);
+        expect(variableValueFromText(PxVariableType.boolean, 'yes')).toBeUndefined();
+        expect(variableValueFromText(PxVariableType.vector, '12, 40')).toEqual([12, 40]);
+        expect(variableValueFromText(PxVariableType.vector, '12')).toBeUndefined();
+        expect(variableValueFromText(PxVariableType.color, '#6ee7b7')).toBe('#6ee7b7');
+        expect(variableValueText(PxVariableType.number, 0.123456)).toBe('0.123');
+        expect(variableValueText(PxVariableType.boolean, false)).toBe('false');
+        expect(variableValueText(PxVariableType.vector, [12, 40.25])).toBe('12 40.25');
+        expect(variableValueText(PxVariableType.numberList, [1, 2, 3])).toBeUndefined();
+    });
+
+    it('the page\'s texts: any letter case, read by the declared type; an unknown name or a wrong text is told and skipped', () => {
+        const codes: Array<PxDiagnosticCode> = [];
+        const diag = createDiagnostics({ onWarning: d => codes.push(d.code) }, '[test]');
+        const rt = new PxVariablesRuntime(untyped({ type: 'svg', viewBox: '0 0 10 10', animator: { definitions: { variables: {
+            brandColor: { type: 'color', defaultValue: '#000000' }, size: { type: 'number', defaultValue: 1 },
+        } } }, children: [] }), undefined, diag);
+        rt.applyHostTexts({ brandcolor: '#ff0000', size: 'big', nope: '1' });
+        expect(rt.api.get('brandColor')).toBe('#ff0000');
+        expect(rt.api.get('size')).toBe(1);
+        expect(codes).toEqual([PxDiagnosticCode.variableTypeMismatch, PxDiagnosticCode.variableUnknown]);
+    });
+
+    it('an animated default reads at the playhead once the platform reads it — before then its first keyframe', () => {
+        const rt = new PxVariablesRuntime(untyped({ type: 'svg', viewBox: '0 0 10 10', animator: { definitions: { variables: {
+            lit: { type: 'number', defaultValue: { keyframes: [{ time: 0, value: 0 }, { time: 100, value: 1 }] } },
+        } } }, children: [] }), undefined, undefined);
+        expect(rt.api.get('lit')).toBe(0);
+        expect(rt.animatedTimelinesOf('lit')).toEqual([undefined]);
+        rt.setAnimatedReader(name => rt.animatedValueAt(name, undefined, 50));
+        expect(rt.api.get('lit')).toBeCloseTo(0.5, 9);
     });
 });

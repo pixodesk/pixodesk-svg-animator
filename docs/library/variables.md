@@ -70,7 +70,13 @@ player.variables.reset('bg');                                     // back to wha
 player.variables.setVariant('fr');                                // null: back to the defaults
 ```
 
-`createSvgAnimationPlayersFromPage(options)` takes the same three options, for every player it creates.
+`createSvgAnimationPlayersFromPage(options)` takes the same three options, for every player it creates. Each tag may
+give its own values in its HTML (1.52) — `data-px-var--<name>`, read once when its player is made, by the variable's
+type (see [The page and its variables](#the-page-and-its-variables)):
+
+```html
+<div data-px-document="/sea.json" data-px-var--accent="#6ee7b7" data-px-var--size="4"></div>
+```
 
 ### `player.variables`
 
@@ -342,6 +348,7 @@ The player provides some variables itself, all named `player.…` — the table 
 | `player.timeline.currentTime` · `.currentProgress` · `.iterationProgress` | on every frame while it plays | not yet |
 | `player.prefers.reducedMotion` · `.colorScheme` | the system's media queries, followed live | not yet |
 | `player.random` | picked once when the player starts | the same |
+| `player.place` | the box's centre on the page — measured at the start, when the fonts are in, when the window or the page resizes, when the box changes size or comes near the screen; never per frame | not yet — `[0, 0]` |
 
 - The player listens only for what the document uses: no pointer listener on a file that never reads
   `player.pointer`.
@@ -448,6 +455,59 @@ The mistakes the player reports, once each — the full text is on the
 | [PX1705](../diagnostics.md#variables) | `document` | a formula gives no value while the player runs (a wrong kind, a division by zero, an index out of range) — told once per place, never per frame |
 | [PX1706](../diagnostics.md#variables) | `usage` | the file's `variable.set` set a variable your component's prop holds, and you pass no `onVariableChange` — told once per variable |
 
+## The page and its variables
+
+Three ways a variable crosses between the file and the page around it (1.52) — none needs a script beyond the one that
+plays the tags.
+
+**The page gives a value** — the tag's `data-px-var--<name>` attribute, the name in lower case (HTML attribute names
+have none), read by the variable's type:
+
+<!-- px-check off the attribute's text by type, prose -->
+| Type | Text | Told back as |
+|---|---|---|
+| number | `"12.5"` | at most three decimals |
+| boolean | `"true"` · `"false"` | the same |
+| vector · numberList | numbers by spaces or commas — `"12 40"` | a vector as `"12 40"`; a number list is not written |
+| color · string | the text as it is | the same |
+| image · path | the text as it is | not written — too long |
+
+An unknown name, or a text that does not fit, is told (PX1701, PX1703) and skipped. Read once; later, use
+`player.variables.set()`.
+
+**The file tells the page** — a variable declared with `"tellPage": true` (or `"everyFrame"`):
+
+```json
+"definitions": { "variables": {
+  "reached": { "type": "boolean", "tellPage": true,
+               "defaultValue": { "keyframes": [ { "time": 0, "value": false }, { "time": 269, "value": false }, { "time": 270, "value": true } ] } } } }
+```
+
+```css
+/* the section's title lights the moment its mark is reached — no script */
+section:has(> [data-px-var--reached="true"]) h2 { color: #fda4af; }
+```
+
+<!-- px-check off how a told variable reaches the page, prose -->
+| What | When |
+|---|---|
+| the attribute `data-px-var--<name>` on the animation's element | from the start; then on every change of its text — whoever changed the value |
+| `onVariableChange(name, value, previous)` | when its ANIMATED value changes (and, as for every variable, on the file's own `variable.set`) — never for your own `variables` or `set()` |
+| `player.variables.get(name)` | always the value at the playhead — for every animated variable, told or not |
+
+What it costs:
+
+- A file with no told variable runs none of this.
+- A told variable is read once a frame, only while its timeline moves — a clock while it plays, a scroll timeline on the
+  frames with scrolling, and only while the animation is within a screen of the screen. A read is a lookup in its
+  keyframes: no layout, and the drawing stays with the browser.
+- `true` tells at most ten times a second — the first change at once, the last value always; `"everyFrame"` every frame
+  it changes, for a page that draws with it (a counter, a bar).
+- The attributes are written first, all together, then the callbacks.
+
+**The file reads where it stands** — `player.place`, the centre of the animation's box on the page (the table above):
+a mark that rides a wave down the page, a phase that depends on the place.
+
 ## Accepted limits
 
 <!-- px-check off accepted limits, prose -->
@@ -462,6 +522,11 @@ The mistakes the player reports, once each — the full text is on the
 | A keyframe's value under `cssVariables` | the page's stylesheet does not reach it — code and variants do |
 | A value set only in the page's CSS | `get()` does not see it |
 | One variant at a time | several at once are not planned; a plain string stays valid if they ever are |
+| A told variable animated on several timelines | read on its first one — the plain keyframes, else its first `byTimeline` track; its `loop` is not read |
+| A formula that reads an animated variable | sees its value when the player was built — only told variables follow the playhead, and only into the attribute, the callback and `get()` |
+| `player.place` of a box that moves while on screen with the page's size unchanged (two blocks swap, an animated ancestor) | the old place until the next measuring signal — the player never reads a place per frame |
+| `player.place` inside a box that scrolls by itself | its place as that box stood when measured |
+| React Native | told variables, `data-px-var--…` and `player.place` are not provided — as the other predefined variables there |
 
 ## For player authors
 
@@ -477,6 +542,12 @@ it — the web player, the components and React Native each hold one and draw wh
   and `structural` when an animated default switched on or off (build again).
 - `runtime.sitesReading(names)` lists the places to write; `runtime.valueOf(name)` reads a value;
   `runtime.setPredefined(name, value)` feeds the platform's live pointer, playback and system values.
+- The page (1.52): `runtime.toldVariables()` lists the `tellPage` variables — each a `PxToldVariable` (`name`,
+  `everyFrame`); `runtime.setAnimatedReader(read)` lets the platform answer an animated default at the playhead
+  (`runtime.animatedValueAt(name, timeline, ms)` works it out); `runtime.tellAnimatedChange(name, value, previous)`
+  calls `onVariableChange`; `runtime.applyHostTexts(texts)` applies a tag's texts. The attribute is
+  `PX_VARIABLE_ATTR_PREFIX` + the name in lower case; `variableValueFromText(type, text)` and
+  `variableValueText(type, value)` are its text, both ways.
 
 `applyVariablesProp(api, prev, next)` is the components' one rule for the `variables` prop: the changed values
 in one `setVariables`, a `reset` for each name that left the prop. React, Vue and React Native all call it. The

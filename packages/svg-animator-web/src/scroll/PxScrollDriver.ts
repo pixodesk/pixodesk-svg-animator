@@ -27,9 +27,8 @@
 // | a CSS transform | counted (we read the box as drawn), not by the browser's timeline — accepted limit |
 
 import { followsElement, PxDiagnosticCode, PxDiagnosticKind, PxHoldAt, PxScrollAxis, PxScrollFollows, PxScrollMoment, PX_SCROLL_MOMENT_ORDER, type PxAnimatorRuntimeConfig, type PxDiagnostics } from '@pixodesk/svg-animator-core';
-import { isNativeForced } from '@pixodesk/svg-animator-core/engine';
 import type { PxNativeRangeOffset } from '../shared/PxAnimatorWebTypes';
-import { clampShare, createDiagnostics, cssRangeOfMoment, isScrollTimeline, scrollMomentFor, scrollOffsetProgress, scrollResolveAxis, scrollSmoothedStep, scrollViewProgress, type PxCssRangeName, type PxScrollMomentSettings, type PxScrollSettings } from '@pixodesk/svg-animator-core/internal';
+import { clampShare, createDiagnostics, cssRangeOfMoment, isScrollTimeline, scrollMomentFor, scrollMomentU, scrollOffsetProgress, scrollRepeatPx, scrollResolveAxis, scrollSmoothedStep, scrollViewProgress, type PxCssRangeName, type PxScrollMomentSettings, type PxScrollSettings } from '@pixodesk/svg-animator-core/internal';
 
 
 // ── What is followed ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -153,11 +152,29 @@ function isTimelineCtor(value: unknown): value is NativeTimelineCtor {
     return typeof value === 'function';
 }
 
+/** A browser timeline's range and passes worked out in px from the sizes (1.52) — an exact place, a distance as the last
+ *  frame. `iterations` / `iterationStart` are set when the passes are counted (a distance). @internal */
+export interface PxNativeScrollTiming {
+    rangeStart: PxNativeRangeOffset;
+    rangeEnd: PxNativeRangeOffset;
+    iterations?: number;
+    iterationStart?: number;
+}
+
+/** A range the sizes decide (1.52): the timing now (`null` — nothing to scroll), and `watch`, called with a new one when the
+ *  followed element, its screen or the scroll's length change — returns the unwatch. @internal */
+export interface PxNativeMeasuredRange {
+    now(): PxNativeScrollTiming | null;
+    watch(apply: (timing: PxNativeScrollTiming) => void): () => void;
+}
+
 interface PxNativeScrollTimeline {
     timeline: AnimationTimeline;
     /** WAAPI `Animation.rangeStart/rangeEnd` values. */
     rangeStart?: PxNativeRangeOffset;
     rangeEnd?: PxNativeRangeOffset;
+    /** Ranges in px that follow the sizes (1.52) — instead of the two above. */
+    measured?: PxNativeMeasuredRange;
 }
 
 /** One end of the stretch as the browser's range takes it: a share of a named range (a view timeline), or of the whole
@@ -169,9 +186,107 @@ function nativeAxis(axis: PxScrollAxis | undefined): 'block' | 'x' | 'y' {
     return axis === PxScrollAxis.vertical ? 'y' : axis === PxScrollAxis.horizontal ? 'x' : 'block';
 }
 
-/** A moment that is an exact place (`{ element, screen }`) — no word. */
+/** A moment that is an exact place (`{ element, screen }`) — no word, no share, no distance. */
 function isExactPlace(moment: PxScrollMomentSettings): boolean {
-    return moment.moment === undefined && moment.scrolled === undefined;
+    return moment.moment === undefined && moment.scrolled === undefined && moment.scrolledBy === undefined;
+}
+
+/** The sizes decide the browser's range (1.52): a distance as the last frame, or an exact place on an element. */
+function needsSizes(scroll: PxScrollSettings): boolean {
+    if (scrollRepeatPx(scroll) !== undefined) return true;
+    return followsAnElement(scroll) && (isExactPlace(scrollMomentFor(scroll, 'first')) || isExactPlace(scrollMomentFor(scroll, 'last')));
+}
+
+/** A stretch of no length still needs one: the step from the first frame to the last happens over this many px. */
+const MIN_RANGE_PX = 0.01;
+
+/** `x` inside 0..1 — the place inside a pass. */
+const fractionOf = (x: number): number => x - Math.floor(x);
+
+/** An offset in px of a named range (a view timeline), or a share of the scroll (a scroll timeline, no name). */
+function pxOffset(rangeName: PxCssRangeName, px: number): PxNativeRangeOffset {
+    return { rangeName, offset: CSS.px(px) };
+}
+function shareOffset(share: number): PxNativeRangeOffset {
+    return { offset: CSS.percent(share * 100) };
+}
+
+/**
+ * The timing of a view timeline in px of its `cover` range — `u` = px scrolled since the element's start edge met the
+ * screen's end edge, the same `u` the player's own measuring uses (`scrollMomentU`), so both engines agree:
+ *
+ * | The file says | The range | Passes |
+ * |---|---|---|
+ * | two moments, one an exact place | from the earlier `u` to the later one (a reversed pair taken in scroll order) | the file's `iterations` |
+ * | a distance, finite `iterations` k | from the first frame's `u` for k × the distance (up to where the element is gone) | k (fewer when cut there) |
+ * | a distance, `iterations: 'infinite'` | the whole `cover` range | its length ÷ the distance, started where the first frame puts them |
+ */
+function elementTiming(followed: Element, scroller: Element, pageScrolls: boolean, axis: 'x' | 'y', scroll: PxScrollSettings,
+    iterations: number | 'infinite' | undefined): PxNativeScrollTiming | null {
+    const rect = followed.getBoundingClientRect();
+    const size = axis === 'y' ? rect.height : rect.width;
+    const screen = pageScrolls
+        ? (axis === 'y' ? document.documentElement.clientHeight : document.documentElement.clientWidth)
+        : (axis === 'y' ? scroller.clientHeight : scroller.clientWidth);
+    const cover = size + screen;
+    const a = scrollMomentU(scrollMomentFor(scroll, 'first'), size, screen);
+    const repeat = scrollRepeatPx(scroll);
+    if (repeat !== undefined) {
+        if (iterations === 'infinite') {
+            return cover > 0 ? { rangeStart: pxOffset('cover', 0), rangeEnd: pxOffset('cover', cover), iterations: cover / repeat, iterationStart: fractionOf(-a / repeat) } : null;
+        }
+        const count = typeof iterations === 'number' && iterations > 0 ? iterations : 1;
+        const end = Math.min(cover, a + count * repeat);
+        return end > a ? { rangeStart: pxOffset('cover', a), rangeEnd: pxOffset('cover', end), iterations: (end - a) / repeat } : null;
+    }
+    const b = scrollMomentU(scrollMomentFor(scroll, 'last'), size, screen);
+    const lo = Math.min(a, b), hi = Math.max(a, b);
+    return { rangeStart: pxOffset('cover', lo), rangeEnd: pxOffset('cover', hi > lo ? hi : lo + MIN_RANGE_PX) };
+}
+
+/** The timing of a scroll timeline with a distance as the last frame: shares of the whole scroll, the passes counted from
+ *  the first frame's share — finite: up to the scroll's end; `'infinite'`: the whole scroll. */
+function scrolledTiming(source: Element, axis: 'x' | 'y', scroll: PxScrollSettings, iterations: number | 'infinite' | undefined): PxNativeScrollTiming | null {
+    const repeat = scrollRepeatPx(scroll);
+    const max = axis === 'y' ? source.scrollHeight - source.clientHeight : source.scrollWidth - source.clientWidth;
+    if (repeat === undefined || !(max > 0)) return null;
+    const start = clampShare(scrollMomentFor(scroll, 'first').scrolled ?? 0) * max;
+    if (iterations === 'infinite') return { rangeStart: shareOffset(0), rangeEnd: shareOffset(1), iterations: max / repeat, iterationStart: fractionOf(-start / repeat) };
+    const count = typeof iterations === 'number' && iterations > 0 ? iterations : 1;
+    const end = Math.min(max, start + count * repeat);
+    return end > start ? { rangeStart: shareOffset(start / max), rangeEnd: shareOffset(end / max), iterations: (end - start) / repeat } : null;
+}
+
+/** Two timings the same — a change of the sizes that moves nothing is not applied. */
+function sameTiming(a: PxNativeScrollTiming, b: PxNativeScrollTiming): boolean {
+    const text = (t: PxNativeScrollTiming): string => [String(t.rangeStart.offset), String(t.rangeEnd.offset), t.iterations, t.iterationStart].join('|');
+    return text(a) === text(b);
+}
+
+/** {@link PxNativeMeasuredRange} over `timing`: worked out again, in one frame, when the window resizes or an observed box
+ *  changes size. */
+function measuredRange(timing: () => PxNativeScrollTiming | null, observed: ReadonlyArray<Element>): PxNativeMeasuredRange {
+    return {
+        now: timing,
+        watch: apply => {
+            let last = timing();
+            let frame: number | null = null;
+            const check = (): void => {
+                frame = null;
+                const next = timing();
+                if (next && (!last || !sameTiming(last, next))) { last = next; apply(next); }
+            };
+            const schedule = (): void => { if (frame === null) frame = requestAnimationFrame(check); };
+            window.addEventListener('resize', schedule, { passive: true });
+            const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : undefined;
+            for (const el of observed) observer?.observe(el);
+            return () => {
+                window.removeEventListener('resize', schedule);
+                observer?.disconnect();
+                if (frame !== null) cancelAnimationFrame(frame);
+            };
+        },
+    };
 }
 
 /**
@@ -206,10 +321,12 @@ function nativeRangeOffset(end: PxNativeEnd): PxNativeRangeOffset | undefined {
 /**
  * Build the browser's own timeline (`engine: 'native'` / `auto`), or `null` when the player must measure by itself —
  * the caller then falls back to {@link createScrollDriver} (`native` is a preference, never a requirement):
- * - `smoothing` (warns 1301); an exact place (warns 1307 when `native` asked for the browser's); no `ScrollTimeline` /
- *   `ViewTimeline` or no `CSS.percent` in this browser; a constructor that throws (warns 1302)
+ * - `smoothing` (warns 1301); no `ScrollTimeline` / `ViewTimeline` or no `CSS.percent` / `CSS.px` in this browser; a
+ *   constructor that throws (warns 1302); nothing to scroll for a distance
  * - the `…DomElement` words and a held element → `ViewTimeline({ subject: followed })`; the `…Scroll` words →
  *   `ScrollTimeline({ source })`
+ * - two words → the browser's named ranges; an exact place or a distance as the last frame (1.52) → ranges in px worked out
+ *   from the sizes, again when they change (`measured`)
  */
 export function createNativeScrollTimeline(
     root: Element,
@@ -229,23 +346,40 @@ export function createNativeScrollTimeline(
         return null;
     }
 
-    const ends = nativeEnds(scroll);
-    if (!ends) {
-        if (isNativeForced(config.engine)) {
-            const place = [scrollMomentFor(scroll, 'first'), scrollMomentFor(scroll, 'last')].find(isExactPlace);
-            report.warn(PxDiagnosticKind.platform, PxDiagnosticCode.scrollPlaceNeedsOwnDriver, place);
+    const ofElement = followsAnElement(scroll);
+    const Ctor: unknown = Reflect.get(globalThis, ofElement ? 'ViewTimeline' : 'ScrollTimeline');
+    if (!isTimelineCtor(Ctor)) return null;
+    const axis = nativeAxis(scroll.axis);
+
+    // an exact place or a distance (1.52): px ranges from the sizes, followed as they change
+    if (needsSizes(scroll)) {
+        if (typeof CSS === 'undefined' || typeof CSS.px !== 'function' || typeof CSS.percent !== 'function') return null;
+        const followed = ofElement ? resolveFollowedElement(root, scroll, report, handed) : null;
+        const source = followed ? screenAround(followed) : resolveScrollSource(root, scroll, report);
+        const pageScrolls = source === documentScroller();
+        const physical = scrollResolveAxis(scroll.axis, getComputedStyle(source).writingMode);
+        const iterations = config.iterations;
+        const timing = followed
+            ? (): PxNativeScrollTiming | null => elementTiming(followed, source, pageScrolls, physical, scroll, iterations)
+            : (): PxNativeScrollTiming | null => scrolledTiming(source, physical, scroll, iterations);
+        if (!timing()) return null;
+        let timeline: AnimationTimeline;
+        try {
+            timeline = followed ? new Ctor({ subject: followed, axis }) : new Ctor({ source, axis });
+        } catch (e) {
+            report.warn(PxDiagnosticKind.platform, PxDiagnosticCode.scrollNativeUnavailable, e);
+            return null;
         }
-        return null;
+        const observed = followed ? [followed, ...(pageScrolls ? [] : [source])] : (pageScrolls ? [document.documentElement] : [source, ...Array.from(source.children)]);
+        return { timeline, measured: measuredRange(timing, observed) };
     }
+
+    const ends = nativeEnds(scroll);
+    if (!ends) return null;
     const rangeStart = nativeRangeOffset(ends[0]);
     const rangeEnd = nativeRangeOffset(ends[1]);
     if (!rangeStart || !rangeEnd) return null;
 
-    const ofElement = followsAnElement(scroll);
-    const Ctor: unknown = Reflect.get(globalThis, ofElement ? 'ViewTimeline' : 'ScrollTimeline');
-    if (!isTimelineCtor(Ctor)) return null;
-
-    const axis = nativeAxis(scroll.axis);
     let timeline: AnimationTimeline;
     try {
         timeline = ofElement
@@ -273,7 +407,7 @@ const NEAR_SCREEN_MARGIN = '100%';
 
 /** Progress of an element's place on its screen. `pageScrolls`: the screen is the viewport (`documentElement.client*`
  *  excludes the scrollbars, `window.inner*` does not). */
-function elementProgress(followed: Element, screen: Element, pageScrolls: boolean, axis: 'x' | 'y', scroll: PxScrollSettings): number {
+function elementProgress(followed: Element, screen: Element, pageScrolls: boolean, axis: 'x' | 'y', scroll: PxScrollSettings, iterations?: number | 'infinite'): number {
     const rect = followed.getBoundingClientRect();
     let screenStart: number, screenSize: number;
     if (pageScrolls) {
@@ -285,14 +419,14 @@ function elementProgress(followed: Element, screen: Element, pageScrolls: boolea
         screenSize = axis === 'y' ? screen.clientHeight : screen.clientWidth;
     }
     const start = (axis === 'y' ? rect.top : rect.left) - screenStart;
-    return scrollViewProgress(start, axis === 'y' ? rect.height : rect.width, screenSize, scroll);
+    return scrollViewProgress(start, axis === 'y' ? rect.height : rect.width, screenSize, scroll, iterations);
 }
 
 /** Progress of how far a scroller is scrolled. */
-function scrolledProgress(scroller: Element, axis: 'x' | 'y', scroll: PxScrollSettings): number {
+function scrolledProgress(scroller: Element, axis: 'x' | 'y', scroll: PxScrollSettings, iterations?: number | 'infinite'): number {
     const offset = axis === 'y' ? scroller.scrollTop : scroller.scrollLeft;
     const maxOffset = axis === 'y' ? scroller.scrollHeight - scroller.clientHeight : scroller.scrollWidth - scroller.clientWidth;
-    return scrollOffsetProgress(offset, maxOffset, scroll);
+    return scrollOffsetProgress(offset, maxOffset, scroll, iterations);
 }
 
 // @px-importance important
@@ -321,9 +455,10 @@ export function createScrollDriver(
     const scroller = followed ? screenAround(followed) : resolveScrollSource(root, scroll, report);
     const pageScrolls = scroller === documentScroller();
     const axis = scrollResolveAxis(scroll.axis, getComputedStyle(scroller).writingMode);
+    const iterations = config.iterations;
     const measure = followed
-        ? (): number => elementProgress(followed, scroller, pageScrolls, axis, scroll)
-        : (): number => scrolledProgress(scroller, axis, scroll);
+        ? (): number => elementProgress(followed, scroller, pageScrolls, axis, scroll, iterations)
+        : (): number => scrolledProgress(scroller, axis, scroll, iterations);
 
     const smoothingSec = Math.max(0, scroll.smoothing ?? 0) / 1000;   // schema is in ms
     let destroyed = false;

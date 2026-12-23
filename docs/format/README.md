@@ -164,7 +164,8 @@ write or transform documents in TypeScript rather than by hand:
 | `PxTransformParts` | a transform written in parts; `PxTransformValue` is one such value and `PxVec2` an `[x, y]` pair |
 | `PxEasing` · `PxStepEasing` | a keyframe's `easing` once a name is resolved: a curve `[x1, y1, x2, y2]` or a kind — `PxStepEasing` is `{ "type": "step" }` (1.41) |
 | `PxBezierPath` | a path outline as bezier segments |
-| `PxScrollMomentWire` · `PxHoldOnScreen` | one of a scroll timeline's two moments, `firstFrameWhen` / `lastFrameWhen` — a word, an exact place `{ domElement, screen }` or `{ scrolled }` — and its `holdOnScreen` object |
+| `PxScrollMomentWire` · `PxScrollLastMomentWire` · `PxHoldOnScreen` | one of a scroll timeline's two moments, `firstFrameWhen` / `lastFrameWhen` — a word, an exact place `{ domElement, screen }` or `{ scrolled }`; the last one also `{ scrolledBy }` (1.52) — and its `holdOnScreen` object |
+| `PxTellPage` | a variable's `tellPage` word, `everyFrame` (1.52) — `true` tells at most ten times a second |
 | `PxTimelineEngineSetting` · `PxTimelineEngine` · `PxPlaybackDirection` | the timeline's `engine` (as written: `auto` · `native` · `js`; as resolved: `native` · `js`) and `iterationDirection`. Every two-or-more-way wire selector is a named constant like these — a const namespace AND the string type of the same name, so `PxTriggerEvent.click` and `event: PxTriggerEvent` come from one import |
 | `PxTriggerEvent` · `PxFlowAction` · `PxTransitionStart` · `PxSameAttribute` · `PxTransitionStepState` · `PxNextStepStart` · `PxIfInterrupted` · `PxStopPlaybackBehavior` · `PxOutOfViewBehavior` · `PxWhenFinished` · `PxWhenIdle` | the triggers' events, the five flow actions, a flow action's `transition` words (`starts`, `sameAttribute`, `previousStep` / `nextStep`, `nextStepStartsAt`, `ifInterrupted`), the timeline's `whenStopped` (and a stop's own in `with`) and `whenOutOfView`, and its `whenFinished` and `whenIdle` — [Playback settings & triggers](../library/playback-and-triggers.md#requests-and-moments) |
 | `PxScrollFollows` · `PxScrollMoment` · `PxScrollLine` · `PxScrollAxis` · `PxHoldAt` | a scroll timeline's `follows`, the seven moment words, the lines of an exact place (`top` · `center` · `bottom` · `left` · `right`), its `axis`, and `holdOnScreen.at` — [Following the scroll](../library/playback-and-triggers.md#following-the-scroll) |
@@ -184,7 +185,8 @@ interface SVG_JSON extends NODE {
     viewBox?: string;   // internal coordinate space, e.g. "0 0 700 380"
     width?: number | string;   // rendered size; a string may carry CSS units, e.g. "100%"
     height?: number | string;
-    [camelCaseDomKey: string]: any; // any SVG attribute under its camelCase DOM name (viewBox, strokeWidth, …), as React spells it; pass-through to DOM
+    [camelCaseDomKey: string]: any; // any SVG attribute under its camelCase DOM name (viewBox, strokeWidth, …), as React spells it; pass-through to DOM —
+                                    // preserveAspectRatio: 'none' STRETCHES the drawing to its box (see The document root)
 
     animator?: {
         // WHAT ADVANCES THE PLAYHEAD — a flat list of time axes (one `timeline` object until 2026-11-20).
@@ -271,10 +273,12 @@ interface SVG_JSON extends NODE {
                     | { domElement: LINE; screen: LINE }  // an exact place: that line of the followed DOM element at that line of the screen
                     | { scrolled: number };        //   a share 0–1 of all there is to scroll, for a …Scroll word
                                                    // default 'appears' · { scrolled: 0 } · held: 'fullyIn'
-                lastFrameWhen?:                    // …and the last frame — the same three forms
+                lastFrameWhen?:                    // …and the last frame — the same three forms, or a fourth (1.52):
                     | 'appears' | 'halfIn' | 'fullyIn' | 'centered' | 'startsToLeave' | 'halfOut' | 'gone'
                     | { domElement: LINE; screen: LINE }
-                    | { scrolled: number };        // default 'gone' · { scrolled: 1 } · held: 'startsToLeave'
+                    | { scrolled: number }         // default 'gone' · { scrolled: 1 } · held: 'startsToLeave'
+                    | { scrolledBy: number };      //   px of scrolling after the first frame — one pass per that many px,
+                                                   //   whatever the page's or the element's size; either kind of `follows`
                     // LINE = 'top' | 'center' | 'bottom' | 'left' | 'right' | a share 0–1 from the top (left)
                 holdOnScreen?: boolean | {         // held in place while the page scrolls on, playing meanwhile — INSTEAD of
                                                    // follows/selector: it follows its own held stretch; true = at the top,
@@ -287,7 +291,9 @@ interface SVG_JSON extends NODE {
                 smoothing?: number;                // ms the playhead takes to catch up with the scrolling
                 inTime?: number;                   // the content WINDOW's start, ms (default 0)
                 outTime?: number;                  // …and its end — the keyframes spread between the two moments
-                iterations?: number;               // how many times it plays between the two moments — finite only
+                iterations?: number | 'infinite';  // how many times it plays between the two moments — finite; 'infinite'
+                                                   // only with { scrolledBy }: a pass every that many px, without end,
+                                                   // forwards and backwards from the first frame (1.52)
                 engine?: 'auto' | 'native' | 'js';  // as above — 'auto'/'native' use the browser's ScrollTimeline /
                                                    // ViewTimeline when they can say both moments; 'js' measures itself
               }
@@ -420,6 +426,10 @@ interface SVG_JSON extends NODE {
                 defaultValue: unknown;     // required — the file draws without any code. Plain, or { keyframes: [...] }
                 description?: string;      // for whoever reads the file
                 defaultSource?: string;    // a predefined variable it follows: "player.pointer", …
+                tellPage?: true | 'everyFrame';  // the page is told when its value changes (1.52): the attribute
+                                           // data-px-var--<name> on the animation's element, onVariableChange,
+                                           // player.variables.get() — true: at most ten times a second, the last value
+                                           // always; 'everyFrame': every frame it changes. Absent: not told
             }>;
             variableVariants?: Record<string, Record<string, unknown>>;  // variant → { variable: value }
         };
@@ -782,6 +792,7 @@ never rendered.
 | `animator` | object | the playback settings — the window, loops, triggers, etc — see [Playback settings](../library/playback-and-triggers.md) and [Definitions](#definitions--animatordefinitions) |
 | `children` | array of element objects | the nested SVG children tree |
 | `animate` · `effects` · `style` · `meta` · `textContent` · `domType` | as on any node | the root `<svg>` is a node too — every [node key](#nodes) applies to it | <!-- px names=animate,effects,style,meta,textContent,domType -->
+| `preserveAspectRatio` | string | SVG's own: how the `viewBox` fits the box. Absent (`"xMidYMid meet"`): whole and centred, its shape kept. `"none"`: **stretched** to the box — a line as tall as the page, a light as wide as it. A shape's stroke stretches with it; `"vectorEffect": "non-scaling-stroke"` on the shape keeps its width and its dashes | <!-- px skip -->
 | any SVG attribute | string or number | any other key is passed through to the rendered `<svg>` as an SVG attribute (`fill`, `style`, …) | <!-- px skip -->
 
 ### Nodes
@@ -1325,11 +1336,14 @@ Where a formula may stand — wherever a static value is written:
 | a `style` declaration | `"style": { "fill": "=bg" }` |
 | a player effect's setting | `"effects": { "repeater": { "copies": "=count" } }`, a gradient stop's `color` |
 | a keyframe's value (1.51) | `"animate": { "fill": { "keyframes": [ { "time": 0, "value": "=brand" }, { "time": 1000, "value": "#ff0000" } ] } }` — on a `byTimeline` track's keyframes too |
+| a clock timeline's `delay` or `playbackSpeed` (1.52) | `"timelines": [ { "outTime": 4800, "iterations": "infinite", "delay": "=random(-4800, 0)" } ]` — each copy of a file starts at its own place in the loop |
 
 Inside `animate` only a keyframe's `value` — never its `time` or `easing`, never a `loop`. A keyframe's formula may not
 read what changes on every frame (`player.pointer…`, `player.timeline.…`) — validation says so; bind those to the
-attribute itself. Never in `meta`, never in the keys that name or structure a node: `type`, `id`, `children`, `domType`,
-`animator` — and never in `textContent`: **text is always text**, `"=5"` there reads `=5`.
+attribute itself. The same holds for a timeline's `delay` and `playbackSpeed`: worked out when the player is built, and
+again — the player built again in place — when a variable they read changes. Never in `meta`, never in the keys that name
+or structure a node: `type`, `id`, `children`, `domType`, `animator` (a clock timeline's two settings above are its only
+places) — and never in `textContent`: **text is always text**, `"=5"` there reads `=5`.
 **An attribute is animated or bound, never both** — the animation wins, and validation says so. To make an animated
 attribute follow a variable, name the variable in its keyframes.
 
@@ -1352,6 +1366,7 @@ declared one (a declared name has no dot):
 | `player.prefers.reducedMotion` | `boolean` | `false` | the system asks for reduced motion |
 | `player.prefers.colorScheme` | `string` | `"light"` | `"light"` or `"dark"`, the system's colour scheme |
 | `player.random` | `number` | `0.5` | a number 0 – 1 the player picks once when it starts — what every [`random()`](#functions) starts from |
+| `player.place` | `vector` | `[0, 0]` | where the centre of the animation's box stands on the page, px from its top-left (1.52) — measured when the player starts, when the page's layout changes and when the box comes near the screen, never per frame; in the window for a box fixed to it. A mark that rides a wave down the page: `"=7 * sin(360 * player.place[1] / 1300)"` |
 
 Two ways to use one:
 

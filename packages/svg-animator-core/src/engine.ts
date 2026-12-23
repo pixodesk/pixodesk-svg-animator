@@ -75,7 +75,7 @@ export type { PxUnit, PxUnitPlan, PxPlannedStep, PxAttributeClaim, PxRunLists, P
 
 // Variables (schema 1.27) — one player's values, and the binding grammar (docs/library/variables.md)
 export { PxVariablesRuntime, applyVariablesProp } from './variables/PxVariablesRuntime';
-export type { PxVariableChanges } from './variables/PxVariablesRuntime';
+export type { PxVariableChanges, PxToldVariable } from './variables/PxVariablesRuntime';
 export { PxVariableBinding, PxFormulaNode, PxFormulaNumber, PxFormulaBoolean, PxFormulaText, PxFormulaVariable, PxFormulaNegate, PxFormulaNot, PxFormulaBinary, PxFormulaChoice,
     PxFormulaConstant, PxFormulaCall, PxFormulaList, PxFormulaIndex, PxFormulaOperator, PxFormulaResultType, PxFormulaTokenKind, formulaTokens,
     formulaResultTypeOfValue, renameInBinding, renameInFormula, isVariableReadName, isConditionTrue, variableSetValueOf, variableNameKey, PX_FORMULA_MARK } from './variables/PxFormula';

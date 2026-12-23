@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-import { toPxDocument, type PxDocumentJson, generateNewIds, getAnimatorConfig, isPxDocument, prepareDocument, PxDocStage, PxDiagnosticCode, PxDiagnosticKind, PxPlaybackState, type PxTimelineEngine, type PxDocument, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxPlaybackOverrideInput, type PxCommonControlProps, type PxVariablesApi, type PxVariablesOptions, type PxTimelineControls, PxTriggerEvent, PxTriggerList, type PxRunListProps } from '@pixodesk/svg-animator-core';
+import { toPxDocument, PX_VARIABLE_ATTR_PREFIX, type PxDocumentJson, generateNewIds, getAnimatorConfig, isPxDocument, prepareDocument, PxDocStage, PxDiagnosticCode, PxDiagnosticKind, PxPlaybackState, type PxTimelineEngine, type PxDocument, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxPlaybackOverrideInput, type PxCommonControlProps, type PxVariablesApi, type PxVariablesOptions, type PxTimelineControls, PxTriggerEvent, PxTriggerList, type PxRunListProps } from '@pixodesk/svg-animator-core';
 import { withControlMode, applyPlaybackOverride, resolveTimelineEngine, forwardPlaybackControls, forwardFlowControls, timelineIssues, type PxRunLists, resolveControlMode, PxVariablesRuntime, withActions, type PxControlMode, type PxResolvedControlMode, type PxPlatformAdapter, type PxConditionSources } from '@pixodesk/svg-animator-core/engine';
 import { reportDocumentProblems, takeFollowedOut, validateDeprecatedTransformChannels, type PxFlowLever, type PxRunLever } from '@pixodesk/svg-animator-core/internal';
 import { reportDocumentDiagnostics, createDiagnostics, PX_ANIM_ATTR_NAME, PX_DOCUMENT_ATTR_NAME } from '@pixodesk/svg-animator-core/internal';
@@ -248,6 +248,13 @@ export type PxInternalAnimationPlayerOptions = PxAnimationPlayerOptions & {
 
     /** The components' `flows` / `timelines` props (2026-11-22): a change re-plans what runs over the same picture. */
     runLever?: PxRunLever;
+
+    /** Variables the page wrote as text — `data-px-var--<name>` on a tag (1.52): read by their declared types, before the
+     *  first paint; they win over the file, as `variables` does. */
+    variableTexts?: Readonly<Record<string, string>>;
+
+    /** Loads the document at an address — the page's scan shares one request per address among its tags (1.52). */
+    loadDocument?: (src: string) => Promise<unknown>;
 };
 
 /** The one place `createSvgAnimationPlayer` reads past its public signature — see `PxInternalAnimationPlayerOptions`. */
@@ -255,7 +262,7 @@ function isInternalOptions(options: PxAnimationPlayerOptions): options is PxInte
     // ANY internal key. Testing `adapter` alone meant a caller passing only `rootElement` —
     // what the React and Vue components do — had it silently ignored.
     return 'adapter' in options || 'rootElement' in options || 'variablesRuntime' in options || 'followedElement' in options
-        || 'flowLever' in options || 'runLever' in options;
+        || 'flowLever' in options || 'runLever' in options || 'variableTexts' in options || 'loadDocument' in options;
 }
 
 /** An element of the page — what `timelineOptions.follows` may hand over on the web (`Element` is absent outside a browser). */
@@ -395,6 +402,11 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
 
     const diag = createDiagnostics(callbacks, '[PxAnimator]');
     for (const w of control.warnings) diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.controlPropsConflict, w);
+    /** The element the page put the animation in (1.52: a told variable is written on it) — `null` when none was given. */
+    const containerElement = (): Element | null => {
+        if (typeof container === 'string') return typeof document !== 'undefined' ? document.querySelector(container) : null;
+        return isDomElement(container) ? container : null;
+    };
 
     const ready = (api: PxPlayerEngineApi): void => {
         animator = api;
@@ -427,6 +439,9 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
         try {
             const rt = providedRuntime ?? new PxVariablesRuntime(document, options, diag);
             runtime = rt;
+            // the tag's `data-px-var--<name>` (1.52) — before the page's own calls, which win
+            const texts = isInternalOptions(options) ? options.variableTexts : undefined;
+            if (texts && !providedRuntime && Object.keys(texts).length) rt.applyHostTexts(texts);
             for (const call of pendingVariables) call(rt.api);
             pendingVariables = [];
             rt.takeChanges();   // the first build reads them all
@@ -436,7 +451,12 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
                 providedRoot, false, followed, runLists());
             built = first;
             if (rt.hasVariables()) {
-                variables = new PxWebVariables(rt, { playback: () => animator?.timeline, rebuild, changed: tellConditions });
+                variables = new PxWebVariables(rt, {
+                    playback: () => animator?.timeline, rebuild, changed: tellConditions,
+                    // the page (1.52): a timeline's playhead for the told variables, the element they are told on
+                    // (`built`: set before the variables bind — `animator` only once the build is ready)
+                    timeline: name => built?.api.getTimeline(name), container: containerElement,
+                });
                 variables.bind(first.doc, first.root);
             }
             ready(first.api);
@@ -549,7 +569,8 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
         build(toPxDocument(source));
     } else {
         const src = source;
-        fetch(src).then(res => res.json()).then(json => {
+        const load = (isInternalOptions(options) ? options.loadDocument : undefined) ?? ((url: string): Promise<unknown> => fetch(url).then(res => res.json()));
+        load(src).then(json => {
             if (destroyed) return; // destroy() was called before the document loaded
             if (isPxDocument(json)) build(json);
             else failed(PxDiagnosticKind.document, PxDiagnosticCode.invalidDocumentAtSrc, src);
@@ -581,19 +602,42 @@ export type PxPageAnimationPlayerOptions = PxPlaybackOverride<Element> & PxCommo
 export function createSvgAnimationPlayersFromPage(options?: PxPageAnimationPlayerOptions): Array<PxAnimationPlayerApi> {
     const created: Array<PxAnimationPlayerApi> = [];
     const elements = document.querySelectorAll('[' + PX_DOCUMENT_ATTR_NAME + ']');
+    // one request per address (1.52) — every tag of it gets its own copy of the document
+    const requests = new Map<string, Promise<unknown>>();
+    const loadDocument = (src: string): Promise<unknown> => {
+        let request = requests.get(src);
+        if (!request) { request = fetch(src).then(res => res.json()); requests.set(src, request); }
+        return request.then(copyOfJson);
+    };
     for (let i = 0; i < elements.length; i++) {
         const element: PxTagElement = elements[i];
         if (!element[PX_ANIM_ATTR_NAME]) {
             const url = element.getAttribute(PX_DOCUMENT_ATTR_NAME);
             if (url) {
                 // A tag embeds a finished file: the file drives, as on every surface — unless the options say otherwise for every player.
-                const api = createSvgAnimationPlayer({ ...options, document: url, container: element });
+                // Its own values: `data-px-var--<name>` (1.52), read once
+                const internal: PxInternalAnimationPlayerOptions = { ...options, document: url, container: element, variableTexts: variableTextsOf(element), loadDocument };
+                const api = createSvgAnimationPlayer(internal);
                 element[PX_ANIM_ATTR_NAME] = api;
                 created.push(api);
             }
         }
     }
     return created;
+}
+
+/** A tag's `data-px-var--<name>` attributes, by name (in lower case — HTML attribute names have none). */
+function variableTextsOf(element: Element): Record<string, string> {
+    const texts: Record<string, string> = {};
+    for (const attr of Array.from(element.attributes)) {
+        if (attr.name.startsWith(PX_VARIABLE_ATTR_PREFIX) && attr.name.length > PX_VARIABLE_ATTR_PREFIX.length) texts[attr.name.slice(PX_VARIABLE_ATTR_PREFIX.length)] = attr.value;
+    }
+    return texts;
+}
+
+/** A parsed document's own copy — each tag builds from its own (a build may add to what it reads). */
+function copyOfJson(json: unknown): unknown {
+    return typeof structuredClone === 'function' ? structuredClone(json) : JSON.parse(JSON.stringify(json));
 }
 
 /**
