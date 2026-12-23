@@ -36,7 +36,7 @@ export { resolveAnimatorTimeline } from './format/PxAnimatorConstants';
 export { actionTargetOf, type PxRuleTarget } from './format/PxAnimatorConstants';
 // a step's KEY inside the player, material by name (1.35)
 export { flowStepKey, flowStepOfKey, describeFlowStepKey, materialKey, flowStepKeysOf, flowStepKeyOfRef, flowStepRefsOf, timelineByName, segmentByName, playByDefaultOf, storyOfPlayByDefault, flowOfPlayByDefault, timelineOfPlayByDefault } from './format/PxAnimatorConstants';
-export { timelinesOf, type PxTimelineInfo } from './playback/PxTimelineWindows';
+export { timelinesOf, drivenPlayheadMs, drivenSmoothingMs, type PxTimelineInfo } from './playback/PxTimelineWindows';
 // Our camelCase values spelled the browser's way, where a player hands them to CSS / WAAPI (review §25).
 export { cssPlaybackDirection, cssRangeOfMoment, clampShare, type PxCssPlaybackDirection, type PxCssRangeName, type PxScrollMomentSettings, type PxScrollSettings } from './format/PxAnimatorConstants';
 // A motion-path segment table — owned by whoever evaluates segments repeatedly (an animator, a compile).
@@ -68,7 +68,7 @@ export { schemaFieldUniverse } from './version/PxSchemaFieldUniverse';
 export { diffFieldUniverse, planSchemaRelease, releaseLogProblems } from './version/PxSchemaRelease';
 
 // Variables — the plumbing the players and the editor share
-export { resolveVariableBindings, isKeyframeSite, isTimelineSettingSite, PX_TIMELINE_FORMULA_KEYS, isPerFrameVariable, isShowOneChildPositionSite, transformByPartOf, isDirectWriteTransformPartSite, transformPartWrapperKey, transformPartWrapperKeys, PX_TRANSFORM_PART_MARK, PX_VARIABLE_NODE_MARK, PX_SHOW_ONE_CHILD_POSITION_MARK, PX_CSS_DELIVERABLE_PROPERTIES, PX_PREDEFINED_VARIABLES, PX_PREDEFINED_PREFIX, PX_RANDOM_BASE_DEFAULT, nodeKeyOf, bindingPlaceOf, nodeAtPath, isDirectWriteSite, cssDeliverableKey, cssVarValue, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, variableDefaultFits, predefinedVariableOf, viewBoxCenterOf } from './variables/PxVariableBindings';
+export { resolveVariableBindings, isKeyframeSite, isTimelineSettingSite, isTimelineCurrentTimeSite, timelineIndexOfSite, PX_TIMELINE_FORMULA_KEYS, isPerFrameVariable, isShowOneChildPositionSite, transformByPartOf, isDirectWriteTransformPartSite, transformPartWrapperKey, transformPartWrapperKeys, PX_TRANSFORM_PART_MARK, PX_VARIABLE_NODE_MARK, PX_SHOW_ONE_CHILD_POSITION_MARK, PX_CSS_DELIVERABLE_PROPERTIES, PX_PREDEFINED_VARIABLES, PX_PREDEFINED_PREFIX, PX_RANDOM_BASE_DEFAULT, nodeKeyOf, bindingPlaceOf, nodeAtPath, isDirectWriteSite, cssDeliverableKey, cssVarValue, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, variableDefaultFits, predefinedVariableOf, viewBoxCenterOf } from './variables/PxVariableBindings';
 export type { PxResolveBindingsOptions, PxPredefinedDefinition } from './variables/PxVariableBindings';
 export { domAttributeOf } from './render/PxRenderTree';
 // a bound `transformBy` part written straight to its wrapper by the web player (no rebuild)

@@ -701,7 +701,7 @@ export const PX_TIMELINE_SHARED_KEYS = ['inTime', 'outTime', 'iterations', 'engi
 /** Timeline keys that exist ONLY on the time-driven member — a scroll timeline is moved by the scrolling, so nothing
  *  starts it, nothing delays it, nothing remaps its pace, and no frame rate applies (a frame is drawn when it moves). */
 export const PX_TIME_ONLY_TIMELINE_KEYS = ['whenStopped', 'jumpTransition', 'whenOutOfView', 'delay', 'playbackSpeed', 'iterationDirection', 'whenIdle',
-    'inViewThreshold', 'inViewDebounce', 'frameRate'] as const;
+    'inViewThreshold', 'inViewDebounce', 'frameRate', 'currentTime', 'smoothing'] as const;
 
 /**
  * The flat RUNTIME-VIEW keys — `duration`, `trigger`, `scroll`, … at the animator ROOT.
@@ -1537,7 +1537,7 @@ export function timelineOfPlayByDefault(pick: unknown): string | undefined {
  * | the file | plays |
  * |---|---|
  * | `playByDefault` names a story, a flow or a timeline it has | that one — a chosen flow with no steps plays nothing |
- * | it names nothing the file has, or is not written | the first story with something in it — with none, the first flow that has steps — with none, the first timeline |
+ * | it names nothing the file has, or is not written | the first story with something in it — with none, the first flow that has steps — with none, the first timeline (1.53: the first a `currentTime` does not move) |
  *
  * `{ timeline: '' }` is the timeline with no name (also a file that writes no `timelines`: one clock timeline). @internal
  */
@@ -1569,7 +1569,9 @@ export function playByDefaultOf(animator: unknown): PxPlayByDefault {
     const firstFlow = flows.find(f => named(f) !== undefined && list(f.steps).length > 0);
     if (firstFlow) return { flow: named(firstFlow) ?? '' };
     if (timelines.length === 0) return { timeline: PX_DEFAULT_TIMELINE };
-    return { timeline: named(timelines[0]) ?? PX_DEFAULT_TIMELINE };
+    // a timeline its `currentTime` moves runs anyway (1.53) — the first one a clock moves, when there is one
+    const clock = timelines.find(t => t.type === 'scroll' || t.currentTime === undefined) ?? timelines[0];
+    return { timeline: named(clock) ?? PX_DEFAULT_TIMELINE };
 }
 
 // @px-area control
@@ -2226,6 +2228,9 @@ export function resolveAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimato
         // a formula (1.52) travels as its text — an editor keeps it; `getAnimatorConfig` drops it before any engine reads it
         if (timeline.playbackSpeed !== undefined) flat.playbackSpeed = timeline.playbackSpeed;
         if (timeline.delay !== undefined) flat.delay = timeline.delay;
+        // where a variable holds the playhead (1.53) — a formula as its text too
+        if (timeline.currentTime !== undefined) flat.currentTime = timeline.currentTime;
+        if (timeline.smoothing !== undefined) flat.smoothing = timeline.smoothing;
         if (timeline.iterations !== undefined) flat.iterations = timeline.iterations;
         if (timeline.iterationDirection !== undefined) flat.direction = timeline.iterationDirection;
         // what it does by itself travels as it is; the engines' rest-pose view is derived from two of them: `fill` (CSS
@@ -2334,7 +2339,7 @@ export function nestAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorCo
     if (!cfg || cfg.timelines !== undefined) return cfg;
 
     const { timelineSource, scroll, actions, actionRules: _rules, conditionRules: _conditions, flowStepViews: _views, whenStopped, jumpTransition, whenOutOfView, delay, iterations, direction, fill, resetOnFinish,
-            whenFinished, whenIdle, inViewThreshold, inViewDebounce, flows,
+            whenFinished, whenIdle, inViewThreshold, inViewDebounce, flows, currentTime, smoothing,
             duration, inTime, playbackSpeed, engine, frameRate, ...shared } = cfg;
     // the flow steps and the flows sit at the animator's root, beside the timelines
     const withFlowSteps = (nested: PxAnimatorConfig): PxAnimatorConfig => {
@@ -2387,6 +2392,8 @@ export function nestAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorCo
     writeWindow(timeline);
     if (playbackSpeed !== undefined) timeline.playbackSpeed = playbackSpeed;
     if (delay !== undefined) timeline.delay = delay;
+    if (currentTime !== undefined) timeline.currentTime = currentTime;
+    if (smoothing !== undefined) timeline.smoothing = smoothing;
     if (iterations !== undefined) timeline.iterations = iterations;
     if (direction !== undefined) timeline.iterationDirection = direction;
     // what it does by itself; the rest-pose view back to its two settings: `fill` / `resetOnFinish` → `whenFinished` and the rest pose

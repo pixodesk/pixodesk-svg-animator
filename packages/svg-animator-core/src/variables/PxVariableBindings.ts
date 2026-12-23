@@ -79,13 +79,28 @@ export function isDirectWriteSite(site: PxBindingSite, node: { readonly effects?
         && !isTimelineSettingSite(site);
 }
 
-/** The settings of a clock timeline a formula may stand in (1.52) — numbers read when a playback starts. @internal */
-export const PX_TIMELINE_FORMULA_KEYS: ReadonlyArray<string> = ['delay', 'playbackSpeed'];
+/** The key of a time timeline's playhead (1.53) — read live: its change moves the playhead, never a rebuild. */
+const CURRENT_TIME_KEY = 'currentTime';
 
-/** A site in a clock timeline's setting — `animator.timelines[i].delay` / `.playbackSpeed` (1.52); its change rebuilds the
- *  player. @public @advanced */
+/** The settings of a time timeline a formula may stand in — `delay` / `playbackSpeed` (1.52: numbers read when a playback
+ *  starts), `currentTime` (1.53: where the playhead stands, followed live). @internal */
+export const PX_TIMELINE_FORMULA_KEYS: ReadonlyArray<string> = ['delay', 'playbackSpeed', CURRENT_TIME_KEY];
+
+/** A site in a time timeline's setting — `animator.timelines[i].delay` / `.playbackSpeed` (1.52), `.currentTime` (1.53); a
+ *  change of the first two rebuilds the player. @public @advanced */
 export function isTimelineSettingSite(site: Pick<PxBindingSite, 'nodePath' | 'keyPath'>): boolean {
     return site.nodePath.length === 0 && site.keyPath[0] === ANIMATOR_KEY;
+}
+
+/** A site in a time timeline's `currentTime` (1.53) — its change moves that timeline's playhead, live. @internal */
+export function isTimelineCurrentTimeSite(site: Pick<PxBindingSite, 'nodePath' | 'keyPath'>): boolean {
+    return isTimelineSettingSite(site) && site.keyPath[3] === CURRENT_TIME_KEY;
+}
+
+/** The index (in `animator.timelines`) of the timeline a {@link isTimelineCurrentTimeSite} site is in. @internal */
+export function timelineIndexOfSite(site: Pick<PxBindingSite, 'keyPath'>): number | undefined {
+    const at = site.keyPath[2];
+    return typeof at === 'number' ? at : undefined;
 }
 
 /** A site in a keyframe's `value` under `animate` (1.51) — its change rebuilds the player. @public @advanced */

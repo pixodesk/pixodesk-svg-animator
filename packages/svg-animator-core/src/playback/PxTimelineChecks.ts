@@ -21,6 +21,8 @@
 // | `unnamedAmongSeveral` | a timeline with no name in a file with several — it plays as the default one, nothing may name it |
 // | `flowUnnamed` | a flow with no name — its steps are not read |
 // | `storyUnnamed` | a story with no name — nothing can play it (1.47) |
+// | `stepOnDrivenTimeline` | a step on a timeline its `currentTime` moves (1.53) — not read: the variable moves it, no step plays it |
+// | `clockKeyNotRead` | a key of the clock (`playbackSpeed`, `delay`, `iterations`, …) on a timeline its `currentTime` moves (1.53) — not read |
 //
 // Duplicate step names in a flow and a `flow.goTo` naming no step have their own codes (PX1115, PX1114).
 // ============================================================================
@@ -42,6 +44,8 @@ export const PxTimelineIssueKind = {
     unnamedAmongSeveral:     'unnamedAmongSeveral',
     flowUnnamed:             'flowUnnamed',
     storyUnnamed:            'storyUnnamed',
+    stepOnDrivenTimeline:    'stepOnDrivenTimeline',
+    clockKeyNotRead:         'clockKeyNotRead',
 } as const;
 /** @public @advanced */
 export type PxTimelineIssueKind = typeof PxTimelineIssueKind[keyof typeof PxTimelineIssueKind];
@@ -64,6 +68,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const PLAY_BY_DEFAULT = 'playByDefault';
 const listOf = (v: unknown): Array<Record<string, unknown>> => Array.isArray(v) ? v.filter(isRecord) : [];
 const nameOf = (v: Record<string, unknown>): string | undefined => typeof v.name === 'string' ? v.name : undefined;
+/** The keys of a time timeline only its clock reads — none is read once its `currentTime` moves it (1.53). */
+const CLOCK_KEYS: ReadonlyArray<string> = ['playbackSpeed', 'delay', 'iterations', 'iterationDirection', 'whenStopped', 'jumpTransition',
+    'whenOutOfView', 'whenFinished', 'inViewThreshold', 'inViewDebounce', 'segments'];
 
 // @px-importance important
 /** Every finding in a document (its authored form, a version-current one). An empty list is a clean file.
@@ -110,6 +117,14 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
     }
 
     const timelines = timelinesOf(doc);
+    // a timeline its `currentTime` moves (1.53): the clock's keys are not read
+    for (const t of timelines) {
+        if (!t.driven) continue;
+        for (const key of CLOCK_KEYS) {
+            const value = t.timeline[key];
+            if (value !== undefined && !(Array.isArray(value) && value.length === 0)) issues.push({ kind: PxTimelineIssueKind.clockKeyNotRead, key, id: t.name });
+        }
+    }
     const hasDefault = timelines.some(t => t.isDefault);
     const timelineNames = new Set(timelines.map(t => t.name));
     // none (or an empty name): the timeline with no name — 1.36, no `default` word
@@ -131,6 +146,7 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
             const own = typeof step.timeline === 'string' ? step.timeline : undefined;
             const t = timelineOf(own);
             if (!t) { notFound('timeline', own ?? PX_DEFAULT_TIMELINE, at); continue; }
+            if (t.driven) { issues.push({ kind: PxTimelineIssueKind.stepOnDrivenTimeline, id: t.name, at }); continue; }
             const ref = step.segment;
             if (typeof ref === 'string') {
                 if (!hasSegment(t, ref)) notFound('segment', ref, at);

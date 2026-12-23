@@ -328,6 +328,14 @@ export enum PxDiagnosticCode {
      */
     segmentNotFound = 1509,
 
+    /**
+     * A button (`start()`, `play()`, `stop()`, `pause()`, `resume()`), the speed (`setSpeed()`, `setDurationAtSpeed()`) or
+     * `playSegment()` on a timeline its `currentTime` moves (1.53) — ignored: its variables own the playhead. The seeks act
+     * (the next change of its variables moves it again); the reads answer.
+     * @data the call · the timeline
+     */
+    variableOwnsPlayhead = 1510,
+
     // ── 1600 · React Native ──────────────────────────────────────────────────────────────────
 
     /**

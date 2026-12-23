@@ -282,3 +282,12 @@ describe('animator.timelines?.[0] spelling compat', () => {
         expect(scrollCtx.errors.length).toBeGreaterThan(0);
     });
 });
+
+describe('a time timeline its currentTime moves (1.53) — flat view and back', () => {
+    it('currentTime (a formula as its text) and smoothing travel through the flat view unchanged', () => {
+        const flat = resolveAnimatorTimeline(untyped<PxAnimatorRuntimeConfig>({ timelines: [{ outTime: 1200, currentTime: '=step * 400', smoothing: 300 }] }));
+        expect(flat.currentTime).toBe('=step * 400');
+        expect(flat.smoothing).toBe(300);
+        expect(nestAnimatorTimeline({ ...flat }).timelines?.[0]).toEqual({ outTime: 1200, currentTime: '=step * 400', smoothing: 300 });
+    });
+});

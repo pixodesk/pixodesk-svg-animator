@@ -630,7 +630,27 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // passes and `player.place` refused
         down: downPageAndScrollRepeat,
     },
+    {
+        from: '1.52',
+        to: '1.53',
+        code: PxSchemaChangeCode.timelineCurrentTime,
+        kind: PxWireStepKind.additive,
+        // every 1.52 file reads the same; a time timeline's `currentTime` cannot be said in 1.52 — refused; `smoothing` alone dropped
+        down: downTimelineCurrentTime,
+    },
 ];
+
+/** 1.52 ← 1.53: a time timeline its `currentTime` moves is refused (1.52 plays it by the clock); a lone `smoothing` dropped. */
+function downTimelineCurrentTime(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    const timelines = isWireObject(animator) ? animator['timelines'] : undefined;
+    if (!Array.isArray(timelines)) return;
+    for (const timeline of timelines) {
+        if (!isWireObject(timeline) || timeline['type'] === 'scroll') continue;
+        if (timeline['currentTime'] !== undefined) throw new Error('a time timeline\'s currentTime moves it — 1.52 has no currentTime');
+        delete timeline['smoothing'];
+    }
+}
 
 /** 1.51 ← 1.52: no last frame as a distance, no endless scroll passes, no `player.place`; `tellPage` dropped (the file draws
  *  the same, the page is not told); a clock timeline's `delay` / `playbackSpeed` formula written as its value with the defaults. */

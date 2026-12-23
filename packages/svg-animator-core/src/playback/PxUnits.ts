@@ -94,6 +94,8 @@ export interface PxUnit {
     readonly timelines: ReadonlyArray<number>;
     /** Every step is the whole of a scroll timeline: the scrolling moves it, no trigger is heard. */
     readonly scroll: boolean;
+    /** A timeline its `currentTime` moves (1.53): no clock, no trigger is heard. */
+    readonly driven: boolean;
 }
 
 /** The units of a document, every timeline of it, and what the plan left out. @internal */
@@ -115,7 +117,7 @@ function indexOfTimeline(timelines: ReadonlyArray<PxTimelineInfo>, ref: unknown)
  *  by itself is made of. */
 function ownStepsOf(t: PxTimelineInfo): Array<PxPlannedStep> {
     const whole: PxPlannedStep = { id: t.stepId, timeline: t.index, step: { id: t.stepId, name: t.stepId, flow: '', ...(t.isDefault ? {} : { timeline: t.id }) }, implied: true, initial: true };
-    if (t.scroll) return [whole];
+    if (t.scroll || t.driven) return [whole];
     const out: Array<PxPlannedStep> = [whole];
     const seen = new Set<string>();
     for (const seg of Array.isArray(t.timeline.segments) ? t.timeline.segments : []) {
@@ -146,7 +148,8 @@ function unitOf(flow: string | undefined, steps: ReadonlyArray<PxPlannedStep>, t
     const used: Array<number> = [];
     for (const s of steps) if (!used.includes(s.timeline)) used.push(s.timeline);
     const own = steps.map(s => s.timeline);
-    return { flow, steps, timelines: used, scroll: own.length > 0 && own.every(i => timelines[i].scroll) };
+    return { flow, steps, timelines: used, scroll: own.length > 0 && own.every(i => timelines[i].scroll),
+        driven: flow === undefined && own.length > 0 && own.every(i => timelines[i].driven) };
 }
 
 // @px-importance important
@@ -166,7 +169,8 @@ export function planUnits(doc: PxDocument, run?: PxRunLists): PxUnitPlan | undef
     const written: Array<PxPlannedStep & { flow: string }> = [];
     for (const step of views) {
         const at = indexOfTimeline(timelines, step.timeline);
-        if (at < 0 || (timelines[at].scroll && isPartOfTimeline(step))) continue;
+        // …or a timeline its `currentTime` moves (1.53): no step plays it
+        if (at < 0 || (timelines[at].scroll && isPartOfTimeline(step)) || timelines[at].driven) continue;
         written.push({ id: step.id, timeline: at, step, implied: false, initial: step.initial === true, flow: step.flow });
     }
     const stepsOf = (flow: string): Array<PxPlannedStep> => written.filter(s => s.flow === flow);
@@ -205,6 +209,9 @@ export function planUnits(doc: PxDocument, run?: PxRunLists): PxUnitPlan | undef
         else if (timeline !== undefined) { const at = indexOfTimeline(timelines, timeline); if (at >= 0) addTimeline(timelines[at]); }
     }
 
+    // a timeline its `currentTime` moves (1.53) always runs — whatever else plays
+    for (const t of timelines) if (t.driven) addTimeline(t);
+
     // a timeline is the first playing flow's: a later flow's steps on it are not read
     const owner = new Map<number, number>();
     const dropped: Array<{ timeline: number; flowStep: string }> = [];
@@ -229,6 +236,7 @@ export function planUnits(doc: PxDocument, run?: PxRunLists): PxUnitPlan | undef
     // the one timeline alone plays as a single playback — unless a jump blends: that needs the switch's window; a NAMED
     // only timeline (1.40) plays through its unit, where `getTimeline(name)` finds it
     if (!hasRunLists(run) && only && only.flow === undefined && only.steps.length === 1 && timelines[only.steps[0].timeline].isDefault
+        && !timelines[only.steps[0].timeline].driven
         && timelines[only.steps[0].timeline].id === undefined && timelines.length === 1 && !hasJumpTransition(timelines, animator)) return undefined;
     return { units, timelines, droppedSteps: dropped };
 }

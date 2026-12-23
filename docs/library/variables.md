@@ -548,6 +548,8 @@ it — the web player, the components and React Native each hold one and draw wh
   calls `onVariableChange`; `runtime.applyHostTexts(texts)` applies a tag's texts. The attribute is
   `PX_VARIABLE_ATTR_PREFIX` + the name in lower case; `variableValueFromText(type, text)` and
   `variableValueText(type, value)` are its text, both ways.
+- Which binding sites rebuild the player on a change, not a direct write: `isKeyframeSite(site)` — a keyframe's value
+  (1.51) — and `isTimelineSettingSite(site)` — a clock timeline's `delay` or `playbackSpeed` (1.52).
 
 `applyVariablesProp(api, prev, next)` is the components' one rule for the `variables` prop: the changed values
 in one `setVariables`, a `reset` for each name that left the prop. React, Vue and React Native all call it. The

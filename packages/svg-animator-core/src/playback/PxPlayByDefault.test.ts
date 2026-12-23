@@ -54,3 +54,31 @@ describe('playByDefault — the one thing the file plays (1.47)', () => {
         expect((planUnits(doc(a), { timelines: ['sun'] })?.units ?? []).map(u => u.steps[0]?.id)).toEqual(['sun']);
     });
 });
+
+describe('a timeline its currentTime moves (1.53)', () => {
+    const docOf = (timelines: Array<Record<string, unknown>>, flows?: Array<Record<string, unknown>>): PxDocument => {
+        const json: unknown = JSON.parse(JSON.stringify({ type: 'svg', viewBox: '0 0 10 10', animator: { timelines, ...(flows ? { flows } : {}) }, children: [] }));
+        return json as PxDocument;
+    };
+
+    it('plays by default only when no clock timeline is there — and always runs, in its own unit with no clock', () => {
+        const animator = { timelines: [{ name: 'bar', currentTime: 400 }, { name: 'spin' }] };
+        expect(playByDefaultOf(animator)).toEqual({ timeline: 'spin' });
+        const plan = planUnits(docOf(animator.timelines));
+        expect(plan?.units.map(u => [plan.timelines[u.steps[0].timeline].name, u.driven])).toEqual([['spin', false], ['bar', true]]);
+    });
+
+    it('alone: it still goes through a unit (never the one-timeline path, whose triggers would start it)', () => {
+        const plan = planUnits(docOf([{ currentTime: 400 }]));
+        expect(plan?.units).toHaveLength(1);
+        expect(plan?.units[0].driven).toBe(true);
+        expect(plan?.units[0].steps).toHaveLength(1);
+    });
+
+    it('a flow\'s step on it is not read — the flow plays its other steps', () => {
+        const plan = planUnits(docOf([{ name: 'bar', currentTime: 400 }, { name: 'spin' }],
+            [{ name: 'F', steps: [{ name: 'a', timeline: 'bar' }, { name: 'b', timeline: 'spin' }] }]));
+        const flow = plan?.units.find(u => u.flow === 'F');
+        expect(flow?.steps.map(s => s.step.name)).toEqual(['b']);
+    });
+});

@@ -637,7 +637,7 @@ describe('1.33 (2026-11-24) — an entry `{ name, with, triggers, when }`, a ste
         expect(r.doc).toEqual({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                version: '1.52.0',
+                version: '1.53.0',
                 // 1.33: every `name` of a timeline, a flow and a step is dropped; 1.35: the id is the `name`, a step's part
                 // a segment of its timeline (named after the step)
                 timelines: [
@@ -763,7 +763,7 @@ describe('1.35 (2026-11-28) — segments inside their timeline, steps inside the
         expect(r.doc).toEqual({
             type: 'svg',
             animator: {
-                version: '1.52.0',
+                version: '1.53.0',
                 timelines: [
                     { name: 'card', outTime: 3000, segments: [
                         { name: 'enter', inTime: 0, outTime: 2000, iterations: 'infinite' },
@@ -1289,5 +1289,31 @@ describe('1.52 (2026-12-23) — a distance as a scroll timeline\'s last frame, t
         expect(downgradeWireDocument(withScroll({ type: 'scroll', outTime: 1000, iterations: 'infinite' }), to151).ok).toBe(false);
         const placed = { type: 'svg', viewBox: '0 0 10 10', animator: { version: '1.52.0' }, children: [{ type: 'rect', x: '=player.place[0]', width: 1, height: 1 }] };
         expect(downgradeWireDocument(placed, to151).ok).toBe(false);
+    });
+});
+
+describe('1.53 (2026-12-23) — a time timeline its currentTime moves', () => {
+    const to152 = { a: 1, b: 52, c: 0 };
+    const at153 = (timeline: Record<string, unknown>): Record<string, unknown> => ({
+        type: 'svg', viewBox: '0 0 10 10',
+        animator: {
+            version: '1.53.0',
+            timelines: [timeline],
+            definitions: { variables: { step: { type: 'number', defaultValue: 0 } } },
+        },
+        children: [{ type: 'rect', width: 10, height: 10 }],
+    });
+
+    it('validates: a formula on the variables, smoothing in ms', () => {
+        expect(validateDocument(at153({ outTime: 1200, currentTime: '=step * 400', smoothing: 300 })).findings).toEqual([]);
+        expect(validateDocument(at153({ outTime: 1200, currentTime: '=stage * 400' })).findings.map(f => f.kind)).toEqual([PxValidationFindingKind.missingReference]);
+    });
+
+    it('down to 1.52: refused when a time timeline has a currentTime; a lone smoothing dropped', () => {
+        expect(downgradeWireDocument(at153({ outTime: 1200, currentTime: '=step * 400' }), to152).ok).toBe(false);
+        const r = downgradeWireDocument(at153({ outTime: 1200, smoothing: 300 }), to152);
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect((r.doc as { animator: { timelines: Array<Record<string, unknown>> } }).animator.timelines[0]).toEqual({ outTime: 1200 });
     });
 });

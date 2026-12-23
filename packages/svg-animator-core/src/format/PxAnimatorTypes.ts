@@ -1534,6 +1534,13 @@ export interface _PxTimeTimeline {
     /** Wait before the first iteration, ms. Negative skips ahead. Waited whenever a playback starts from the
      *  beginning — every `timeline.start`, a `timeline.play` from rest — never on a resume from a pause. */
     delay?: number;
+    /** Where the playhead stands, CONTENT ms (1.53) — a number holds that frame; a formula (`"=step * 400"`) follows its
+     *  variables as they change; clamped to the window. Written: no clock moves this timeline — it always runs, no trigger
+     *  or flow step starts it, and the clock's keys (`playbackSpeed`, `delay`, `iterations`, …) are not read. */
+    currentTime?: number;
+    /** How long the playhead takes to catch up with a new `currentTime`, ms (1.53) — the scroll timeline's `smoothing`.
+     *  Default 0: at once. */
+    smoothing?: number;
     /** Repeat count, or `'infinite'` — WAAPI's word and values. */
     iterations?: number | 'infinite';
     /** Each iteration's direction (`reverse` applies to a single pass too — still one iteration). WAAPI's
@@ -1583,6 +1590,9 @@ export const PxTimeTimelineSchema = implementsInterface<_PxTimeTimeline>()(px.ob
     outTime: px.number().optional(),
     playbackSpeed: px.number(1).optional(),
     delay: px.number(0).optional(),
+    // 1.53: absent = the clock moves it — no constant to state
+    currentTime: px.number().optional(),
+    smoothing: px.number(0).optional(),
     iterations: px.union([px.number(PX_DEFAULT_ITERATIONS), px.literal('infinite')], PX_DEFAULT_ITERATIONS).optional(),
     iterationDirection: px.enum([PxPlaybackDirection.normal, PxPlaybackDirection.reverse, PxPlaybackDirection.alternate, PxPlaybackDirection.alternateReverse] as const, PxPlaybackDirection.normal).optional(),
     whenStopped: PxStopPlaybackPresetSchema.optional(),
@@ -1690,6 +1700,14 @@ export interface _PxAnimatorConfig {
 
     /** Delay before animation starts in milliseconds */
     delay?: number;
+
+    /** RUNTIME VIEW ONLY. The file's `timeline.currentTime` (1.53) — where a variable holds the playhead (a formula
+     *  travels as its text; the engines never read it — the units stand the timeline there). */
+    currentTime?: number;
+
+    /** RUNTIME VIEW ONLY. The file's `timeline.smoothing` of a time timeline (1.53) — how long its playhead takes to
+     *  catch up with a new `currentTime`, ms. */
+    smoothing?: number;
 
     /**
      * Number of times to repeat the entire document timeline. Use `"infinite"` for endless loop.

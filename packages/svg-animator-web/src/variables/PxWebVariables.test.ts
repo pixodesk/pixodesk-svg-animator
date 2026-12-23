@@ -329,3 +329,113 @@ describe('the tag (1.52) — data-px-var--<name>, one request per address', () =
         expect(players[0].variables.get('size')).toBe(4);
     });
 });
+
+describe('a timeline its currentTime moves (1.53)', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame'] });
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+        document.body.replaceChildren();
+    });
+
+    /** A made-up progress bar: its width keyframed 0 → 400 over 0–1200 ms, the playhead at `step * 400`; a load trigger that
+     *  must not start it. */
+    function barDoc(timeline: Record<string, unknown>, extra: Record<string, unknown> = {}): PxDocument {
+        const json: unknown = JSON.parse(JSON.stringify({
+            type: 'svg', viewBox: '0 0 400 40',
+            animator: {
+                timelines: [{ engine: 'js', outTime: 1200, ...timeline }],
+                actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+                definitions: { variables: { step: { type: 'number', defaultValue: 1 } } },
+                ...extra,
+            },
+            children: [{ type: 'rect', id: 'bar', height: 10, width: 0, animate: { width: { keyframes: [{ time: 0, value: 0 }, { time: 1200, value: 400 }] } } }],
+        }));
+        return json as PxDocument;
+    }
+    const width = (box: Element): number => Number(box.querySelector('rect')?.getAttribute('width'));
+
+    it('stands at its currentTime from the start and never plays by the clock — a load trigger does not start it', () => {
+        const box = stage();
+        const player = createSvgAnimationPlayer({ document: barDoc({ currentTime: '=step * 400' }), container: box });
+        vi.advanceTimersByTime(50);
+        expect(width(box)).toBeCloseTo(400 / 3, 0);
+        vi.advanceTimersByTime(1000);
+        expect(width(box)).toBeCloseTo(400 / 3, 0);            // no clock moved it
+        expect(player.timeline.isPlaying()).toBe(false);
+        player.destroy();
+    });
+
+    it('follows its variable live — clamped to the window, no rebuild (the same element stays)', () => {
+        const box = stage();
+        const player = createSvgAnimationPlayer({ document: barDoc({ currentTime: '=step * 400' }), container: box });
+        vi.advanceTimersByTime(50);
+        const el = box.querySelector('rect');
+        player.variables.set('step', 2);
+        nextFrame();
+        expect(width(box)).toBeCloseTo(800 / 3, 0);
+        player.variables.set('step', 9);                         // 3600 ms: past the window's end
+        nextFrame();
+        expect(width(box)).toBeCloseTo(400, 0);
+        expect(box.querySelector('rect')).toBe(el);
+        player.destroy();
+    });
+
+    it('smoothing: the playhead catches up over time instead of jumping', () => {
+        const box = stage();
+        const player = createSvgAnimationPlayer({ document: barDoc({ currentTime: '=step * 400', smoothing: 300 }), container: box });
+        vi.advanceTimersByTime(50);
+        player.variables.set('step', 3);                         // 1200 ms → width 400
+        vi.advanceTimersByTime(40);
+        const early = width(box);
+        expect(early).toBeGreaterThan(400 / 3 + 1);
+        expect(early).toBeLessThan(399);
+        vi.advanceTimersByTime(3000);
+        expect(width(box)).toBeCloseTo(400, 0);
+        player.destroy();
+    });
+
+    it('a plain number holds that frame; the page\'s buttons on it are ignored with PX1510, its seeks act', () => {
+        const box = stage();
+        const warned: Array<number | undefined> = [];
+        const player = createSvgAnimationPlayer({ document: barDoc({ name: 'bar', currentTime: 600 }), container: box, onWarning: w => warned.push(w.code) });
+        vi.advanceTimersByTime(50);
+        expect(width(box)).toBeCloseTo(200, 0);
+        player.getTimeline('bar')?.play();
+        vi.advanceTimersByTime(500);
+        expect(width(box)).toBeCloseTo(200, 0);
+        expect(warned).toContain(PxDiagnosticCode.variableOwnsPlayhead);
+        player.getTimeline('bar')?.setCurrentTime(900);
+        vi.advanceTimersByTime(20);
+        expect(width(box)).toBeCloseTo(300, 0);
+        player.destroy();
+    });
+
+    it('runs beside what the file plays — a clock timeline still plays at load', () => {
+        const box = stage();
+        const json: unknown = JSON.parse(JSON.stringify({
+            type: 'svg', viewBox: '0 0 400 40',
+            animator: {
+                timelines: [
+                    { name: 'bar', engine: 'js', outTime: 1200, currentTime: '=step * 400' },
+                    { name: 'spin', engine: 'js', outTime: 1000, whenOutOfView: 'continue' },
+                ],
+                actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+                definitions: { variables: { step: { type: 'number', defaultValue: 0 } } },
+            },
+            children: [
+                { type: 'rect', id: 'bar', height: 10, width: 0, animate: { width: { byTimeline: [{ timeline: 'bar', keyframes: [{ time: 0, value: 0 }, { time: 1200, value: 400 }] }] } } },
+                { type: 'rect', id: 'dot', height: 5, width: 5, opacity: 0, animate: { opacity: { byTimeline: [{ timeline: 'spin', keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] }] } } },
+            ],
+        }));
+        const player = createSvgAnimationPlayer({ document: json as PxDocument, container: box });
+        vi.advanceTimersByTime(500);
+        expect(Number(box.querySelector('#dot, [id$="dot"]')?.getAttribute('opacity') ?? box.querySelectorAll('rect')[1]?.getAttribute('opacity'))).toBeGreaterThan(0.2);
+        player.variables.set('step', 3);
+        nextFrame();
+        expect(Number(box.querySelectorAll('rect')[0]?.getAttribute('width'))).toBeCloseTo(400, 0);
+        player.destroy();
+    });
+});

@@ -3218,6 +3218,12 @@
             "delay": {
               "type": "number"
             },
+            "currentTime": {
+              "type": "number"
+            },
+            "smoothing": {
+              "type": "number"
+            },
             "iterations": {
               "anyOf": [
                 {
@@ -3477,6 +3483,18 @@
                     "scrolled"
                   ],
                   "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "scrolledBy": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "scrolledBy"
+                  ],
+                  "additionalProperties": false
                 }
               ]
             },
@@ -3522,7 +3540,14 @@
               "type": "number"
             },
             "iterations": {
-              "type": "number"
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "const": "infinite"
+                }
+              ]
             },
             "engine": {
               "enum": [
@@ -3658,6 +3683,16 @@
               },
               "defaultSource": {
                 "type": "string"
+              },
+              "tellPage": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "const": "everyFrame"
+                  }
+                ]
               }
             },
             "required": [

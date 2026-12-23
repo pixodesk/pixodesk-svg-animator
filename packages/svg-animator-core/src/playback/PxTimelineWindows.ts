@@ -29,6 +29,8 @@ export interface PxTimelineInfo {
     readonly isDefault: boolean;
     readonly timeline: Record<string, unknown>;
     readonly scroll: boolean;
+    /** A time timeline with a `currentTime` (1.53): that moves its playhead — no clock, no trigger, no flow step; it always runs. */
+    readonly driven: boolean;
     readonly windowStart: number;
     readonly windowEnd: number;
 }
@@ -69,19 +71,34 @@ export function timelinesOf(doc: PxDocument): Array<PxTimelineInfo> {
         const id = typeof timeline.name === 'string' && timeline.name !== PX_DEFAULT_TIMELINE ? timeline.name : undefined;
         if (id === undefined ? hasDefault : out.some(t => t.id === id)) continue;   // the first wins (PX1116)
         const scroll = timeline.type === 'scroll';
+        const driven = !scroll && timeline.currentTime !== undefined;
         const index = out.length;
         // the one with no name — or the file's only one, named or not (1.40): plain keyframes are its
         if (id === undefined || records.length === 1) {
             hasDefault = true;
             const start = view?.inTime ?? 0;
-            out.push({ index, id, name: id ?? PX_DEFAULT_TIMELINE, stepId: id ?? PX_DEFAULT_ID, isDefault: true, timeline, scroll, windowStart: start, windowEnd: start + (view?.duration ?? PX_DEFAULT_DURATION_MS) });
+            out.push({ index, id, name: id ?? PX_DEFAULT_TIMELINE, stepId: id ?? PX_DEFAULT_ID, isDefault: true, timeline, scroll, driven, windowStart: start, windowEnd: start + (view?.duration ?? PX_DEFAULT_DURATION_MS) });
             continue;
         }
         const start = typeof timeline.inTime === 'number' ? timeline.inTime : 0;
         const end = typeof timeline.outTime === 'number' ? timeline.outTime : maxTrackTimeOf(doc, id) ?? start + PX_DEFAULT_DURATION_MS;
-        out.push({ index, id, name: id, stepId: id, isDefault: false, timeline, scroll, windowStart: start, windowEnd: Math.max(start, end) });
+        out.push({ index, id, name: id, stepId: id, isDefault: false, timeline, scroll, driven, windowStart: start, windowEnd: Math.max(start, end) });
     }
     return out;
+}
+
+/** Where a timeline its `currentTime` moves stands (1.53): `value` (content ms; none — its own `currentTime`, a number
+ *  once resolved) clamped to the window, as the playhead's ms (from the window's start); `undefined` when it is no number.
+ *  @internal */
+export function drivenPlayheadMs(t: Pick<PxTimelineInfo, 'timeline' | 'windowStart' | 'windowEnd'>, value: unknown = t.timeline.currentTime): number | undefined {
+    if (typeof value !== 'number' || !Number.isFinite(value)) return undefined;
+    return Math.min(Math.max(value, t.windowStart), t.windowEnd) - t.windowStart;
+}
+
+/** A timeline's `smoothing` when its `currentTime` moves it (1.53), ms — 0: at once. @internal */
+export function drivenSmoothingMs(t: Pick<PxTimelineInfo, 'timeline'>): number {
+    const v = t.timeline.smoothing;
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0;
 }
 
 /** The ids of the timelines some attribute rides — a `byTimeline` track on a node or in a shared animation. @internal */

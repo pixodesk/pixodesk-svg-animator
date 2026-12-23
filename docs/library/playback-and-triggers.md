@@ -137,7 +137,7 @@ answers one question — who moves the playhead:
 <!-- px-check schema PxTimelineSchema values=type -->
 | `timeline.type` | The playhead follows… |
 |---|---|
-| `time` (default — may be omitted) | the player's clock — something *starts* a playback (the `actions` list), and it has the playback dynamics below |
+| `time` (default — may be omitted) | the player's clock — something *starts* a playback (the `actions` list), and it has the playback dynamics below; with a `currentTime` (1.53), a variable instead — [A timeline moved by a variable](#a-timeline-moved-by-a-variable) |
 | `scroll` | the scrolling — an element on its way across the screen, or how far the page or a box is scrolled — [Following the scroll](#following-the-scroll) |
 
 Each type carries only the fields that mean something for it — a scroll timeline has no
@@ -164,6 +164,29 @@ list, the [flows](#flows--named-steps-of-the-animation) and the lookup tables (`
 | `delay` | ms | `0` | waited whenever a playback starts from the beginning — every `timeline.start`, a `timeline.play` from rest — never on a resume from a paused position. Scaled by the speed as WAAPI's `delay` is: at `playbackSpeed: 2` a `delay: 500` waits 250 ms. A **negative** value skips ahead instead: `-500` starts right away from the frame at 0.5 s |
 | `iterations` | number · `"infinite"` | `1` | how many times the whole timeline repeats |
 | `iterationDirection` | `normal` · `reverse` · `alternate` · `alternateReverse` | `normal` | each iteration's direction; `alternate` ping-pongs on every other iteration. `reverse` applies to a single pass too — still one iteration |
+| `currentTime` | content ms · a formula | — | where the playhead stands (1.53) — [A timeline moved by a variable](#a-timeline-moved-by-a-variable) |
+| `smoothing` | ms | `0` | how long the playhead takes to catch up with a new `currentTime` (1.53); `0`: at once |
+
+### A timeline moved by a variable
+
+`currentTime` (1.53) says where a time timeline's playhead stands, in content ms — a number holds that frame, a
+[formula](variables.md) follows its variables as they change. A step indicator whose bar moves to the step the
+page is on:
+
+```json
+"timelines": [ { "name": "bar", "outTime": 1200, "currentTime": "=step * 400", "smoothing": 300 } ]
+```
+
+<!-- px-check off the rules of one key, in words -->
+| What | How |
+|---|---|
+| a change of what the formula reads | the playhead goes there, live — never a rebuild; `smoothing` (ms) lets it catch up instead of jumping |
+| a value outside the window | clamped to `inTime` … `outTime` |
+| the clock | none: no trigger, no `playByDefault`, no flow step starts it; it always runs, beside whatever else plays |
+| the clock's keys | not read — `playbackSpeed`, `delay`, `iterations`, `iterationDirection`, `whenStopped`, `jumpTransition`, `whenOutOfView`, `whenFinished`, `inViewThreshold`, `inViewDebounce`, `segments` (`validateDocument` and the player say so: `timelineIssue` `clockKeyNotRead`) |
+| a flow's step on it | not read (`stepOnDrivenTimeline`) |
+| the page's handle | `player.getTimeline('bar')`: the seeks act (the next change moves it again); the buttons, the speed and `playSegment` are ignored with [PX1510](../diagnostics.md#the-props-a-component-was-given); the reads answer |
+| a formula reading what changes on every frame | refused, as for `delay` and `playbackSpeed` (`player.pointer…`, `player.timeline.…`) |
 
 **Per-property loops vs `iterations`.** There are two kinds of repetition, and they work at
 different levels. `iterations` repeats the **whole document** — every element, from the first
@@ -1195,6 +1218,8 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | `attributeSplit` | one attribute is moved by two flows. A node's transform parts in `animate` (translate, rotate, scale, skew, origin) count as one attribute; the parts of `effects.transformBy` play apart, so each is its own, named `transformBy.translate`, `transformBy.rotate` and so on | the first wins |
 | `keyframesWithoutDefault` | plain `keyframes` in a file whose timelines all have a name | they are no timeline's: not played |
 | `unnamedAmongSeveral` | a timeline with no name in a file with several — with several, every timeline has a name | it plays, as the default one: plain `keyframes` and what names no timeline are its |
+| `stepOnDrivenTimeline` | a step on a timeline its `currentTime` moves (1.53) | not read — the variables move it, no step plays it |
+| `clockKeyNotRead` | a key of the clock (`playbackSpeed`, `delay`, `iterations`, …) on a timeline its `currentTime` moves (1.53) | not read |
 
 ### Accepted limits
 

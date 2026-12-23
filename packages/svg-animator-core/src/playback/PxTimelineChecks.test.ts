@@ -185,3 +185,19 @@ describe('timeline checks', () => {
         expect(unnamed(one)).toEqual([]);
     });
 });
+
+describe('a timeline its currentTime moves (1.53)', () => {
+    it('the clock\'s keys on it and a flow\'s step on it are reported — not read', () => {
+        const json: unknown = JSON.parse(JSON.stringify({
+            type: 'svg', viewBox: '0 0 10 10',
+            animator: {
+                timelines: [{ name: 'bar', currentTime: 400, iterations: 3, playbackSpeed: 2, segments: [] }, { name: 'spin' }],
+                flows: [{ name: 'F', steps: [{ name: 'a', timeline: 'bar' }, { name: 'b', timeline: 'spin' }] }],
+            },
+            children: [],
+        }));
+        const issues = timelineIssues(json as PxDocument);
+        expect(issues.filter(i => i.kind === PxTimelineIssueKind.clockKeyNotRead).map(i => [i.key, i.id])).toEqual([['playbackSpeed', 'bar'], ['iterations', 'bar']]);
+        expect(issues.filter(i => i.kind === PxTimelineIssueKind.stepOnDrivenTimeline).map(i => [i.id, i.at])).toEqual([['bar', expect.stringContaining('a')]]);
+    });
+});

@@ -98,6 +98,7 @@ A code is permanent: numbers are never reused, and a retired one stays listed.
 | <a id="px1507"></a>**1507** | A name in the `story`, `flows` or `timelines` option or prop — or of `playStory` / `playFlows` / `playTimelines` (1.35; `story` 1.47) — that the file does not have (2026-11-22) — ignored. The lists hold names (1.36: the timeline with no name is not listed — `getTimeline()`). | the list (`story`, `flows` or `timelines`) · the name |
 | <a id="px1508"></a>**1508** | A flow's handle (`player.getFlow(name)`, `player.flow`) was moved — `goTo`, `next`, `previous` — while that flow does not play (1.35): nothing happens. `player.playFlows([name])` plays it. | the call · the flow |
 | <a id="px1509"></a>**1509** | `playSegment` — the call, or the action `timeline.playSegment` — names a segment the timeline does not have (1.35): nothing happens. | the timeline · the segment |
+| <a id="px1510"></a>**1510** | A button (`start()`, `play()`, `stop()`, `pause()`, `resume()`), the speed (`setSpeed()`, `setDurationAtSpeed()`) or `playSegment()` on a timeline its `currentTime` moves (1.53) — ignored: its variables own the playhead. The seeks act (the next change of its variables moves it again); the reads answer. | the call · the timeline |
 
 ## React Native
 

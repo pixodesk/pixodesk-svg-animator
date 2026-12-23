@@ -1546,5 +1546,15 @@
   ],
   "removed": [],
   "note": "PXS51 — 1.51 → 1.52 (2026-12-23): a scroll timeline may repeat every so many px — `\"lastFrameWhen\": { \"scrolledBy\": 1300 }`: one pass per 1300 px of scrolling after the first frame, whatever the page's size; with `\"iterations\": \"infinite\"` without end, forwards and backwards from the first frame. A variable may tell the page — `\"tellPage\": true` (at most ten times a second) or `\"everyFrame\"`: its value is written as `data-px-var--<name>` on the animation's element, given to `onVariableChange` and `player.variables.get()`. A clock timeline's `delay` and `playbackSpeed` may be a formula (`\"=random(-4800, 0)\"`), worked out when the player is built. A new predefined variable, `player.place`: where the animation's box stands on the page. Up from 1.51: nothing to convert. Down to 1.51: `tellPage` dropped; each timeline formula written as its value with the defaults; refused when a last frame is a distance, a scroll timeline repeats without end, or a formula reads `player.place`."
+ },
+ {
+  "version": "1.53",
+  "date": "2026-12-23",
+  "added": [
+   "animator.timelines[]|time.currentTime",
+   "animator.timelines[]|time.smoothing"
+  ],
+  "removed": [],
+  "note": "PXS52 — 1.52 → 1.53 (2026-12-23): a time timeline may say where its playhead stands — `\"currentTime\": \"=step * 400\"` (content ms; a number holds that frame). A formula follows its variables as they change, live; `\"smoothing\": 300` (ms) lets the playhead catch up instead of jumping. Clamped to the timeline's window. Such a timeline always runs and no clock moves it: no trigger or flow step starts it, and the clock's keys (`playbackSpeed`, `delay`, `iterations`, …) are not read. Up from 1.52: nothing to convert. Down to 1.52: refused when a time timeline has a `currentTime`; a lone `smoothing` dropped."
  }
 ]
