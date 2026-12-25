@@ -36,7 +36,7 @@ function doc(actions: PxActions): PxDocument {
 
 const at = (step: string) => ({ flow: 'f', step });
 const set = (variable: string, value: string | number | boolean, rest: Partial<Entry> = {}): Entry =>
-    ({ name: 'variable.set', with: { variable, value }, triggers: [{ event: 'click' }], ...rest });
+    ({ name: 'variable.set', with: { variable, value }, triggers: [{ event: 'click' }], ...rest } as Entry);
 const click = (selector = 'svg'): void => { document.querySelector(selector)?.dispatchEvent(new MouseEvent('click', { bubbles: true })); };
 
 describe('variable.set (1.49)', () => {

@@ -78,13 +78,13 @@ describe('the mix as pieces equals the window the player plays', () => {
         });
         const animations = window.animator?.definitions?.animations ?? {};
         const channel = Object.values(animations)[0]?.width;
-        const keyframes = channel && 'keyframes' in channel ? channel.keyframes : [];
+        const keyframes = (channel && 'keyframes' in channel ? channel.keyframes : []) ?? [];
         expect(keyframes.length).toBeGreaterThan(10);
         const pass = { duration: 1000, iterations: 2, direction: 'alternate' as const };
         const localA = playbackToLocalMs(pass), localB = playbackToLocalMs(pass);
         const weight = windowWeightOf(400, easing);
         for (const kf of keyframes) {
-            const w = kf.time;
+            const w = kf.time ?? 0;
             const valueA = interpolateNum(0, 100, localA(1250 + w) / 1000);
             const valueB = interpolateNum(200, 300, localB(200 + w) / 1000);
             const expected = windowValueOf(valueA, valueB, weight(w), PxSameAttribute.mixed, interpolateNum);
@@ -103,7 +103,7 @@ describe('the mix as pieces equals the window the player plays', () => {
         const b = docOf(200, 300);
         const window = flowWindowDocumentOf(base, { durationMs: 400, leaving: [{ doc: still, atMs: 0, rate: 1 }], entering: [{ doc: b, atMs: 0, rate: 0 }], sameAttribute: PxSameAttribute.mixed });
         const channel = Object.values(window.animator?.definitions?.animations ?? {})[0]?.width;
-        const keyframes = channel && 'keyframes' in channel ? channel.keyframes : [];
+        const keyframes = (channel && 'keyframes' in channel ? channel.keyframes : []) ?? [];
         expect([Number(keyframes[0]?.value), Number(keyframes[keyframes.length - 1]?.value)]).toEqual([50, 200]);
     });
 });

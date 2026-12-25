@@ -181,7 +181,7 @@ describe('variables on the web player', () => {
             }],
         }));
         const player = createSvgAnimationPlayer({ document: json as PxDocument, container: box });
-        const transforms = (): Array<string | null> => [...box.querySelectorAll('g')].map(g => g.getAttribute('transform'));
+        const transforms = (): Array<string | null> => Array.from(box.querySelectorAll('g')).map(g => g.getAttribute('transform'));
         expect(transforms()).toContain('rotate(20)');
         expect(transforms()).toContain('translate(5,6)');
         expect(transforms()).toContain('translate(-5,-6)');
