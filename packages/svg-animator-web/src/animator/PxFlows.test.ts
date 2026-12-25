@@ -25,7 +25,7 @@ const createSvgAnimationPlayer: typeof createPlayer = (options) => {
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 /** What a step does at its end, as the test writes it on the step: an entry of `actions` without its triggers and `when`. */
 type AtEnd = DistributiveOmit<PxActionEntry, 'triggers' | 'when'>;
-type TestStep = Partial<Omit<PxTimelineSegment, 'name' | 'whenFinished'>> & { whenFinished?: PxTimelineSegment['whenFinished'] | AtEnd };
+type TestStep = Partial<Omit<PxTimelineSegment, 'name'>> & { whenFinished?: AtEnd };
 function doc(byName: Record<string, TestStep>, actions: PxActions = [{ name: 'timeline.start', triggers: [{ event: 'load' }] }]): PxDocument {
     const atEnd: PxActions = [];
     const segments: Array<PxTimelineSegment> = [];
@@ -35,7 +35,7 @@ function doc(byName: Record<string, TestStep>, actions: PxActions = [{ name: 'ti
         return { name, segment: name };
     };
     const steps: Array<PxFlowStep> = Object.entries(byName).map(([name, { whenFinished, ...options }]) => {
-        if (whenFinished === undefined || typeof whenFinished === 'string') return stepOf(name, whenFinished === undefined ? options : { ...options, whenFinished });
+        if (whenFinished === undefined) return stepOf(name, options);
         atEnd.push({ ...whenFinished, triggers: [{ event: PxStepEvent.finished }], when: { flowStep: { flow: 'f', step: name } } });
         return stepOf(name, options);
     });

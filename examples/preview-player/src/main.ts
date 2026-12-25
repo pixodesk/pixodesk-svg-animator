@@ -1,5 +1,5 @@
 import './style.css';
-import { type PxActionsInput, type PxDocument, type PxTimelineOptions, type PxActionTriggers } from '@pixodesk/svg-animator-web';
+import { type PxActions, type PxDocument, type PxTimelineOptions } from '@pixodesk/svg-animator-web';
 import {
   getAnimatorConfig,
   isPxDocument,
@@ -7,9 +7,8 @@ import {
   PxTriggerEvent,
   type PxInfer,
   type PxTimeTimelineSchema,
-  type PxTriggerEvents,
 } from '@pixodesk/svg-animator-core';
-import { allowedTriggerEvents, resolveGate, resolveTriggers, type PxResolvedTriggers } from '@pixodesk/svg-animator-core/engine';
+import { actionRulesOf, allowedTriggerEvents, resolveGate, resolveTriggers, type PxResolvedTriggers } from '@pixodesk/svg-animator-core/engine';
 import { PxTriggerList } from '@pixodesk/svg-animator-core';
 
 import { createWebPlayer } from './players/web';
@@ -80,8 +79,9 @@ type TimeTimeline = PxInfer<typeof PxTimeTimelineSchema>;
 
 /** The trigger lists, with the editor's labels — typed by the resolved lists' own keys.
  *  No `resumePlayback`: the player derives it from these four. */
-/** Each list: its wire name (`key`, the `actionTriggers` key — `"timeline.start"` …) and its field in the resolved view. */
-const TRIGGER_LISTS: Array<{ key: PxTriggerList; field: keyof PxResolvedTriggers; label: string }> = [
+/** Each list: its action (`key`, the `name` of an `actions` entry — `"timeline.start"` …) and its field in the resolved view. */
+type TriggerField = keyof Pick<PxResolvedTriggers, 'startPlayback' | 'playPlayback' | 'stopPlayback' | 'pausePlayback'>;
+const TRIGGER_LISTS: Array<{ key: PxTriggerList; field: TriggerField; label: string }> = [
   { key: PxTriggerList.startPlayback, field: 'startPlayback', label: 'Start on' },
   { key: PxTriggerList.playPlayback, field: 'playPlayback', label: 'Play on' },
   { key: PxTriggerList.stopPlayback, field: 'stopPlayback', label: 'Stop on' },
@@ -129,11 +129,9 @@ function selectedOutOfViewBehavior(): PxOutOfViewBehavior {
   return OUT_OF_VIEW_BEHAVIORS.find((a) => a === selOutOfView.value) ?? PxOutOfViewBehavior.pause;
 }
 
-/** The events ticked under one list — one as the string, several as the array, none = absent:
- *  the file's own spelling. */
-function tickedEvents(key: PxTriggerList): PxTriggerEvents | undefined {
-  const on = (listCheckboxes.get(key) ?? []).filter((b) => b.input.checked).map((b) => b.event);
-  return on.length === 0 ? undefined : on.length === 1 ? on[0] : on;
+/** The events ticked under one list. */
+function tickedEvents(key: PxTriggerList): Array<PxTriggerEvent> {
+  return (listCheckboxes.get(key) ?? []).filter((b) => b.input.checked).map((b) => b.event);
 }
 
 // -- Theme (persisted in localStorage) ---------------------------------------
@@ -252,40 +250,36 @@ function setControlsEnabled(enabled: boolean): void {
   rateSel.disabled = !enabled || currentKind !== 'web';
 }
 
-/** The triggers option handed to the player: `undefined` = programmatic (transport owns
- *  start); `'file'` = the document's own triggers; a config = the user's custom triggers —
- *  the WHOLE block, from the four lists of checkboxes. */
-function currentTriggerOption(): PlayerOptions['actionTriggers'] {
+/** The actions option handed to the player: `undefined` = programmatic (transport owns
+ *  start); `'file'` = the document's own actions; a list = the user's custom triggers —
+ *  the WHOLE list, one entry per list of checkboxes with an event ticked. */
+function currentActions(): PlayerOptions['actions'] {
   if (!useTrigger) return undefined;
   if (useFileConfig) return 'file';
   // The four lists say which events start, play, stop and pause it; the player derives what resumes it.
-  const actionTriggers: PxActionTriggers = {};
+  const actions: PxActions = [];
   for (const { key } of TRIGGER_LISTS) {
     const events = tickedEvents(key);
-    if (events !== undefined) actionTriggers[key] = events;
+    if (events.length) actions.push({ name: key, triggers: events.map((event) => ({ event })) });
   }
-  return actionTriggers;
+  return actions;
 }
 
 /** The timeline merge for this mount: the Loop picker's `iterations`, and — with custom
- *  triggers — the gate's two visibility numbers (timeline keys), only while there IS a gate.
+ *  triggers — the visibility gate: what happens out of view, and its two numbers while there IS a gate.
  *  `undefined` = the document's own values. */
 function currentTimelineOverride(): PxTimelineOptions | undefined {
-  const override: Pick<TimeTimeline, 'iterations' | 'inViewThreshold' | 'inViewDebounce'> = {};
+  const override: Pick<TimeTimeline, 'iterations' | 'whenOutOfView' | 'inViewThreshold' | 'inViewDebounce'> = {};
   const iterations = loopModeToIterations(currentLoop);
   if (iterations !== undefined) override.iterations = iterations;
-  if (useTrigger && !useFileConfig && selectedOutOfViewBehavior() !== PxOutOfViewBehavior.continue) {
-    override.inViewThreshold = Number(inpThreshold.value);
-    override.inViewDebounce = Number(inpDebounce.value);
+  if (useTrigger && !useFileConfig) {
+    override.whenOutOfView = selectedOutOfViewBehavior();
+    if (override.whenOutOfView !== PxOutOfViewBehavior.continue) {
+      override.inViewThreshold = Number(inpThreshold.value);
+      override.inViewDebounce = Number(inpDebounce.value);
+    }
   }
   return Object.keys(override).length ? override : undefined;
-}
-
-/** The actions block for this mount: with custom triggers, the gate's `outOfView` behavior — a replacement,
- *  so the stop reads its default. `undefined` = the document's own actions. */
-function currentActionsOverride(): PxActionsInput | undefined {
-  if (!useTrigger || useFileConfig) return undefined;
-  return { outOfView: { behavior: selectedOutOfViewBehavior() } };
 }
 
 /** Sync the trigger config panel — visibility, disabled state, and (when reading from the
@@ -297,9 +291,9 @@ function syncTriggerUi(): void {
 
   if (useFileConfig) {
     // Show the file's config, read-only. `resolveTriggers` spells out what the file means:
-    // every list an array of the events it may name; an absent block, like an empty one, lists nothing.
+    // every list an array of the events it may name; absent actions, like an empty list, name nothing.
     const cfg = currentDoc ? getAnimatorConfig(currentDoc) : undefined;
-    const lists = resolveTriggers(cfg?.actionTriggers);
+    const lists = resolveTriggers(cfg?.actionRules);
     for (const { key, field } of TRIGGER_LISTS) {
       for (const { event, input } of listCheckboxes.get(key) ?? []) input.checked = lists[field].includes(event);
     }
@@ -340,10 +334,10 @@ const USER_ACTION_HINTS = {
 type UserAction = keyof typeof USER_ACTION_HINTS;
 
 function userActionForTrigger(
-  actionTriggers: PxActionTriggers | undefined,
+  triggers: PxResolvedTriggers,
   outOfView: PxOutOfViewBehavior | undefined,
 ): UserAction | undefined {
-  const { startPlayback, playPlayback } = resolveTriggers(actionTriggers);
+  const { startPlayback, playPlayback } = triggers;
   const starts = [...startPlayback, ...playPlayback];   // `timeline.start` and `timeline.play` both get it going
   if (starts.includes(PxTriggerEvent.hoverIn)) return 'hover';
   if (starts.includes(PxTriggerEvent.click)) return 'click';
@@ -353,20 +347,20 @@ function userActionForTrigger(
 }
 
 /** The triggers and gate actually driving the mounted player — the file's, or the custom config. */
-function effectiveTriggerAndGate(): { actionTriggers: PxActionTriggers | undefined; outOfView: PxOutOfViewBehavior | undefined } {
-  const option = currentTriggerOption();
+function effectiveTriggerAndGate(): { triggers: PxResolvedTriggers; outOfView: PxOutOfViewBehavior | undefined } {
+  const option = currentActions();
   if (option === 'file') {
     const cfg = currentDoc ? getAnimatorConfig(currentDoc) : undefined;
-    return { actionTriggers: cfg?.actionTriggers, outOfView: resolveGate(cfg).outOfView };
+    return { triggers: resolveTriggers(cfg?.actionRules), outOfView: resolveGate(cfg).outOfView };
   }
-  return { actionTriggers: option, outOfView: option ? selectedOutOfViewBehavior() : undefined };
+  return { triggers: resolveTriggers(actionRulesOf(option)), outOfView: option ? selectedOutOfViewBehavior() : undefined };
 }
 
 /** Shown while a trigger-driven animation sits still — not over a running one, and not after a
  *  play-once playback has ended. With the transport in charge there is nothing to say. */
 function syncHint(): void {
-  const { actionTriggers, outOfView } = effectiveTriggerAndGate();
-  const action = useTrigger && handle ? userActionForTrigger(actionTriggers, outOfView) : undefined;
+  const { triggers, outOfView } = effectiveTriggerAndGate();
+  const action = useTrigger && handle ? userActionForTrigger(triggers, outOfView) : undefined;
   const t = handle?.getCurrentTime() ?? 0;
   const finished = currentLoop === 'no-loop' || (currentLoop === 'auto' && !documentLoops()) ? t >= duration : false;
   const show = !!action && !!handle && !handle.isPlaying() && !finished;
@@ -423,8 +417,7 @@ function remount(): void {
   try {
     handle = factories[currentKind](mount, currentDoc, {
       timelineOptions: currentTimelineOverride(),
-      actions: currentActionsOverride(),
-      actionTriggers: currentTriggerOption(),
+      actions: currentActions(),
     });
   } catch (err) {
     showError(`Failed to mount ${currentKind} player: ${String(err)}`);
@@ -441,12 +434,11 @@ function remount(): void {
 function loadDocument(doc: PxDocument, sourceLabel: string): void {
   currentDoc = doc;
   filenameEl.textContent = sourceLabel;
-  // Auto-detect the trigger mode from the loaded file: a triggers block that lists an event
-  // turns "Use trigger" ON and reads its config from the file; an EMPTY block (or no triggers
+  // Auto-detect the trigger mode from the loaded file: actions that name an event turn
+  // "Use trigger" ON and read its config from the file; an EMPTY list (or no actions
   // at all) leaves it OFF so the transport buttons drive playback.
-  const fileTriggers = getAnimatorConfig(doc)?.actionTriggers;
-  const lists = resolveTriggers(fileTriggers);
-  useTrigger = !!fileTriggers && TRIGGER_LISTS.some(({ field }) => lists[field].length > 0);
+  const lists = resolveTriggers(getAnimatorConfig(doc)?.actionRules);
+  useTrigger = TRIGGER_LISTS.some(({ field }) => lists[field].length > 0);
   useFileConfig = true;
   remount();
 }

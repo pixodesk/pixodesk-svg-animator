@@ -25,10 +25,8 @@ const EASE_IN: [number, number, number, number] = [0.33, 0.67, 0.67, 1];
 const bouncingBall: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timeline: {
-            outTime: 1400, iterations: 'infinite',
-actions: { outOfView: 'continue' },
-        }, actionTriggers: { 'timeline.start': 'load' },
+        timelines: [{ outTime: 1400, iterations: 'infinite', whenOutOfView: 'continue' }],
+        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         { type: 'line', x1: 20, y1: 250, x2: 280, y2: 250, stroke: '#ffffff33', 'stroke-width': 2 },
@@ -167,10 +165,8 @@ function shiftedLetters() {
 const textAlongPath: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timeline: {
-            outTime: TEXT_DURATION, iterations: 'infinite',
-actions: { outOfView: 'continue' },
-        }, actionTriggers: { 'timeline.start': 'load' },
+        timelines: [{ outTime: TEXT_DURATION, iterations: 'infinite', whenOutOfView: 'continue' }],
+        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {
@@ -196,10 +192,8 @@ actions: { outOfView: 'continue' },
 const strokeTrim: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timeline: {
-            outTime: 2600, iterations: 'infinite',
-actions: { outOfView: 'continue' },
-        }, actionTriggers: { 'timeline.start': 'load' },
+        timelines: [{ outTime: 2600, iterations: 'infinite', whenOutOfView: 'continue' }],
+        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         // Faint full path underneath so the trim is obvious.
@@ -247,10 +241,8 @@ actions: { outOfView: 'continue' },
 const repeater: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timeline: {
-            outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate',
-actions: { outOfView: 'continue' },
-        }, actionTriggers: { 'timeline.start': 'load' },
+        timelines: [{ outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate', whenOutOfView: 'continue' }],
+        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {
@@ -292,10 +284,8 @@ actions: { outOfView: 'continue' },
 const gradient: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timeline: {
-            outTime: 3000, iterations: 'infinite', iterationDirection: 'alternate',
-actions: { outOfView: 'continue' },
-        }, actionTriggers: { 'timeline.start': 'load' },
+        timelines: [{ outTime: 3000, iterations: 'infinite', iterationDirection: 'alternate', whenOutOfView: 'continue' }],
+        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {
@@ -334,10 +324,8 @@ actions: { outOfView: 'continue' },
 const morph: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timeline: {
-            outTime: 2400, iterations: 'infinite', iterationDirection: 'alternate',
-actions: { outOfView: 'continue' },
-        }, actionTriggers: { 'timeline.start': 'load' },
+        timelines: [{ outTime: 2400, iterations: 'infinite', iterationDirection: 'alternate', whenOutOfView: 'continue' }],
+        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {

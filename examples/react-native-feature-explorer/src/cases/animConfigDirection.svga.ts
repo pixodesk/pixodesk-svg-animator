@@ -10,18 +10,23 @@ export const animConfigDirection: SvgaCaseJson = {
     "fill": "none",
     "viewBox": "0 0 200 200",
     "animator": {
-        "timeline": {
-            "mode": "auto",
-            "outTime": 1000,
-            "actions": {
-                "outOfView": {
-                    "behavior": "continue"
-                }
-            },
-            "iterationDirection": "alternate"
-        }, "actionTriggers": {
-                "timeline.start": "load"
+        "timelines": [
+            {
+                "outTime": 1000,
+                "iterationDirection": "alternate",
+                "whenOutOfView": "continue"
             }
+        ],
+        "actions": [
+            {
+                "name": "timeline.start",
+                "triggers": [
+                    {
+                        "event": "load"
+                    }
+                ]
+            }
+        ]
     },
     "children": [
         {

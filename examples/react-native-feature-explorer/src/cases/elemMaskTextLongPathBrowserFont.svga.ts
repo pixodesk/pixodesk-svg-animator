@@ -46,18 +46,23 @@ export const elemMaskTextLongPathBrowserFont: SvgaCaseJson = {
                 }
             }
         },
-        "timeline": {
-            "mode": "auto",
-            "outTime": 1000,
-            "actions": {
-                "outOfView": {
-                    "behavior": "continue"
-                }
-            },
-            "iterationDirection": "normal"
-        }, "actionTriggers": {
-                "timeline.start": "load"
+        "timelines": [
+            {
+                "outTime": 1000,
+                "iterationDirection": "normal",
+                "whenOutOfView": "continue"
             }
+        ],
+        "actions": [
+            {
+                "name": "timeline.start",
+                "triggers": [
+                    {
+                        "event": "load"
+                    }
+                ]
+            }
+        ]
     },
     "children": [
         {

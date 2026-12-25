@@ -29,7 +29,8 @@ const staticDoc: PxDocument = {
 const animatedDoc: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timeline: { outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate', actions: { outOfView: 'continue' } }, actionTriggers: { 'timeline.start': 'load' },
+        timelines: [{ outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate', whenOutOfView: 'continue' }],
+        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {
@@ -65,7 +66,10 @@ const animatedDoc: PxDocument = {
 /** Motion along a curved path with auto-orient — materialized by core sampling. */
 const motionPathDoc: PxDocument = {
     type: 'svg', viewBox: '0 0 300 200',
-    animator: { timeline: { outTime: 3000, iterations: 'infinite', actions: { outOfView: 'continue' } }, actionTriggers: { 'timeline.start': 'load' } },
+    animator: {
+        timelines: [{ outTime: 3000, iterations: 'infinite', whenOutOfView: 'continue' }],
+        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+    },
     children: [
         { type: 'path', d: 'M 30 150 C 100 30 200 30 270 150', stroke: '#0087ff44', 'stroke-width': 2, fill: 'none' },
         {

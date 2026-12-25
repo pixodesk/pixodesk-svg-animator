@@ -5,15 +5,20 @@
   "preserveAspectRatio": "xMidYMid meet",
   "fill": "none",
   "animator": {
-    "timeline": {
-      "outTime": 1500,
-      "actions": {
-        "outOfView": "continue"
-      },
-      "iterations": "infinite",
-      "iterationDirection": "alternate"}, "actionTriggers": {
-        "timeline.start": "load"
+    "timelines": [
+      {
+        "outTime": 1500,
+        "iterations": "infinite",
+        "iterationDirection": "alternate",
+        "whenOutOfView": "continue"
       }
+    ],
+    "actions": [
+      {
+        "name": "timeline.start",
+        "triggers": [{ "event": "load" }]
+      }
+    ]
   },
   "children": [
     {

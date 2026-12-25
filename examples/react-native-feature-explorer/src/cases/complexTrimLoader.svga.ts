@@ -10,18 +10,23 @@ export const complexTrimLoader: SvgaCaseJson = {
     "fill": "none",
     "viewBox": "0 0 420 420",
     "animator": {
-        "timeline": {
-            "mode": "auto",
-            "outTime": 3750,
-            "actions": {
-                "outOfView": {
-                    "behavior": "continue"
-                }
-            },
-            "iterationDirection": "normal"
-        }, "actionTriggers": {
-                "timeline.start": "load"
+        "timelines": [
+            {
+                "outTime": 3750,
+                "iterationDirection": "normal",
+                "whenOutOfView": "continue"
             }
+        ],
+        "actions": [
+            {
+                "name": "timeline.start",
+                "triggers": [
+                    {
+                        "event": "load"
+                    }
+                ]
+            }
+        ]
     },
     "meta": {
         "label": "Loader trim"

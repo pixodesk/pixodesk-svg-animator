@@ -22,8 +22,6 @@ export function createReactPlayer(
       // The Loop picker and the visibility gate, merged over the document's own timeline;
       // leaving it `undefined` (auto) keeps the document's own values.
       timelineOptions: opts?.timelineOptions,
-      // The gate's `outOfView` behavior — an actions block instead of the document's own.
-      actions: opts?.actions,
       // Trigger handling (programmatic / from-file / custom).
       ...controlOptionsFor(opts),
       style: { width: '100%', height: '100%' },

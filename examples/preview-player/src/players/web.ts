@@ -16,8 +16,6 @@ export function createWebPlayer(
     // `undefined` keeps the document's values — the same option the React and Vue
     // components take.
     timelineOptions: opts?.timelineOptions,
-    // The gate's `outOfView` behavior — an actions block instead of the document's own.
-    actions: opts?.actions,
   });
 
   return {

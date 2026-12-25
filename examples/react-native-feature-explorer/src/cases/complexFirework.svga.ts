@@ -10,18 +10,23 @@ export const complexFirework: SvgaCaseJson = {
     "fill": "none",
     "viewBox": "0 0 400 400",
     "animator": {
-        "timeline": {
-            "mode": "auto",
-            "outTime": 6250,
-            "actions": {
-                "outOfView": {
-                    "behavior": "continue"
-                }
-            },
-            "iterationDirection": "normal"
-        }, "actionTriggers": {
-                "timeline.start": "load"
+        "timelines": [
+            {
+                "outTime": 6250,
+                "iterationDirection": "normal",
+                "whenOutOfView": "continue"
             }
+        ],
+        "actions": [
+            {
+                "name": "timeline.start",
+                "triggers": [
+                    {
+                        "event": "load"
+                    }
+                ]
+            }
+        ]
     },
     "meta": {
         "label": "Firework"
