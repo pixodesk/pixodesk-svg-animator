@@ -122,9 +122,9 @@ core. In every mode but the default the file's own triggers are switched off
 **Action triggers** — the default: the document's `actions`, or the `actions` list you pass instead
 ([Triggers — WHEN it plays](./playback-and-triggers.md#triggers--when-it-plays)): `load` plays
 once enough of it is visible in the window; `click` is a tap — the component wraps the animation
-in a `Pressable` — read by the same state rule as on the web, so `timeline.play` and `timeline.pause` on `click`
-tap to play and tap again to pause, `timeline.start` and `timeline.stop` on `click` tap to play and tap again to
-stop, and `timeline.start` alone on `click` plays it from the start on every tap. There is no hover on a touch
+in a `Pressable` — read by the same state rule as on the web, so `flow.play` and `flow.pause` on `click`
+tap to play and tap again to pause, `flow.start` and `flow.stop` on `click` tap to play and tap again to
+stop, and `flow.start` alone on `click` plays it from the start on every tap. There is no hover on a touch
 screen, so `hoverIn` / `hoverOut` never fire.
 
 ```tsx
@@ -140,7 +140,7 @@ export function Intro() {
 the same shared rule as the React and Vue components (`resolveDeclarativePlayback` in core): a change of
 position presses one built-in button — `off` → `on` is `timeline.start()`, `on` → `paused` is `timeline.pause()`,
 `paused` → `on` is `timeline.resume()`, anything → `off` is `timeline.stop()` — and how a stop looks is
-the timeline's `whenStopped` — the file's, or `timelineOptions`
+the stream's `whenStopped` — the file's, or `timelineOptions`
 ([How a stop looks](./playback-and-triggers.md#how-a-stop-looks--whenstopped)). `playback="off"`
 performs the **stop** action (`whenStopped`: `jumpToStart`, `animateToStart`, `jumpToEnd`,
 `animateToEnd` or `animateToEndAndBack`) — it does not pause; freeze with `"paused"`. With the defaults a one-shot
@@ -193,8 +193,9 @@ export function Imperative() {
 }
 ```
 
-`PxAnimationPlayerHandle` is `{ playback, variables }` — `variables` is the document's variables, the same API
-as on the web ([Variables](./variables.md#react-native)); `playback` the same `PxTimelineControls` as the web player
+`PxAnimationPlayerHandle` has `timeline`, `flow` and `variables` — `variables` is the document's variables, the same API
+as on the web ([Variables](./variables.md#react-native)); `flow` the flow that plays, with its one stream
+([what React Native plays](#props)); `timeline` the same `PxTimelineControls` as the web player
 ([every member](./web-player.md#the-playback-api)): the five buttons `timeline.start()` (always from the start, in
 every state), `timeline.play()` (start, or carry on — a paused playback resumes, a picture on its way back turns
 around, nothing while playing), `timeline.stop()` (the configured stop, `whenStopped`),
@@ -205,7 +206,7 @@ time `timeline.getDuration()`, `timeline.getCurrentTime()`, `timeline.setCurrent
 `timeline.setCurrentProgress(p)`, `timeline.getCurrentIteration()`, `timeline.getTotalDuration()`, `timeline.getTotalTime()`, `timeline.setTotalTime(ms)`,
 `timeline.getTotalProgress()` — a seek while playing continues from there; in any other state the playback becomes
 `paused` at that frame, and `timeline.resume()` plays on from it. The buttons take no arguments: how a stop looks is
-the file's `actions`, the same as on the web. (Until 1.25 the methods sat flat on the handle, and `playOnce()`,
+the stream's `whenStopped`, the same as on the web. (Until 1.25 the methods sat flat on the handle, and `playOnce()`,
 `jumpToStart()` and `jumpToEnd()` existed — a one-iteration timeline and `start()`, `stop()` and
 `setCurrentProgress()` say the same.)
 
@@ -257,15 +258,13 @@ function SvgAnimationPlayer(props: SvgAnimationPlayerProps): ReactElement | null
 interface SvgAnimationPlayerProps {
     document: PxDocumentJson;             // required — the animation; a .json import passes as-is (inline only)
 
-    story?: string;                       // what runs: a story of the file (1.47) — React Native plays the first of
-                                          //   its flows and timelines (PX1605); with none of the three, the file's
-                                          //   playByDefault
-    flows?: Array<string>;                // …or those flows: React Native plays the first of them (PX1605)
+    flow?: string;                        // what runs: a flow of the file, by name (1.54) — React Native plays its
+                                          //   first stream (PX1605); with neither of the two, the file's playByDefault
     timelines?: Array<string>;            // …or those timelines, each whole and by itself — the first one only
 
     // Playback override — the same objects as React (Playback overrides below). `engine` and
     // `frameRate` inside `timelineOptions` are accepted but ignored: React Native always plays natively.
-    timelineOptions?: PxTimelineOptions;  // the timing of the default timeline, MERGED over the file's; a key left
+    timelineOptions?: PxTimelineOptions;  // the timing of the first timeline, MERGED over the file's; a key left
                                           //   out keeps the file's value — how a stop looks too: { whenStopped:
                                           //   'animateToStart' }, and what shows once finished: { whenFinished: … }
 
@@ -287,7 +286,7 @@ interface SvgAnimationPlayerProps {
     playerRef?: React.RefObject<PxAnimationPlayerHandle | null>;   // `{ timeline, flow, getTimeline, variables }` — the same
                                           //   `PxTimelineControls` as on the web, the same meanings: iteration time, `total…`
                                           //   for the playback, the `…AtSpeed` reads at the current speed, clamped seeks,
-                                          //   speed 0 rejected. The default timeline only: getTimeline() answers undefined
+                                          //   speed 0 rejected. What plays only: getTimeline() answers undefined
 
     // Variables — `PxVariablesOptions` minus `cssVariables` (no stylesheet here). A change compiles the document
     // again on the next frame; the playback keeps running
@@ -321,16 +320,17 @@ The package exports the component (`SvgAnimationPlayer`, also its default export
 `PxDocument` (a JSON import — [TypeScript](./installation.md#typescript)); nothing else.
 
 With none of the control props set, the file's own triggers drive it — a file saved with
-`{ "name": "timeline.start", "triggers": [{ "event": "load" }] }` plays on mount. React Native plays **one flow** — the first that
-runs (PX1605); its steps change at once (no transitions — a `transition` and a `jumpTransition` are not played),
-there is no `flowSteps` prop yet, and `getTimeline()` answers `undefined`.
+`{ "name": "flow.start", "triggers": [{ "event": "load" }] }` plays on mount. React Native plays **one stream** — the
+first of the flow that plays (PX1605); its steps change at once (no transitions — a `transition` and a `jumpTransition` are
+not played), there is no `flowSteps` prop yet, `getTimeline()` answers `undefined`, and `playFlow()` / `playTimelines()`
+only warn: the `flow` and `timelines` props say what runs.
 
 ### Playback overrides
 
 The same document can play differently on each screen. Two props, the same on every player
 ([Overriding from a player](./playback-and-triggers.md#overriding-from-a-player)), and the
 document you passed is never modified: `timelineOptions` carries corrections to the file's first
-timeline (`animator.timelines[0]`) — an object shaped like the file, `whenStopped` and `whenOutOfView` included;
+timeline (`animator.timelines[0]`) and to when it plays — a stream's settings, `whenStopped` and `whenOutOfView` among them;
 `actions` is the whole list of entries to use instead of the file's (`actionTriggers` until 1.29).
 
 Merge or replace — the one rule for the two:
@@ -351,8 +351,8 @@ Merge or replace — the one rule for the two:
 // These triggers instead of the file's: a tap plays, a second tap pauses
 <SvgAnimationPlayer document={animation}
   actions={[
-    { name: 'timeline.play', triggers: [{ event: 'click' }] },
-    { name: 'timeline.pause', triggers: [{ event: 'click' }] },
+    { name: 'flow.play', triggers: [{ event: 'click' }] },
+    { name: 'flow.pause', triggers: [{ event: 'click' }] },
   ]} />
 ```
 
@@ -515,7 +515,7 @@ not supported.
 | The gate: `whenOutOfView`, `inViewThreshold`, `inViewDebounce` | ✅ | visibility measured against the window every 200 ms — React Native has no `IntersectionObserver` |
 | Trigger events `hoverIn` / `hoverOut` | ❌ | no touch equivalent; will not be added |
 | `timeline.frameRate`, `timeline.engine` | ❌ | see [Differences from the React package](#differences-from-the-react-package) |
-| Several flows at once; transitions between steps (a flow action's `transition`); a jump's blend (`jumpTransition`); the `flowSteps` prop, `onFlowStepChange` | ❌ | one flow — the first that runs (PX1605); its steps change at once; `getTimeline()` answers `undefined`; `onFlowStepChange` is typed but not called yet ([Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation)) |
+| Several streams at once; transitions between steps (a flow action's `transition`); a jump's blend (`jumpTransition`); the `flowSteps` prop, `onFlowStepChange` | ❌ | one stream — the first of the flow that plays (PX1605); its steps change at once; `getTimeline()` answers `undefined`; `onFlowStepChange` is typed but not called yet ([Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation)) |
 | Following the scroll (`timeline.type: 'scroll'`) | ❌ | measure your `ScrollView` and pass the progress with `showAtProgress`, on a clock timeline — `timelineOptions={{ type: 'time' }}` for a file saved to follow the scroll ([Following the scroll](./playback-and-triggers.md#following-the-scroll)) |
 
 ## Monorepo setup

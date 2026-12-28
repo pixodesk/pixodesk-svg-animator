@@ -144,11 +144,14 @@ export interface PxFlowLegEvents {
 
 /** What a switch is built from. @internal */
 export interface PxFlowSwitchOptions<P extends PxFlowStepPlayer = PxFlowStepPlayer> {
-    /** The flow's name. */
+    /** The flow's name — a timeline that plays by itself: the timeline's. */
     readonly flow: string;
     readonly steps: ReadonlyArray<PxFlowSwitchStep>;
-    /** Builds step `index`'s playback. */
-    bind(index: number, events: PxFlowLegEvents): P;
+    /** Builds step `index`'s playback. `fromRest`: it is built to be started — it waits the stream's `delay`; not: the stream goes
+     *  to it from another step, at once (1.54). */
+    bind(index: number, events: PxFlowLegEvents, fromRest: boolean): P;
+    /** Whether the stream waits before it starts (`delay`) — a start then needs a playback built `fromRest`. */
+    readonly waits?: boolean;
     /** A step's length and speed — none: no window can be laid out (every change a cut, every jump at once). */
     stepInfo?(index: number): PxFlowStepInfo | undefined;
     /** Builds a window — none: every change a cut, every jump at once. */
@@ -276,19 +279,21 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
 
     // ── the leg that plays ──────────────────────────────────────────────────
     type Leg =
-        | { readonly kind: typeof PxFlowLegKind.step; readonly index: number; readonly player: P; readonly token: number }
+        | { readonly kind: typeof PxFlowLegKind.step; readonly index: number; readonly player: P; readonly token: number; readonly fromRest: boolean }
         | { readonly kind: typeof PxFlowLegKind.window; readonly request: PxFlowWindowRequest; readonly player: P; readonly token: number };
     let leg: Leg;
     const eventsOf = (my: number): PxFlowLegEvents => ({ onPlaybackFinish: () => legFinished(my), onPlaybackStop: () => legStopped(my) });
-    const buildStep = (i: number): P => {
+    const buildStep = (i: number, fromRest: boolean): P => {
         const my = ++token;
-        const player = o.bind(i, eventsOf(my));
-        leg = { kind: PxFlowLegKind.step, index: i, player, token: my };
+        const player = o.bind(i, eventsOf(my), fromRest);
+        leg = { kind: PxFlowLegKind.step, index: i, player, token: my, fromRest };
         if (pageSpeed !== undefined) player.timeline.setSpeed(pageSpeed);
         return player;
     };
     /** The current step's own playback is the leg. */
     const ownLeg = (): boolean => leg.kind === PxFlowLegKind.step && leg.index === index;
+    /** The leg that plays is the current step's, but built as gone to — a start would not wait the stream's delay. */
+    const needsRest = (): boolean => o.waits === true && leg.kind === PxFlowLegKind.step && !leg.fromRest;
     const stopWatching = (): void => { watching?.(); watching = null; };
     /** Watches each frame until `test` holds, then `then` — unless the leg changes first. */
     const watch = (test: () => boolean, then: () => void): void => {
@@ -308,7 +313,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         stopWatching();
         leg.player.destroy();
         const my = ++token;
-        const player = o.bindWindow ? o.bindWindow(request, eventsOf(my)) : o.bind(index, eventsOf(my));
+        const player = o.bindWindow ? o.bindWindow(request, eventsOf(my)) : o.bind(index, eventsOf(my), false);
         leg = { kind: PxFlowLegKind.window, request, player, token: my };
         player.playExecutor.startPlayback();
         o.onPlayingChange?.();
@@ -475,7 +480,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     const arrive = (to: number, atMs: number): void => {
         stopWatching();
         leg.player.destroy();
-        const player = buildStep(to);
+        const player = buildStep(to, false);
         change = null;
         player.playExecutor.startPlayback();
         if (atMs > EPS) player.playExecutor.seek(atMs);
@@ -583,15 +588,16 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         ask(() => (move ? flowStepIndexAfter(index, n, move, entry) : undefined), transition, pending);
     };
 
-    /** No change any more: the current step's playback, built if it does not play — what a start or a stop acts on. */
-    const settle = (): void => {
+    /** No change any more: the current step's playback, built if it does not play — what a start or a stop acts on. `anew`: built
+     *  again even so, to be started. */
+    const settle = (anew = false): void => {
         endJump();
         stopWatching();
         change = null;
         queue = [];
-        if (!ownLeg()) {
+        if (anew || !ownLeg()) {
             leg.player.destroy();
-            buildStep(index);
+            buildStep(index, true);
             o.onPlayingChange?.();
         }
     };
@@ -605,7 +611,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         jumping = null;
         stopWatching();
         leg.player.destroy();
-        j.arrive(buildStep(index));
+        j.arrive(buildStep(index, true));
         o.onPlayingChange?.();
     }
     function endJump(): void { jumpDone(); restingFinished = false; }
@@ -665,7 +671,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     // the first leg, at rest: the initial step's playback
     {
         const my = ++token;
-        leg = { kind: PxFlowLegKind.step, index, player: o.bind(index, eventsOf(my)), token: my };
+        leg = { kind: PxFlowLegKind.step, index, player: o.bind(index, eventsOf(my), true), token: my, fromRest: true };
     }
     const forgetConditions = o.onConditionsChange?.(() => rereadOpenEnd());
 
@@ -682,13 +688,17 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     /** The state the playback is in — a jump's blend, a finish that jumped, else the leg's. */
     const stateNow = (): PxPlaybackState => (jumping ? jumping.state : restingFinished ? PxPlaybackState.finished : leg.player.playExecutor.state());
 
+    /** No playback, or one at its end — a play starts it anew. */
+    const isAtRest = (): boolean => { const st = stateNow(); return st === PxPlaybackState.off || st === PxPlaybackState.finished; };
+
     // while a jump blends the playback is already where it goes: the page reads the state it left (no target)
     const forwarded = forwardPlaybackControls(() => (jumping ? undefined : leg.player.timeline), (call, run) => {
         // the page's buttons go by the switch's rules too: a stop settles (B2) and may blend, a start settles; any write
         // ends a jump's blend first
         if (call === PxPlaybackWrite.stop) { stopPlayback(); return; }
         endJump();
-        if (call === PxPlaybackWrite.start && (change || !ownLeg())) settle();
+        if (call === PxPlaybackWrite.start && (change || !ownLeg() || needsRest())) settle(true);
+        if (call === PxPlaybackWrite.play && isAtRest() && needsRest()) settle(true);
         run(leg.player.timeline);
         if (call === PxPlaybackWrite.setSpeed || call === PxPlaybackWrite.setDurationAtSpeed) pageSpeed = leg.player.timeline.getSpeed();
         armEnd();
@@ -701,13 +711,13 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         state: stateNow,
         startPlayback: () => {
             endJump();
-            if (change || !ownLeg()) settle();
+            if (change || !ownLeg() || needsRest()) settle(true);
             leg.player.playExecutor.startPlayback();
             armEnd();
             // the flow starts: its current step begins to play (1.50)
             o.onStepStarted?.(o.steps[index].id);
         },
-        playPlayback: () => { endJump(); leg.player.playExecutor.playPlayback(); armEnd(); },
+        playPlayback: () => { endJump(); if (isAtRest() && needsRest()) settle(true); leg.player.playExecutor.playPlayback(); armEnd(); },
         stopPlayback: (behavior, jumpTransition) => stopPlayback(behavior, jumpTransition),
         pausePlayback: () => { endJump(); leg.player.playExecutor.pausePlayback(); },
         resumePlayback: () => { endJump(); leg.player.playExecutor.resumePlayback(); armEnd(); },
@@ -750,7 +760,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
                 queue = [];
                 stopWatching();
                 leg.player.destroy();
-                buildStep(target);
+                buildStep(target, false);
                 o.onPlayingChange?.();
             }
             if (o.steps[target].endless) leg.player.playExecutor.startPlayback();

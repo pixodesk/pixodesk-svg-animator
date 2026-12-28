@@ -483,6 +483,10 @@ export enum PxSchemaChangeCode {
      * 1.52 → 1.53 (2026-12-23): a time timeline may say where its playhead stands — `"currentTime": "=step * 400"` (content ms; a number holds that frame). A formula follows its variables as they change, live; `"smoothing": 300` (ms) lets the playhead catch up instead of jumping. Clamped to the timeline's window. Such a timeline always runs and no clock moves it: no trigger or flow step starts it, and the clock's keys (`playbackSpeed`, `delay`, `iterations`, …) are not read. Up from 1.52: nothing to convert. Down to 1.52: refused when a time timeline has a `currentTime`; a lone `smoothing` dropped.
      */
     timelineCurrentTime = 52,
+    /**
+     * 1.53 → 1.54 (2026-12-28): two things instead of three — timelines (what moves) and flows (when it plays). A flow holds STREAMS — `"flows": [{ "name": "Flow1", "streams": [{ "name": "Fish", "steps": [ … ] }, { "name": "Sea", "steps": [ … ] }] }]` — chains of steps that play at the same time, each with its own current step; a step's name is unique in its flow. `stories` is gone, and `playByDefault` is a flow's name (none: the first flow). When something plays is said only by a flow: `delay`, `whenIdle`, `whenStopped`, `whenOutOfView`, `inViewThreshold` and `inViewDebounce` are a stream's keys (a timeline's until then), and the five playback actions are calls of a flow — `flow.start`, `flow.play`, `flow.stop`, `flow.pause`, `flow.resume` with `{ "flow", "stream" }`: naming neither, the flow that plays; a flow, every stream of it; a stream too, that one. `flow.next` … name the `stream` of a flow with several. A timeline its `currentTime` moves may be its stream's one step. Up from 1.53: what is gone is dropped (nothing was published with it) and a flow's steps become its one stream. No way down.
+     */
+    flowStreams = 53,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

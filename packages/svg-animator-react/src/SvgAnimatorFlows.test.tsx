@@ -16,9 +16,9 @@ const DOC: PxDocument = {
     type: 'svg', viewBox: '0 0 10 10',
     animator: {
         timelines: [{ engine: 'js', outTime: 3000, segments: [{ name: 'intro', inTime: 0, outTime: 1000 }, { name: 'loop', inTime: 1000, outTime: 2000, iterations: 'infinite' }, { name: 'success', inTime: 2000, outTime: 3000 }] }],
-        flows: [{ name: 'f', steps: [{ name: 'intro', segment: 'intro' }, { name: 'loop', segment: 'loop' }, { name: 'success', segment: 'success' }] }],
+        flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: [{ name: 'intro', segment: 'intro' }, { name: 'loop', segment: 'loop' }, { name: 'success', segment: 'success' }] }] }],
         // intro goes next at its end (a step's `whenFinished` object until 1.29)
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: 'click' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'f', step: 'intro' }] } }],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: 'click' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: 'flowStep.finished' }], when: { flowSteps: [{ flow: 'f', step: 'intro' }] } }],
     },
     children: [
         { type: 'rect', id: 'r', width: 10, height: 10,
@@ -56,7 +56,7 @@ describe('SvgAnimationPlayer — the `flowSteps` prop (React)', () => {
         const { container, rerender } = render(<SvgAnimationPlayer document={DOC} flowSteps={[{ flow: 'f', step: 'success' }]} playerRef={ref} onFlowStepChange={onFlowStepChange} />);
         rerender(<SvgAnimationPlayer document={DOC} flowSteps={[{ flow: 'f', step: 'loop' }]} playerRef={ref} onFlowStepChange={onFlowStepChange} />);
         expect(ref.current?.flow.get()).toEqual('loop');
-        expect(onFlowStepChange).toHaveBeenLastCalledWith('loop', 'success', 'f');
+        expect(onFlowStepChange).toHaveBeenLastCalledWith('loop', 'success', 'f', 'Stream1');
         click(container);
         expect(ref.current?.flow.get()).toEqual('loop');   // held: the click's `flow.next` rests
     });
@@ -68,17 +68,17 @@ describe('SvgAnimationPlayer — the `flowSteps` prop (React)', () => {
         expect(ref.current?.flow.get()).toEqual('intro');
         click(container);
         expect(ref.current?.flow.get()).toEqual('loop');
-        expect(onFlowStepChange).toHaveBeenCalledWith('loop', 'intro', 'f');
+        expect(onFlowStepChange).toHaveBeenCalledWith('loop', 'intro', 'f', 'Stream1');
     });
 
-    it('a changed `flows` prop plans again over the SAME picture — no remount; what stops running lets go (2026-11-22)', () => {
-        // two flows side by side: `ambient` on the default timeline (the shine) and `pulse` on its own timeline
+    it('a changed `flow` prop plans again over the SAME picture — no remount; what stops running lets go (2026-11-22)', () => {
+        // two flows: `ambient` on the default timeline (the shine) — the first, so it plays — and `pulse` on its own timeline
         const two: PxDocument = {
             type: 'svg', viewBox: '0 0 10 10',
             animator: {
                 timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }, { name: 'p', engine: 'js', outTime: 1000, iterations: 'infinite' }],
-                flows: [{ name: 'ambient', steps: [{ name: 'shine' }] }, { name: 'pulse', steps: [{ name: 'beat', timeline: 'p' }] }],
-                actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+                flows: [{ name: 'ambient', streams: [{ name: 'Stream1', steps: [{ name: 'shine' }] }] }, { name: 'pulse', streams: [{ name: 'Stream1', steps: [{ name: 'beat', timeline: 'p' }] }] }],
+                actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
             },
             children: [
                 { type: 'rect', id: 'a', width: 2, height: 2, opacity: 0.9, animate: { opacity: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] } } },
@@ -89,7 +89,7 @@ describe('SvgAnimationPlayer — the `flowSteps` prop (React)', () => {
         const root = container.querySelector('svg');
         act(() => { vi.advanceTimersByTime(300); });
         expect(Number(container.querySelectorAll('rect')[0]?.getAttribute('opacity'))).toBeLessThan(0.6);   // the shine plays
-        rerender(<SvgAnimationPlayer document={two} flows={['pulse']} />);
+        rerender(<SvgAnimationPlayer document={two} flow='pulse' />);
         expect(container.querySelector('svg')).toBe(root);                                         // the same element
         expect(Number(container.querySelectorAll('rect')[0]?.getAttribute('opacity'))).toBeCloseTo(0.9, 2);   // let go: its own value
     });

@@ -82,8 +82,8 @@ core's `PxAnimationPlayerHandle`, under that one name in every framework package
 apart; `playback` is the same `PxTimelineControls` the web player hands out — [every member is listed
 there](./web-player.md#the-playback-api). The five buttons take no arguments: `timeline.start()` always plays from
 the start, `timeline.play()` starts or carries on (a Play button), `timeline.stop()`, `timeline.pause()` and
-`timeline.resume()`. How a stop looks is written once, in the timeline's `actions`
-([Actions](./playback-and-triggers.md#how-a-stop-looks--whenstopped)), which the handle follows exactly as the
+`timeline.resume()`. How a stop looks is written once, in the stream's `whenStopped`
+([How a stop looks](./playback-and-triggers.md#how-a-stop-looks--whenstopped)), which the handle follows exactly as the
 triggers and the `playback` prop do. One spelling per act (until 1.25 the methods sat flat on the handle, and
 `playOnce()`, `jumpToStart()` and `jumpToEnd()` existed — a one-iteration timeline and `start()`, `stop()` and
 `setCurrentProgress()` say the same).
@@ -97,14 +97,16 @@ interface PxAnimationPlayerHandle {
                                            //   seeks; getDuration · getCurrentTime · … ·
                                            //   getTotalProgress — content time; getSpeed / setSpeed and the
                                            //   …AtSpeed reads — the speed
-    readonly flow: PxFlowControls;        // the first playing flow's handle — goTo(step) · next() · previous() ·
-                                           //   get() · getAll(), the same as the web player's (Flows, below)
-    getFlow(name: string): PxFlowControls | undefined;  // one flow by its name — steers it while it plays
+    readonly flow: PxFlowHandle;           // the flow that plays — start · play · stop · pause · resume, goTo(step) ·
+                                           //   next() · previous() · get() · getAll(), getStream(name): the same as
+                                           //   the web player's (Flows, below)
+    getFlow(name?: string): PxFlowHandle | undefined;  // one flow by its name (none: the flow that plays, 1.54) —
+                                           //   steers it while it plays
     getTimeline(name?: string): PxTimelineHandle | undefined;  // one timeline of the file by its `name` (none: the
                                            //   timeline with no name): the same controls on that timeline alone, and
                                            //   playSegment(segment); undefined for a name it lacks
-    playStory(name: string): void;         // a play request: the story's flows and timelines play, side by side (1.47)
-    playFlows(names: Array<string>): void;     // a play request: these flows play — whatever played before stops
+    playFlow(name: string): void;          // a play request (1.54): this flow plays, every stream of it — whatever
+                                           //   played before stops
     playTimelines(names: Array<string>): void; // a play request: these timelines play, each by itself
     readonly variables: PxVariablesApi;    // the document's variables — get · set · setVariables · reset ·
                                            //   setVariant …, the same as the web player's (Variables below)
@@ -147,35 +149,35 @@ It uses the triggers saved in the document — their event lists and the visibil
 ([Triggers — WHEN it plays](./playback-and-triggers.md#triggers--when-it-plays)). Pass `actions` and
 that is the whole list of entries to use for this mount instead — a replacement, not a merge: an entry you leave
 out is simply not there, never the file's. `actions={null}` (or `[]`) names nothing, the same as
-`disableActions`. How a stop looks stays the timeline's `whenStopped`, which `timelineOptions`
+`disableActions`. How a stop looks stays the stream's `whenStopped`, which `timelineOptions`
 corrects — see [Playback overrides](#playback-overrides).
 
 ```tsx
 // plays while hovered; when the pointer leaves it plays on to the end of the current pass, then rests
-// (`timeline.play` carries on — a hover-in on the way to the end does not restart it)
+// (`flow.play` carries on — a hover-in on the way to the end does not restart it)
 <SvgAnimationPlayer document={animation}
   actions={[
-    { name: 'timeline.play', triggers: [{ event: 'hoverIn' }] },
-    { name: 'timeline.stop', triggers: [{ event: 'hoverOut' }] },
+    { name: 'flow.play', triggers: [{ event: 'hoverIn' }] },
+    { name: 'flow.stop', triggers: [{ event: 'hoverOut' }] },
   ]}
   timelineOptions={{ whenStopped: 'animateToEnd' }} />
 
 // a click toggles off → playing → paused → playing (the state rule picks the entry)
 <SvgAnimationPlayer document={animation}
   actions={[
-    { name: 'timeline.play', triggers: [{ event: 'click' }] },
-    { name: 'timeline.pause', triggers: [{ event: 'click' }] },
+    { name: 'flow.play', triggers: [{ event: 'click' }] },
+    { name: 'flow.pause', triggers: [{ event: 'click' }] },
   ]} />
 
 // a click starts it, the next click stops it
 <SvgAnimationPlayer document={animation}
   actions={[
-    { name: 'timeline.start', triggers: [{ event: 'click' }] },
-    { name: 'timeline.stop', triggers: [{ event: 'click' }] },
+    { name: 'flow.start', triggers: [{ event: 'click' }] },
+    { name: 'flow.stop', triggers: [{ event: 'click' }] },
   ]} />
 
 // every click plays it from the start — also while it plays
-<SvgAnimationPlayer document={animation} actions={[{ name: 'timeline.start', triggers: [{ event: 'click' }] }]} />
+<SvgAnimationPlayer document={animation} actions={[{ name: 'flow.start', triggers: [{ event: 'click' }] }]} />
 ```
 
 ### Flows (`flowSteps`)
@@ -183,16 +185,20 @@ corrects — see [Playback overrides](#playback-overrides).
 A file with [flows](./playback-and-triggers.md#flows--named-steps-of-the-animation) — steps that play its timelines or
 their segments, an intro, a loop, a success — is moved between them by its own `actions`, by `playerRef`
 (`playerRef.current?.getFlow('button')?.goTo('success')`), or by the `flowSteps` prop. The prop is a lever: while it
-holds a flow's step, your app holds that flow and the file's entries for it rest. It holds one step per flow, each a
-pointer `{ flow, step }` (`flowStep` until 1.35). The `flows` and `timelines` props say what runs — a change plans again
-over the same picture, with no remount.
+holds a stream's step, your app holds that stream and the file's entries for it rest. It holds one step per stream, each
+a pointer `{ flow, step }` — a step's name is unique in its flow, so it says which stream (`flowStep` until 1.35). The
+`flow` prop (1.54: a flow of the file, by its name) and the `timelines` prop say what runs — a change plans again over the
+same picture, with no remount.
 
 ```tsx
 // the save icon follows your app: 'idle' · 'saving' · 'success' are steps of the file's flow `button`
 <SvgAnimationPlayer document={saveIcon} flowSteps={[{ flow: 'button', step: status }]} onFlowStepChange={(step, previous) => console.log(previous, '→', step)} />
 
-// two flows at once — a pointer one and a notification one
-<SvgAnimationPlayer document={bell} flowSteps={[{ flow: 'pointer', step: hovered ? 'hover' : 'idle' }, { flow: 'notice', step: unread ? 'unread' : 'calm' }]} />
+// two streams of one flow, at the same time — the bell follows the pointer, its badge the unread messages
+<SvgAnimationPlayer document={bell} flowSteps={[{ flow: 'bell', step: hovered ? 'hover' : 'idle' }, { flow: 'bell', step: unread ? 'unread' : 'calm' }]} />
+
+// another flow of the file than the one it plays by itself
+<SvgAnimationPlayer document={weather} flow={raining ? 'storm' : 'calm'} />
 ```
 
 ### The picture as drawn (`showAsStatic`)
@@ -246,7 +252,7 @@ Their read twins on the handle are `timeline.getCurrentProgress()` and `timeline
 applied or not: `"off"` (no playback), `"on"` (a playback) or `"paused"` (the playback, frozen). A change of position
 presses one of the built-in buttons — `off` → `on` is `timeline.start()`, `on` → `paused` is `timeline.pause()`,
 `paused` → `on` is `timeline.resume()`, anything → `off` is `timeline.stop()` — and HOW a stop looks is
-the timeline's `whenStopped` (the file's, or `timelineOptions`), which the triggers and the handle
+the stream's `whenStopped` (the file's, or `timelineOptions`), which the triggers and the handle
 honour too
 ([How a stop looks](./playback-and-triggers.md#how-a-stop-looks--whenstopped)).
 `playback="off"` performs the **stop** action (`whenStopped`: `jumpToStart`, `animateToStart`,
@@ -256,7 +262,7 @@ honour too
   (`whenFinished` `hold`) — on mount too (the end pose without motion is `showAtProgress={1}`);
   `playback="off"` snaps back to the start (stop `jumpToStart`). `"on"` is a start, so it always plays
   **from the start** — an `"on"` while a stop plays the picture back jumps to the start first (a hover that
-  turns around smoothly is the `'timeline.play'` trigger list, or `timeline.play()` on the ref). A **mount
+  turns around smoothly is the `'flow.play'` trigger list, or `timeline.play()` on the ref). A **mount
   with `playback="off"` presses nothing**: there is nothing to stop yet.
 - **Looping document (`iterations` > 1 or `'infinite'`):** `"on"` runs, `"off"`
   snaps to rest — or, with `timelineOptions={{ whenStopped: 'animateToEnd' }}`, first plays on to the end of the
@@ -311,15 +317,16 @@ The same document can play differently in each place you mount it. Three props, 
 player ([Overriding from a player](./playback-and-triggers.md#overriding-from-a-player)), and
 the document you passed is never modified:
 
-- `timelineOptions` — corrections to the file's default timeline (the one with no name, or its only one): an object shaped like
-  the file — `iterations`, `delay`, `playbackSpeed`, `whenStopped` (how a stop looks), `whenOutOfView`, the gate
-  numbers; whoever needs more edits the document.
+- `timelineOptions` — corrections to how the file runs and when: the keys of a timeline — `iterations`,
+  `playbackSpeed`, `whenFinished` … — for the file's first one, and a stream's settings — `delay`, `whenStopped` (how a
+  stop looks), `whenOutOfView`, the gate numbers — for every stream of the flow the file plays; whoever needs more edits
+  the document.
 - `actions` — the whole `actions` list to use instead of the file's
   ([Action triggers](#action-triggers-actions)). To have your code drive instead, pass
   `disableActions` — the file's triggers are then switched off and `playerRef` is the driver.
 
 (Until 1.29 there were three: the list was `actionTriggers`, and the `actions` prop was the timeline's block —
-`actions={{ 'timeline.stop': 'animateToStart' }}` is `timelineOptions={{ whenStopped: 'animateToStart' }}` now.)
+`actions={{ 'flow.stop': 'animateToStart' }}` is `timelineOptions={{ whenStopped: 'animateToStart' }}` now.)
 
 Merge or replace — the one rule for the two:
 
@@ -340,8 +347,8 @@ Merge or replace — the one rule for the two:
 // These triggers instead of the file's, and a smooth retreat on hover-out (a hover-in on the way back turns it around)
 <SvgAnimationPlayer document={animation}
   actions={[
-    { name: 'timeline.play', triggers: [{ event: 'hoverIn' }] },
-    { name: 'timeline.stop', triggers: [{ event: 'hoverOut' }] },
+    { name: 'flow.play', triggers: [{ event: 'hoverIn' }] },
+    { name: 'flow.stop', triggers: [{ event: 'hoverOut' }] },
   ]}
   timelineOptions={{ whenStopped: 'animateToStart' }} />
 ```
@@ -356,7 +363,7 @@ There is no delete in `timelineOptions`: a key you leave out keeps the file's va
 you want kept.
 
 `actions` is not a key of `timelineOptions` — only the `actions` prop carries entries, so every key is reachable
-exactly one way. The visibility gate is all timeline keys and goes in `timelineOptions`: the out-of-view behavior
+exactly one way. The visibility gate is a stream's settings and goes in `timelineOptions`: the out-of-view behavior
 (`timelineOptions={{ whenOutOfView: 'continue' }}`) and the numbers `inViewThreshold` and `inViewDebounce`
 ([the visibility gate](./playback-and-triggers.md#whether-it-may-run--the-visibility-gate)).
 
@@ -422,25 +429,24 @@ interface SvgAnimationPlayerProps {
     // file's own triggers drive it
     playerRef?: React.RefObject<PxAnimationPlayerHandle | null>;   // never a mode: filled in every mode
     actions?: PxActionsInput | null;      // these entries INSTEAD of the file's — a list of { name, with, triggers,
-                                          //   when }: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }]; a
-                                          //   trigger its action may not name is dropped; timeline.resume is derived
+                                          //   when }: [{ name: 'flow.start', triggers: [{ event: 'load' }] }]; a
+                                          //   trigger its action may not name is dropped; flow.resume is derived
                                           //   when no entry names it. null or []: none
     disableActions?: boolean;             // manual: the file's triggers off — your code drives it through playerRef
     showAsStatic?: boolean;               // the picture as drawn: nothing plays, no scroll; playback calls on the
                                           //   handle are ignored (PX1506). Beats every other control prop
     showAtProgress?: number;              // controlled: a position counted in iterations — 1.2 = 20 % into the second
     showAtTime?: number;                  // controlled: ms inside one iteration, 0..getDuration()
-    flowSteps?: Array<PxFlowStepRef>;     // holds these steps of the file — one { flow, step } per flow; a lever
-                                          //   beside the others: the file's entries for that flow rest while it is
+    flowSteps?: Array<PxFlowStepRef>;     // holds these steps of the file — one { flow, step } per stream; a lever
+                                          //   beside the others: the file's entries for that stream rest while it is
                                           //   set. See Flows in Playback and triggers (`flowStep` until 1.35)
-    story?: string;                       // what runs: a story of the file — its flows and timelines (1.47); with none
-                                          //   of the three, the file's playByDefault. A change re-plans, no remount
-    flows?: Array<string>;                // …and / or those flows, by name
+    flow?: string;                        // what runs: a flow of the file, by name — every stream of it (1.54); with
+                                          //   neither of the two, the file's playByDefault. A change re-plans, no remount
     timelines?: Array<string>;            // …and / or those timelines, each whole and by itself
     playback?: 'off' | 'on' | 'paused';    // a LEVER (`PxPlayback`): its position is held, a change presses one
                                           //   button — off → on timeline.start(), on → paused timeline.pause(), paused → on
                                           //   timeline.resume(), → off timeline.stop() — how a stop looks is the
-                                          //   timeline's whenStopped; a mount with 'off' presses nothing, with
+                                          //   stream's whenStopped; a mount with 'off' presses nothing, with
                                           //   'paused' starts the playback frozen
 
     // Variables — `PxVariablesOptions` (Variables above); never a new player, never a React render of the SVG
@@ -456,21 +462,21 @@ interface SvgAnimationPlayerProps {
     // Lifecycle — no arguments
     onReady?: () => void;    // the player exists and the SVG is rendered — fires once, async;
                              //   the push twin of isReady()
-    onPlaybackStart?: () => void; // a playback began — timeline.start(), timeline.play() from rest, a `timeline.start` /
-                             //   `timeline.play` trigger, playback to 'on' / 'paused' from 'off', the gate starting it
+    onPlaybackStart?: () => void; // a playback began — timeline.start(), timeline.play() from rest, a `flow.start` /
+                             //   `flow.play` trigger, playback to 'on' / 'paused' from 'off', the gate starting it
                              //   again; a returning picture turned around by a play
     onPlaybackResume?: () => void; // the playback carried on after a freeze — timeline.resume(), timeline.play(), a
-                             //   `timeline.resume` trigger, playback back to 'on', or the gate when it is seen again
-    onPlaybackPause?: () => void; // the playback was frozen — timeline.pause(), a `timeline.pause` trigger, playback="paused",
+                             //   `flow.resume` trigger, playback back to 'on', or the gate when it is seen again
+    onPlaybackPause?: () => void; // the playback was frozen — timeline.pause(), a `flow.pause` trigger, playback="paused",
                              //   or the gate's `pause` when it left the screen
     onPlaybackFinish?: () => void; // the last pass ended by playing — the state is 'finished', whatever whenFinished then
                              //   shows; never for a stop that goes to the end (onPlaybackStop), never for an endless loop
     onDestroy?: () => void;   // the player was destroyed — unmount, or new `document` content re-created it
-    onPlaybackStop?: () => void;  // the playback was stopped — a `timeline.stop` trigger, playback="off", timeline.stop(), the
+    onPlaybackStop?: () => void;  // the playback was stopped — a `flow.stop` trigger, playback="off", timeline.stop(), the
                              //   gate's `stop`; at once, or on arrival for the stops that finish the pass first. A pause
                              //   is onPlaybackPause, the end onPlaybackFinish, a removal onDestroy; a seek reports nothing
-    onFlowStepChange?: (flowStep: string, previous: string, flow: string) => void;  // a flow went to another
-                             //   step: the step's name, the one it left, the flow's name
+    onFlowStepChange?: (flowStep: string, previous: string, flow: string, stream: string) => void;  // a stream went
+                             //   to another step: the step's name, the one it left, the flow's name and the stream's
 
     // Diagnostics — the shared channel (the API at a glance): onWarning = it plays, but something was
     // ignored, degraded or misspelled; onError = this instance will not play, `playerRef` stays empty
@@ -510,8 +516,8 @@ export function HoverLogo() {
   return (
     <SvgCssAnimationPlayer
       actions={[
-        { name: 'timeline.play', triggers: [{ event: 'hoverIn' }] },
-        { name: 'timeline.pause', triggers: [{ event: 'hoverOut' }] },
+        { name: 'flow.play', triggers: [{ event: 'hoverIn' }] },
+        { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] },
       ]}
       style={{ width: 400, height: 400 }}>
       <AnimationSvg />
@@ -525,7 +531,7 @@ the same rules ([Triggers — WHEN it plays](./playback-and-triggers.md#triggers
 and the gate is the same gate. Unlike the JSON component, it has no file triggers to fall back on: a
 script-free SVG imported as a component carries none the component could read. So with no `actions`
 (or `null`, or an empty list) nothing starts the animation; to play on load, say so:
-`actions={[{ name: 'timeline.start', triggers: [{ event: 'load' }] }]}`. The gate numbers go in `timelineOptions`, as on the JSON
+`actions={[{ name: 'flow.start', triggers: [{ event: 'load' }] }]}`. The gate numbers go in `timelineOptions`, as on the JSON
 component: `timelineOptions={{ inViewThreshold: 1 }}`.
 
 <!-- px-check signature pkg=react loose=SvgCssAnimationPlayerProps.timelineOptions -->
@@ -538,9 +544,9 @@ const SvgCssAnimationPlayer: FC<SvgCssAnimationPlayerProps>;
 // compile the moment one drifts
 interface SvgCssAnimationPlayerProps {
     children: ReactNode;                  // the SVGR-imported SVG component
-    actions?: PxActionsInput | null;      // a list of entries { name, triggers }: timeline.start · timeline.play ·
-                                          //   timeline.stop · timeline.pause · timeline.resume, each triggered on
-                                          //   'load' | 'hoverIn' | 'hoverOut' | 'click'; timeline.resume is derived when
+    actions?: PxActionsInput | null;      // a list of entries { name, triggers }: flow.start · flow.play ·
+                                          //   flow.stop · flow.pause · flow.resume, each triggered on
+                                          //   'load' | 'hoverIn' | 'hoverOut' | 'click'; flow.resume is derived when
                                           //   no entry names it. None given: nothing starts it
     timelineOptions?: { inViewThreshold?: number; inViewDebounce?: number; whenOutOfView?: PxOutOfViewBehavior };
                                           // the gate only: 0–1 of the SVG on screen before it may run (default

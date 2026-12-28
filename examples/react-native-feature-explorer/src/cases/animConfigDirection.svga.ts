@@ -13,13 +13,28 @@ export const animConfigDirection: SvgaCaseJson = {
         "timelines": [
             {
                 "outTime": 1000,
-                "iterationDirection": "alternate",
-                "whenOutOfView": "continue"
+                "iterationDirection": "alternate"
+            }
+        ],
+        "flows": [
+            {
+                "name": "Flow1",
+                "streams": [
+                    {
+                        "name": "Stream1",
+                        "whenOutOfView": "continue",
+                        "steps": [
+                            {
+                                "name": "Timeline1"
+                            }
+                        ]
+                    }
+                ]
             }
         ],
         "actions": [
             {
-                "name": "timeline.start",
+                "name": "flow.start",
                 "triggers": [
                     {
                         "event": "load"

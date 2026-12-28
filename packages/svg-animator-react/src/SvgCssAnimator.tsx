@@ -5,7 +5,7 @@
  *---------------------------------------------------------------------------------------*/
 
 import { PxOutOfViewBehavior, PxPlaybackState, PxTriggerAction, PxTriggerEvent, PxWhenFinished } from '@pixodesk/svg-animator-core';
-import { actionRulesOf, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent } from '@pixodesk/svg-animator-core/engine';
+import { flatActionsOf, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent } from '@pixodesk/svg-animator-core/engine';
 import { createVisibilityGate, type PxVisibilityGate } from '@pixodesk/svg-animator-web/internal';
 import { FC, Fragment, ReactNode, useEffect, useRef, useState } from "react";
 import type { SvgAnimationPlayerProps } from './SvgAnimator';
@@ -25,8 +25,8 @@ import type { SvgAnimationPlayerProps } from './SvgAnimator';
  * @public
  */
 export type SvgCssAnimationPlayerProps = Pick<SvgAnimationPlayerProps, 'className' | 'style'> & {
-    /** WHAT HAPPENS ON AN EVENT — the `actions` list, as on `SvgAnimationPlayer`: its `timeline.start`, `timeline.play`,
-     *  `timeline.stop`, `timeline.pause`, `timeline.resume` entries (resume derived when left out). Absent (or `null`):
+    /** WHAT HAPPENS ON AN EVENT — the `actions` list, as on `SvgAnimationPlayer`: its `flow.start`, `flow.play`,
+     *  `flow.stop`, `flow.pause`, `flow.resume` entries (resume derived when left out). Absent (or `null`):
      *  nothing starts it (the class toggle waits) — the SVG carries no entries this component could read.
      *  (`actionTriggers` until 1.29.) */
     actions?: SvgAnimationPlayerProps['actions'];
@@ -61,7 +61,7 @@ type AssertNever<T extends never> = T;
  * ```tsx
  * import AnimationSvg from './animation.svg?react'; // SVGR
  *
- * <SvgCssAnimationPlayer actions={[{ action: 'timeline.play', event: 'hoverIn' }, { action: 'timeline.pause', event: 'hoverOut' }]}>
+ * <SvgCssAnimationPlayer actions={[{ name: 'flow.play', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }]}>
  *   <AnimationSvg />
  * </SvgCssAnimationPlayer>
  * ```
@@ -71,8 +71,8 @@ type AssertNever<T extends never> = T;
  * - `px-anim-enabled`                   — paused
  * - `px-anim-enabled px-anim-playing`   — playing
  *
- * The triggers are the JSON player's: event lists — `timeline.start`, `timeline.play`,
- * `timeline.stop`, `timeline.pause` (`timeline.resume` is derived unless named) — over the events `load`, `hoverIn`,
+ * The triggers are the JSON player's: event lists — `flow.start`, `flow.play`,
+ * `flow.stop`, `flow.pause` (`flow.resume` is derived unless named) — over the events `load`, `hoverIn`,
  * `hoverOut`, `click`, read by the same state rule (core's `triggerActionFor`) and gated by the same visibility gate
  * (`createVisibilityGate`), so the two players cannot drift. No `actions`, `null` or an empty list: nothing
  * starts it.
@@ -86,7 +86,7 @@ type AssertNever<T extends never> = T;
  */
 const SvgCssAnimationPlayer: FC<SvgCssAnimationPlayerProps> = ({ className, style, children, actions, timelineOptions }) => {
     // one rule with the JSON player: the lists normalised, the gate defaulted
-    const resolved = resolveTriggers(actionRulesOf(actions ?? undefined));
+    const resolved = resolveTriggers(flatActionsOf(actions ?? undefined));
     const gateConfig = resolveGate({ whenOutOfView: timelineOptions?.whenOutOfView, inViewThreshold: timelineOptions?.inViewThreshold, inViewDebounce: timelineOptions?.inViewDebounce });
     const loadPresses = resolved.startPlayback.includes(PxTriggerEvent.load) ? PxTriggerAction.startPlayback
         : resolved.playPlayback.includes(PxTriggerEvent.load) ? PxTriggerAction.playPlayback : undefined;

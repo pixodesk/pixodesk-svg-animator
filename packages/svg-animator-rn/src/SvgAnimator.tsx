@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-import type { PxFlowControls, PxRunListProps, PxTimelineHandle } from '@pixodesk/svg-animator-core';
+import type { PxFlowControls, PxFlowHandle, PxRunListProps, PxStreamHandle, PxTimelineHandle } from '@pixodesk/svg-animator-core';
 import { toPxDocument, type PxDocumentJson, PxDiagnosticCode, PxDiagnosticKind, type PxAnimationPlayerHandle, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxDiagnostics, getAnimatorConfig, getDefinitions, prepareDocument, PxDocStage, PxFlowAction, PxTimelineEngine, PxWhenFinished, PxWhenIdle, PxOutOfViewBehavior, PxTriggerAction, PxTriggerEvent, PxPlaybackDirection, type PxDocument, type PxNode, type PxPlayExecutor, applyAnimatorConfig, type PxPlaybackOverrideInput, type PxVariablesOptions } from '@pixodesk/svg-animator-core';
 import { applyDeclarativeAction, clampSeekMs, composeApiExtras, resolveActions, forwardPlaybackControls, forwardFlowControls, type PxPlayTarget, showNowOf, type PxShowNow, createRunClock, isValidPlaybackRate, type PxDeclarativeProps, PxPlaybackWorld, resolveDeclarativePlayback, resolvePlaybackWorld, progressSpanMs, seekCeilingMs, type PxControlProps, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent, PxControlMode, resolveControlMode, applyPlaybackOverride, controlModeTakesOverTrigger, PxVariablesRuntime, applyVariablesProp, attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unknownRunNames, flowStepMoveOf, flowStepIndexAfter, flowNameOfUnit, isConditionTrue, type PxRunLists, type PxUnitPlan } from '@pixodesk/svg-animator-core/engine';
 import { flowStepOfKey } from '@pixodesk/svg-animator-core/internal';
@@ -289,10 +289,10 @@ function compileDocument(doc: PxDocument, overrides: ConfigOverrides, pinPoseFil
 
     prepared = prepareDocument(prepared, { engine: PxTimelineEngine.native, freshIds: true });
     const tracks = compileTracks(prepared, { native: NATIVE_SVG_VIEWS });
-    // flows (2026-11-22): React Native plays ONE — the first that runs; the others are named once
+    // streams (1.54): React Native plays ONE — the first that runs; the others are named once
     for (const unknown of unknownRunNames(prepared, run)) diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.runListNameUnknown, unknown.list, unknown.name);
     const plan = planUnits(prepared, run);
-    if (plan && plan.units.length > 1) diag.warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, plan.units.slice(1).map(u => flowNameOfUnit(plan, u)));
+    if (plan && plan.units.length > 1) diag.warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, plan.units.slice(1).map(u => u.stream ?? flowNameOfUnit(plan, u)));
     return plan && plan.units.length ? { doc: prepared, tracks, error: null, plan } : { doc: prepared, tracks, error: null };
 }
 
@@ -322,7 +322,7 @@ function compileStep(compiled: Compiled, stepIndex: number): Compiled {
  */
 export function SvgAnimationPlayer({
     document: doc, timelineOptions,
-    showAsStatic, showAtProgress, showAtTime, playback, disableActions, actions, playerRef, variables, variant, onVariableChange, story, flows, timelines,
+    showAsStatic, showAtProgress, showAtTime, playback, disableActions, actions, playerRef, variables, variant, onVariableChange, flow, timelines,
     onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onDestroy, onError, fallback, onWarning, suppressWarnings, suppressErrors,
 }: SvgAnimationPlayerProps): ReactElement | null {
 
@@ -331,7 +331,7 @@ export function SvgAnimationPlayer({
     // The override props are objects: a fresh literal every render would otherwise recompile the
     // whole document (materialize + compile tracks), which is the expensive path. Key on their
     // CONTENT instead — the override is small, the document is not.
-    const overrideKey = JSON.stringify([timelineOptions ?? null, actions ?? null, story ?? null, flows ?? null, timelines ?? null]);
+    const overrideKey = JSON.stringify([timelineOptions ?? null, actions ?? null, flow ?? null, timelines ?? null]);
 
     // A re-created `doc` with the same content keeps the compiled tracks (core `deepEquals`, as in React and Vue).
     const docRef = useRef(doc);
@@ -403,7 +403,7 @@ export function SvgAnimationPlayer({
                 { timelineOptions, actions },
                 compMode === PxControlMode.playback,
                 makeDiag(),
-                { story, flows, timelines },
+                { flow, timelines },
             );
         } catch (e) {
             // A malformed document must not take the host screen down with it. This instance
@@ -418,7 +418,7 @@ export function SvgAnimationPlayer({
     }, [runtime, overrideKey, compMode, variablesVersion]);
 
     // Flows (2026-11-22): the first flow's current step — its own document and tracks; a new document starts at its first step
-    const switchSteps = useMemo(() => (whole.plan ? switchStepsOf(whole.plan.units[0], whole.plan, (whole.doc ? getAnimatorConfig(whole.doc)?.actionRules : undefined) ?? []) : []), [whole]);
+    const switchSteps = useMemo(() => (whole.plan ? switchStepsOf(whole.plan.units[0], whole.plan, (whole.doc ? getAnimatorConfig(whole.doc)?.flatActions : undefined) ?? []) : []), [whole]);
     const [step, setStep] = useState<{ of: Compiled; index: number }>({ of: whole, index: 0 });
     const stepIndex = step.of === whole ? step.index : Math.max(0, switchSteps.findIndex(s => s.initial));
     /** The flow's Entry step — where `flow.nextOrEntry` goes past the last (1.43). */
@@ -616,7 +616,7 @@ export function SvgAnimationPlayer({
             const to = move ? flowStepIndexAfter(stepIndex, switchSteps.length, move, entryStep) : undefined;
             if (to !== undefined) goToStep(to);
         };
-        player.flow = {
+        const moves: PxFlowControls = {
             next: () => step(PxFlowAction.next),
             previous: () => step(PxFlowAction.previous),
             nextOrEntry: () => step(PxFlowAction.nextOrEntry),
@@ -626,6 +626,11 @@ export function SvgAnimationPlayer({
             get: () => flowStepOfKey(switchSteps[stepIndex].id)?.step,
             getAll: () => switchSteps.map(s => flowStepOfKey(s.id)?.step).filter((n): n is string => n !== undefined),
         };
+        // the one stream it plays (1.54): the flow's buttons and moves are that stream's
+        const { start, play, stop, pause, resume } = player.timeline;
+        const stream: PxStreamHandle = { start, play, stop, pause, resume, ...moves };
+        const name = whole.plan?.units[0].stream;
+        player.flow = { ...stream, getStream: wanted => wanted === undefined || wanted === name ? stream : undefined, getStreams: () => name !== undefined ? [name] : [] };
     }
     // a step the flow entered plays from its start, once its tracks are in place
     useEffect(() => {
@@ -663,11 +668,10 @@ export function SvgAnimationPlayer({
         return {
             timeline: forwardPlaybackControls(() => player.timeline, (call, run) => write(call, () => run(player.timeline))),
             flow: forwardFlowControls(() => player.flow, (call, run) => write(call, () => run(player.flow))),
-            // React Native plays the first unit only (2026-11-20; 1.35: no play requests, no other flow or timeline to find)
-            getFlow: (): PxFlowControls | undefined => undefined,
+            // React Native plays the first stream of the flow only (2026-11-20; 1.35: no play requests, no other flow or timeline to find)
+            getFlow: (name?: string): PxFlowHandle | undefined => name === undefined || name === whole.plan?.units[0]?.flow ? player.flow : undefined,
             getTimeline: (): PxTimelineHandle | undefined => undefined,
-            playStory: (name: string) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, [name]); },
-            playFlows: (names: Array<string>) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, names); },
+            playFlow: (name: string) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, [name]); },
             playTimelines: (names: Array<string>) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, names); },
             variables: runtime.api,
         };
@@ -680,7 +684,7 @@ export function SvgAnimationPlayer({
     // already reflect the `timelineOptions` override and an `actions` list given, all applied before
     // compilation. Resolved through core's one table, so a document means the same here as on the
     // web: no `whenOutOfView` = 'pause'.
-    const trigger = resolveTriggers(view?.actionRules);
+    const trigger = resolveTriggers(view?.flatActions);
     const gate = resolveGate(view);
     const whenFinished = resolveActions(view).whenFinished;
     /** What a `load` presses — a start, a play, or nothing. */

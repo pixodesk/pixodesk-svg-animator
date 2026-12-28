@@ -29,7 +29,7 @@
 // ============================================================================
 
 import { PX_WIRE_SCHEMA_VERSION } from './PxSchemaVersion';
-import { flowOfPlayByDefault, isPxDocument, maxKeyframeTimeOf, playByDefaultOf, PX_DEFAULT_DURATION_MS, storyOfPlayByDefault, timelineOfPlayByDefault, isFlowAction, PxStepEvent, PxVariableAction } from '../format/PxAnimatorConstants';
+import { isPxDocument, maxKeyframeTimeOf, PX_DEFAULT_DURATION_MS, isFlowAction, PxStepEvent, PxVariableAction } from '../format/PxAnimatorConstants';
 // The 1.27 step's `down` evaluates bindings with the grammar itself — a module with no imports, so no cycle.
 import { bindingUsesFunctions, isBindingText, PX_FORMULA_MARK, PxVariableBinding } from '../variables/PxFormula';
 import { PxSchemaChangeCode, schemaChangeRef } from './PxSchemaChangeCode';
@@ -426,7 +426,7 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         to: '1.28',
         code: PxSchemaChangeCode.scrollAndTimelines,
         kind: PxWireStepKind.converted,
-        up: (doc) => { upScrollTimeline(doc); upTimelineAndElementWords(doc); upTimelinesStatesAndRules(doc); upFlowWords(doc); },
+        up: (doc) => { upScrollTimeline(doc); upTimelineAndElementWords(doc); upTimelinesStatesAndActions(doc); upFlowWords(doc); },
         // no `down`: 1.27 cannot say an exact place on a line other than the screen's top or bottom
     },
     {
@@ -638,7 +638,37 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // every 1.52 file reads the same; a time timeline's `currentTime` cannot be said in 1.52 — refused; `smoothing` alone dropped
         down: downTimelineCurrentTime,
     },
+    {
+        from: '1.53',
+        to: '1.54',
+        code: PxSchemaChangeCode.flowStreams,
+        // no `down`: 1.53 has no word for a stream's own delay, gate and rest pose
+        kind: PxWireStepKind.converted,
+        up: upFlowStreams,
+    },
 ];
+
+/** 1.53 → 1.54 (see the step's `code`) — what 1.54 has no word for is DROPPED, not converted (nothing was published with it): the
+ *  stories, a `playByDefault` that is not a flow's name, a timeline's when-settings, the entries of the five `timeline.*` playback
+ *  actions. A flow's steps become its one stream. @internal */
+export function upFlowStreams(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    if (!isWireObject(animator)) return;
+    delete animator['stories'];
+    if (typeof animator['playByDefault'] !== 'string') delete animator['playByDefault'];
+    const list = (v: unknown): Array<Record<string, unknown>> => Array.isArray(v) ? v.filter(isWireObject) : [];
+    for (const timeline of list(animator['timelines'])) {
+        for (const key of ['delay', 'whenIdle', 'whenStopped', 'whenOutOfView', 'inViewThreshold', 'inViewDebounce']) delete timeline[key];
+    }
+    for (const flow of list(animator['flows'])) {
+        if (flow['steps'] === undefined && flow['initialStep'] === undefined) continue;
+        flow['streams'] = [{ name: 'Stream1', ...(flow['initialStep'] !== undefined ? { initialStep: flow['initialStep'] } : {}), steps: flow['steps'] ?? [] }];
+        delete flow['steps'];
+        delete flow['initialStep'];
+    }
+    const gone = ['timeline.start', 'timeline.play', 'timeline.stop', 'timeline.pause', 'timeline.resume'];
+    if (Array.isArray(animator['actions'])) animator['actions'] = animator['actions'].filter(entry => !(isWireObject(entry) && gone.some(name => name === entry['name'])));
+}
 
 /** 1.52 ← 1.53: a time timeline its `currentTime` moves is refused (1.52 plays it by the clock); a lone `smoothing` dropped. */
 function downTimelineCurrentTime(doc: Record<string, unknown>): void {
@@ -738,6 +768,67 @@ function dropParked(doc: Record<string, unknown>): void {
         const list = animator[key];
         if (Array.isArray(list)) for (const item of list) if (isWireObject(item)) delete item['parked'];
     }
+}
+
+// ── what a file of 1.47 – 1.53 plays when the page says nothing — frozen here at 1.54, for the step below ──
+
+/** The story `playByDefault` names (1.47) — `undefined` for a pointer of another kind. @internal */
+function storyOfPlayByDefault(pick: unknown): string | undefined {
+    return isWireObject(pick) && typeof pick.story === 'string' ? pick.story : undefined;
+}
+
+/** The flow `playByDefault` names (1.47) — `undefined` for a pointer of another kind. @internal */
+function flowOfPlayByDefault(pick: unknown): string | undefined {
+    return isWireObject(pick) && typeof pick.flow === 'string' ? pick.flow : undefined;
+}
+
+/** The timeline `playByDefault` names (1.47) — `''` (`''`) for the one with no name; `undefined` for a
+ *  pointer of another kind. @internal */
+function timelineOfPlayByDefault(pick: unknown): string | undefined {
+    return isWireObject(pick) && typeof pick.timeline === 'string' ? pick.timeline : undefined;
+}
+
+/**
+ * WHAT THE FILE PLAYS when the page says nothing (1.47) — the one rule, for the player and for an editor showing it:
+ *
+ * | the file | plays |
+ * |---|---|
+ * | `playByDefault` names a story, a flow or a timeline it has | that one — a chosen flow with no steps plays nothing |
+ * | it names nothing the file has, or is not written | the first story with something in it — with none, the first flow that has steps — with none, the first timeline (1.53: the first a `currentTime` does not move) |
+ *
+ * `{ timeline: '' }` is the timeline with no name (also a file that writes no `timelines`: one clock timeline). @internal
+ */
+function playByDefaultOf(animator: unknown): { story: string } | { flow: string } | { timeline: string } {
+    const a = isWireObject(animator) ? animator : {};
+    const list = (v: unknown): Array<Record<string, unknown>> => Array.isArray(v) ? v.filter(isWireObject) : [];
+    const named = (v: Record<string, unknown>): string | undefined => typeof v.name === 'string' && v.name !== '' ? v.name : undefined;
+    const timelines = list(a.timelines);
+    const flows = list(a.flows);
+    const stories = list(a.stories);
+    const hasTimeline = (name: string): boolean => name === ''
+        ? timelines.length === 0 || timelines.some(t => named(t) === undefined) : timelines.some(t => named(t) === name);
+    const hasFlow = (name: string): boolean => flows.some(f => named(f) === name);
+    const flowPlays = (name: string): boolean => flows.some(f => named(f) === name && list(f.steps).length > 0);
+    const storyPlays = (story: Record<string, unknown>): boolean =>
+        (Array.isArray(story.flows) && story.flows.some(n => typeof n === 'string' && flowPlays(n)))
+        || (Array.isArray(story.timelines) && story.timelines.some(n => typeof n === 'string' && n !== '' && hasTimeline(n)));
+
+    // the file's own choice, when it names something the file has
+    const pick = a.playByDefault;
+    const story = storyOfPlayByDefault(pick), flow = flowOfPlayByDefault(pick), timeline = timelineOfPlayByDefault(pick);
+    if (story !== undefined && stories.some(s => named(s) === story)) return { story };
+    if (flow !== undefined && hasFlow(flow)) return { flow };
+    if (timeline !== undefined && hasTimeline(timeline)) return { timeline };
+
+    // the fall-back — what can play, in this order
+    const firstStory = stories.find(s => named(s) !== undefined && storyPlays(s));
+    if (firstStory) return { story: named(firstStory) ?? '' };
+    const firstFlow = flows.find(f => named(f) !== undefined && list(f.steps).length > 0);
+    if (firstFlow) return { flow: named(firstFlow) ?? '' };
+    if (timelines.length === 0) return { timeline: '' };
+    // a timeline its `currentTime` moves runs anyway (1.53) — the first one a clock moves, when there is one
+    const clock = timelines.find(t => t.type === 'scroll' || t.currentTime === undefined) ?? timelines[0];
+    return { timeline: named(clock) ?? '' };
 }
 
 /** 1.46 ← 1.47: what the file's choice plays (`playByDefaultOf`) said with `parked` — 1.46 plays its flows not parked, with
@@ -1272,7 +1363,7 @@ export function upActionsAndFlowsShape(doc: Record<string, unknown>): void {
     const animator = getAnimatorBlock(doc);
     if (animator) {
         // a rule of 1.32 has an `action`; an entry already in the 1.33 shape is left as it is (twice is the same as once)
-        if (Array.isArray(animator['actions'])) animator['actions'] = animator['actions'].map(entry => isObj(entry) && entry['action'] !== undefined ? entryOfRule(entry) : entry);
+        if (Array.isArray(animator['actions'])) animator['actions'] = animator['actions'].map(entry => isObj(entry) && entry['action'] !== undefined ? entryOfAction(entry) : entry);
         for (const timeline of Array.isArray(animator['timelines']) ? animator['timelines'] : []) if (isObj(timeline)) delete timeline['name'];
         const flows: Array<Record<string, unknown>> = Array.isArray(animator['flows']) ? animator['flows'].filter(isObj) : [];
         for (const flow of flows) delete flow['name'];
@@ -1315,27 +1406,27 @@ const STEP_TIMELINE_KEYS_1_32: ReadonlyArray<string> = ['inTime', 'outTime', 'it
 
 /** A 1.32 rule as a 1.33 entry: `action` → `name`, its targets and `behavior` → `with`, its event → one trigger, `from` →
  *  `when.flowSteps`, `finished` → `flowStep.finished`. */
-function entryOfRule(rule: Record<string, unknown>): Record<string, unknown> {
-    const action = rule['action'];
+function entryOfAction(flatAction: Record<string, unknown>): Record<string, unknown> {
+    const action = flatAction['action'];
     const entry: Record<string, unknown> = { name: action };
     const args: Record<string, unknown> = {};
-    const behavior = rule['behavior'];
+    const behavior = flatAction['behavior'];
     if (action === 'flow.goTo') {
-        if (rule['flowStep'] !== undefined) args['flowStep'] = rule['flowStep'];
+        if (flatAction['flowStep'] !== undefined) args['flowStep'] = flatAction['flowStep'];
         if (behavior !== undefined) args['whenLeaving'] = behavior;
     } else if (action === 'flow.next' || action === 'flow.previous' || action === 'flow.nextOrWrap' || action === 'flow.previousOrWrap') {
-        if (rule['flow'] !== undefined) args['flow'] = rule['flow'];
+        if (flatAction['flow'] !== undefined) args['flow'] = flatAction['flow'];
     } else {
-        if (rule['timeline'] !== undefined) args['timeline'] = rule['timeline'];
+        if (flatAction['timeline'] !== undefined) args['timeline'] = flatAction['timeline'];
         if (action === 'timeline.stop' && behavior !== undefined) args['whenStopped'] = behavior;
     }
     if (Object.keys(args).length) entry['with'] = args;
-    if (rule['event'] !== undefined) {
-        const trigger: Record<string, unknown> = { event: rule['event'] === 'finished' ? 'flowStep.finished' : rule['event'] };
-        for (const key of ['element', 'selector', 'with']) if (rule[key] !== undefined) trigger[key] = rule[key];
+    if (flatAction['event'] !== undefined) {
+        const trigger: Record<string, unknown> = { event: flatAction['event'] === 'finished' ? 'flowStep.finished' : flatAction['event'] };
+        for (const key of ['element', 'selector', 'with']) if (flatAction[key] !== undefined) trigger[key] = flatAction[key];
         entry['triggers'] = [trigger];
     }
-    const from = rule['from'];
+    const from = flatAction['from'];
     const steps = typeof from === 'string' ? [from] : Array.isArray(from) ? from : [];
     if (steps.length) entry['when'] = { flowSteps: steps };
     return entry;
@@ -1621,7 +1712,7 @@ export function upTimelineAndElementWords(doc: Record<string, unknown>): void {
  *  - a segment's `whenFinished` naming a segment action → the same action as an object
  *  Idempotent: a document already in the new spelling is left as it is. Exported (internal) so a writer can bring its
  *  own documents stamped 1.28 in the older spelling over once. @internal */
-export function upTimelinesStatesAndRules(doc: Record<string, unknown>): void {
+export function upTimelinesStatesAndActions(doc: Record<string, unknown>): void {
     const animator = getAnimatorBlock(doc);
     if (!animator) return;
     const timeline = readObjectProp(animator, 'timeline');
@@ -1645,16 +1736,16 @@ export function upTimelinesStatesAndRules(doc: Record<string, unknown>): void {
     }
     const triggers = readObjectProp(animator, 'actionTriggers');
     if (triggers) {
-        const rules: Array<Record<string, unknown>> = [];
+        const flatActions: Array<Record<string, unknown>> = [];
         for (const [key, value] of Object.entries(triggers)) {
             const action = actionObjectOf128(key) ?? { action: key };
             const entries = Array.isArray(value) ? value : [value];
             for (const entry of entries) {
-                if (typeof entry === 'string') rules.push({ ...action, event: entry });
-                else if (entry && typeof entry === 'object' && !Array.isArray(entry)) rules.push({ ...action, ...(entry as Record<string, unknown>) });
+                if (typeof entry === 'string') flatActions.push({ ...action, event: entry });
+                else if (entry && typeof entry === 'object' && !Array.isArray(entry)) flatActions.push({ ...action, ...(entry as Record<string, unknown>) });
             }
         }
-        animator['actionTriggers'] = rules;
+        animator['actionTriggers'] = flatActions;
     }
 }
 
@@ -1693,8 +1784,8 @@ export function upFlowWords(doc: Record<string, unknown>): void {
             if (isObject(wf)) actionOf(wf);
         }
     }
-    const rules = animator['actionTriggers'];
-    if (Array.isArray(rules)) for (const rule of rules) if (isObject(rule)) actionOf(rule);
+    const flatActions = animator['actionTriggers'];
+    if (Array.isArray(flatActions)) for (const flatAction of flatActions) if (isObject(flatAction)) actionOf(flatAction);
 }
 
 /** A 1.28 (2026-11-15) segment action word as a 2026-11-20 action object, or `undefined` for any other value. */

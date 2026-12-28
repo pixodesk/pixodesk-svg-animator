@@ -29,8 +29,9 @@ const staticDoc: PxDocument = {
 const animatedDoc: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timelines: [{ outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate', whenOutOfView: 'continue' }],
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        timelines: [{ outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate' }],
+        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {
@@ -67,8 +68,9 @@ const animatedDoc: PxDocument = {
 const motionPathDoc: PxDocument = {
     type: 'svg', viewBox: '0 0 300 200',
     animator: {
-        timelines: [{ outTime: 3000, iterations: 'infinite', whenOutOfView: 'continue' }],
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        timelines: [{ outTime: 3000, iterations: 'infinite' }],
+        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         { type: 'path', d: 'M 30 150 C 100 30 200 30 270 150', stroke: '#0087ff44', 'stroke-width': 2, fill: 'none' },

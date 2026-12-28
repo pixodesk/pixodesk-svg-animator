@@ -63,7 +63,7 @@ function getTestJson(): PxDocument {
                 outTime: 128,
                 whenFinished: "hold",
                 iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
 
         children: [

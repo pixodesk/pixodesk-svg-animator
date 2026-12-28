@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { PxDocument } from './PxAnimatorTypes';
-import { PX_ACTION_NAMES, PX_STEP_EVENTS, PxStepEvent, isPageEvent, isStepEvent, actionRulesOf } from './PxAnimatorConstants';
+import { PX_ACTION_NAMES, PX_STEP_EVENTS, PxStepEvent, isPageEvent, isStepEvent, flatActionsOf } from './PxAnimatorConstants';
 import { prepareDocument } from '../pipeline/PxPrepareDocument';
 import { PxDocStage } from './PxDocStage';
 import { untyped } from '../effects/effectTestKit';
@@ -24,11 +24,11 @@ describe('a step\'s moments (1.50)', () => {
         for (const event of [PxStepEvent.started, PxStepEvent.finished]) {
             const actions = PX_ACTION_NAMES.map(name => ({ name, triggers: [{ event }], when: { flowStep: { flow: 'f', step: 'a' } } }));
             const doc = untyped<PxDocument>({ type: 'svg', viewBox: '0 0 10 10',
-                animator: { timelines: [{ outTime: 1000 }], flows: [{ name: 'f', steps: [{ name: 'a' }] }], actions } });
+                animator: { timelines: [{ outTime: 1000 }], flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: [{ name: 'a' }] }] }], actions } });
             const checked = prepareDocument(doc, { stage: PxDocStage.checked, onProblems: () => {} });
             const kept = (checked.animator?.actions ?? []).map(e => (e.triggers ?? []).map(t => t.event).join());
             expect(kept).toEqual(PX_ACTION_NAMES.map(() => event));
-            expect(actionRulesOf(checked.animator?.actions).length).toBe(PX_ACTION_NAMES.length);
+            expect(flatActionsOf(checked.animator?.actions).length).toBe(PX_ACTION_NAMES.length);
         }
     });
 });

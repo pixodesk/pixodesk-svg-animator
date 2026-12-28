@@ -25,8 +25,9 @@ const EASE_IN: [number, number, number, number] = [0.33, 0.67, 0.67, 1];
 const bouncingBall: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timelines: [{ outTime: 1400, iterations: 'infinite', whenOutOfView: 'continue' }],
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        timelines: [{ outTime: 1400, iterations: 'infinite' }],
+        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         { type: 'line', x1: 20, y1: 250, x2: 280, y2: 250, stroke: '#ffffff33', 'stroke-width': 2 },
@@ -165,8 +166,9 @@ function shiftedLetters() {
 const textAlongPath: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timelines: [{ outTime: TEXT_DURATION, iterations: 'infinite', whenOutOfView: 'continue' }],
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        timelines: [{ outTime: TEXT_DURATION, iterations: 'infinite' }],
+        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {
@@ -192,8 +194,9 @@ const textAlongPath: PxDocument = {
 const strokeTrim: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timelines: [{ outTime: 2600, iterations: 'infinite', whenOutOfView: 'continue' }],
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        timelines: [{ outTime: 2600, iterations: 'infinite' }],
+        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         // Faint full path underneath so the trim is obvious.
@@ -241,8 +244,9 @@ const strokeTrim: PxDocument = {
 const repeater: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timelines: [{ outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate', whenOutOfView: 'continue' }],
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        timelines: [{ outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate' }],
+        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {
@@ -284,8 +288,9 @@ const repeater: PxDocument = {
 const gradient: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timelines: [{ outTime: 3000, iterations: 'infinite', iterationDirection: 'alternate', whenOutOfView: 'continue' }],
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        timelines: [{ outTime: 3000, iterations: 'infinite', iterationDirection: 'alternate' }],
+        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {
@@ -324,8 +329,9 @@ const gradient: PxDocument = {
 const morph: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
-        timelines: [{ outTime: 2400, iterations: 'infinite', iterationDirection: 'alternate', whenOutOfView: 'continue' }],
-        actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        timelines: [{ outTime: 2400, iterations: 'infinite', iterationDirection: 'alternate' }],
+        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
         {

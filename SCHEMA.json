@@ -3215,9 +3215,6 @@
             "playbackSpeed": {
               "type": "number"
             },
-            "delay": {
-              "type": "number"
-            },
             "currentTime": {
               "type": "number"
             },
@@ -3240,15 +3237,6 @@
                 "reverse",
                 "alternate",
                 "alternateReverse"
-              ]
-            },
-            "whenStopped": {
-              "enum": [
-                "jumpToStart",
-                "animateToStart",
-                "jumpToEnd",
-                "animateToEnd",
-                "animateToEndAndBack"
               ]
             },
             "jumpTransition": {
@@ -3298,31 +3286,12 @@
               },
               "additionalProperties": false
             },
-            "whenOutOfView": {
-              "enum": [
-                "pause",
-                "continue",
-                "stop"
-              ]
-            },
             "whenFinished": {
               "enum": [
                 "hold",
                 "jumpToStart",
                 "animateToStart"
               ]
-            },
-            "whenIdle": {
-              "enum": [
-                "static",
-                "firstFrame"
-              ]
-            },
-            "inViewThreshold": {
-              "type": "number"
-            },
-            "inViewDebounce": {
-              "type": "number"
             }
           },
           "additionalProperties": false
@@ -3716,71 +3685,7 @@
       "type": "object",
       "properties": {
         "playByDefault": {
-          "anyOf": [
-            {
-              "type": "object",
-              "properties": {
-                "story": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "story"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "flow": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "flow"
-              ],
-              "additionalProperties": false
-            },
-            {
-              "type": "object",
-              "properties": {
-                "timeline": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "timeline"
-              ],
-              "additionalProperties": false
-            }
-          ]
-        },
-        "stories": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": {
-                "type": "string"
-              },
-              "flows": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              },
-              "timelines": {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            },
-            "required": [
-              "name"
-            ],
-            "additionalProperties": false
-          }
+          "type": "string"
         },
         "timelines": {
           "type": "array",
@@ -3796,10 +3701,7 @@
               "name": {
                 "type": "string"
               },
-              "initialStep": {
-                "type": "string"
-              },
-              "steps": {
+              "streams": {
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -3807,11 +3709,60 @@
                     "name": {
                       "type": "string"
                     },
-                    "timeline": {
+                    "delay": {
+                      "type": "number"
+                    },
+                    "whenIdle": {
+                      "enum": [
+                        "static",
+                        "firstFrame"
+                      ]
+                    },
+                    "whenStopped": {
+                      "enum": [
+                        "jumpToStart",
+                        "animateToStart",
+                        "jumpToEnd",
+                        "animateToEnd",
+                        "animateToEndAndBack"
+                      ]
+                    },
+                    "whenOutOfView": {
+                      "enum": [
+                        "pause",
+                        "continue",
+                        "stop"
+                      ]
+                    },
+                    "inViewThreshold": {
+                      "type": "number"
+                    },
+                    "inViewDebounce": {
+                      "type": "number"
+                    },
+                    "initialStep": {
                       "type": "string"
                     },
-                    "segment": {
-                      "type": "string"
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "timeline": {
+                            "type": "string"
+                          },
+                          "segment": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
@@ -3835,12 +3786,15 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "const": "timeline.start"
+                    "const": "flow.start"
                   },
                   "with": {
                     "type": "object",
                     "properties": {
-                      "timeline": {
+                      "flow": {
+                        "type": "string"
+                      },
+                      "stream": {
                         "type": "string"
                       }
                     },
@@ -3939,12 +3893,15 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "const": "timeline.play"
+                    "const": "flow.play"
                   },
                   "with": {
                     "type": "object",
                     "properties": {
-                      "timeline": {
+                      "flow": {
+                        "type": "string"
+                      },
+                      "stream": {
                         "type": "string"
                       }
                     },
@@ -4043,12 +4000,15 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "const": "timeline.stop"
+                    "const": "flow.stop"
                   },
                   "with": {
                     "type": "object",
                     "properties": {
-                      "timeline": {
+                      "flow": {
+                        "type": "string"
+                      },
+                      "stream": {
                         "type": "string"
                       },
                       "whenStopped": {
@@ -4202,12 +4162,15 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "const": "timeline.pause"
+                    "const": "flow.pause"
                   },
                   "with": {
                     "type": "object",
                     "properties": {
-                      "timeline": {
+                      "flow": {
+                        "type": "string"
+                      },
+                      "stream": {
                         "type": "string"
                       }
                     },
@@ -4306,12 +4269,15 @@
                 "type": "object",
                 "properties": {
                   "name": {
-                    "const": "timeline.resume"
+                    "const": "flow.resume"
                   },
                   "with": {
                     "type": "object",
                     "properties": {
-                      "timeline": {
+                      "flow": {
+                        "type": "string"
+                      },
+                      "stream": {
                         "type": "string"
                       }
                     },
@@ -4726,6 +4692,9 @@
                       "flow": {
                         "type": "string"
                       },
+                      "stream": {
+                        "type": "string"
+                      },
                       "transition": {
                         "type": "object",
                         "properties": {
@@ -4917,6 +4886,9 @@
                     "type": "object",
                     "properties": {
                       "flow": {
+                        "type": "string"
+                      },
+                      "stream": {
                         "type": "string"
                       },
                       "transition": {
@@ -5112,6 +5084,9 @@
                       "flow": {
                         "type": "string"
                       },
+                      "stream": {
+                        "type": "string"
+                      },
                       "transition": {
                         "type": "object",
                         "properties": {
@@ -5303,6 +5278,9 @@
                     "type": "object",
                     "properties": {
                       "flow": {
+                        "type": "string"
+                      },
+                      "stream": {
                         "type": "string"
                       },
                       "transition": {

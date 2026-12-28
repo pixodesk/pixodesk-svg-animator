@@ -43,8 +43,8 @@ export type LoopMode = 'auto' | 'loop' | 'no-loop';
 /** Per-mount options applied as overrides on top of the document — the same two every player takes. */
 export interface PlayerOptions {
   /**
-   * A merge over the document's first timeline: the Loop picker's `iterations`, and the visibility gate
-   * (`whenOutOfView`, `inViewThreshold`, `inViewDebounce`) of custom triggers.
+   * A merge over what the document says: the Loop picker's `iterations` over its first timeline, and the visibility gate
+   * (`whenOutOfView`, `inViewThreshold`, `inViewDebounce`) of custom triggers over its streams.
    * When omitted, the values declared in the document are used unchanged.
    */
   timelineOptions?: PxTimelineOptions;

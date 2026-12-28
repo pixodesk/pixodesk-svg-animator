@@ -5,7 +5,7 @@
  *---------------------------------------------------------------------------------------*/
 
 import { PxOutOfViewBehavior, PxPlaybackState, PxTriggerAction, PxTriggerEvent, PxWhenFinished, type PxActionsInput, type PxTimelineOptions } from '@pixodesk/svg-animator-core';
-import { actionRulesOf, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent } from '@pixodesk/svg-animator-core/engine';
+import { flatActionsOf, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent } from '@pixodesk/svg-animator-core/engine';
 import { createVisibilityGate, type PxVisibilityGate } from '@pixodesk/svg-animator-web/internal';
 import { computed, defineComponent, Fragment, h, onBeforeUnmount, onMounted, ref, watch, type ExtractPropTypes, type PropType } from 'vue';
 import type { svgAnimationPlayerProps } from './SvgAnimator';
@@ -83,7 +83,7 @@ const SvgCssAnimationPlayer = defineComponent({
     props: svgCssAnimationPlayerProps,
     setup(props, { slots, attrs }) {
         // one rule with the JSON player: the lists normalised, the gate defaulted
-        const resolved = computed(() => resolveTriggers(actionRulesOf(props.actions ?? undefined)));
+        const resolved = computed(() => resolveTriggers(flatActionsOf(props.actions ?? undefined)));
         const gateConfig = computed(() => resolveGate({
             whenOutOfView: props.timelineOptions?.whenOutOfView, inViewThreshold: props.timelineOptions?.inViewThreshold, inViewDebounce: props.timelineOptions?.inViewDebounce,
         }));

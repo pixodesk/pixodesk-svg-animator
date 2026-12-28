@@ -35,9 +35,9 @@ function flowDoc(o: { threeSteps?: boolean; atEnd?: PxStepTransition; aOnce?: bo
         type: 'svg', viewBox: '0 0 10 10',
         animator: {
             timelines: [{ engine: 'js', outTime: 3000, segments }],
-            flows: [{ name: 'f', steps: segments.map(s => ({ name: s.name, segment: s.name })) }],
+            flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: segments.map(s => ({ name: s.name, segment: s.name })) }] }],
             actions: [
-                { name: 'timeline.start', triggers: [{ event: 'load' }] },
+                { name: 'flow.start', triggers: [{ event: 'load' }] },
                 ...(o.atEnd ? [{ name: 'flow.goTo' as const, with: { flow: 'f', step: 'b', transition: o.atEnd },
                     triggers: [{ event: 'flowStep.finished' as const }], when: { flowStep: { flow: 'f', step: 'a' } } }] : []),
             ],
@@ -363,9 +363,8 @@ function jumpDoc(jumpTransition: PxJumpTransition, o: { whenStopped?: 'jumpToSta
     return {
         type: 'svg', viewBox: '0 0 10 10',
         animator: {
-            timelines: [{ engine: 'js', outTime: 3000, whenIdle: 'firstFrame', whenStopped: o.whenStopped ?? 'jumpToStart', jumpTransition,
-                ...(o.whenFinished ? { whenFinished: o.whenFinished } : {}) }],
-            actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            timelines: [{ engine: 'js', outTime: 3000, jumpTransition, ...(o.whenFinished ? { whenFinished: o.whenFinished } : {}) }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenIdle: 'firstFrame', whenStopped: o.whenStopped ?? 'jumpToStart', steps: [{ name: 'Timeline1' }] }] }],
+            actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
         children: [{ type: 'rect', id: 'r', width: 10, height: 10, animate: OPACITY }],
     };
@@ -450,7 +449,7 @@ describe('a jump that blends — a timeline\'s `jumpTransition` (2026-12-02)', (
         const d = jumpDoc({});
         const animator = d.animator;
         if (!animator || !Array.isArray(animator.actions)) throw new Error('no actions');
-        animator.actions.push({ name: 'timeline.stop', with: { jumpTransition: { duration: 400 } }, triggers: [{ event: 'click' }] });
+        animator.actions.push({ name: 'flow.stop', with: { jumpTransition: { duration: 400 } }, triggers: [{ event: 'click' }] });
         const api = createSvgAnimationPlayer({ document: d, container: '#box' });
         vi.advanceTimersByTime(1500);
         document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -472,8 +471,8 @@ describe('a local value on one timeline — `byTimeline[].value` (1.39)', () => 
         type: 'svg', viewBox: '0 0 100 100',
         animator: {
             timelines: [{ name: 't1', engine: 'js', outTime: 1000, iterations: 'infinite' }, { name: 't2', engine: 'js', outTime: 1000, iterations: 'infinite' }],
-            flows: [{ name: 'f', steps: [{ name: 'one', timeline: 't1' }, { name: 'two', timeline: 't2' }] }],
-            actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: [{ name: 'one', timeline: 't1' }, { name: 'two', timeline: 't2' }] }] }],
+            actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
         children: [{
             type: 'rect', id: 'r', width: 10, height: 10,
@@ -532,8 +531,8 @@ describe('a local value on one timeline — `byTimeline[].value` (1.39)', () => 
         type: 'svg', viewBox: '0 0 100 100',
         animator: {
             timelines: [{ name: 't1', engine: 'js', outTime: 1000, iterations: 'infinite' }, { name: 't2', engine: 'js', outTime: 1000, iterations: 'infinite' }],
-            flows: [{ name: 'f', steps: [{ name: 'one', timeline: 't1' }, { name: 'two', timeline: 't2' }] }],
-            actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: [{ name: 'one', timeline: 't1' }, { name: 'two', timeline: 't2' }] }] }],
+            actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
         children: [{
             type: 'g', fill: '#ff0000',

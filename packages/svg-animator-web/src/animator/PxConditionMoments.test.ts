@@ -30,12 +30,12 @@ function doc(actions: PxActions): PxDocument {
                 { name: 'thrice', inTime: 3000, outTime: 4000, iterations: 3 },
             ] }],
             definitions: { variables: { unlocked: { type: 'boolean', defaultValue: false }, progress: { type: 'number', defaultValue: 0 } } },
-            flows: [{ name: 'f', steps: [
+            flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: [
                 { name: 'idle', segment: 'idle' },
                 { name: 'loading', segment: 'loading' },
                 { name: 'done', segment: 'done' },
                 { name: 'thrice', segment: 'thrice' },
-            ] }],
+            ] }] }],
             actions,
         },
         children: [{ type: 'rect', id: 'r', width: 10, height: 10 }],
@@ -43,7 +43,7 @@ function doc(actions: PxActions): PxDocument {
 }
 
 const WAITS: PxStepTransition = { starts: 'whenPreviousStepEnds' };
-const start: Entry = { name: 'timeline.start', triggers: [{ event: 'load' }] };
+const start: Entry = { name: 'flow.start', triggers: [{ event: 'load' }] };
 /** At `from`'s end, go to `to` — while `condition` holds (none: always). */
 const atEnd = (from: string, to: string, condition?: string, transition?: PxStepTransition): Entry => ({
     name: 'flow.goTo', with: { flow: 'f', step: to, ...(transition ? { transition } : {}) }, triggers: [{ event: 'flowStep.finished' }],

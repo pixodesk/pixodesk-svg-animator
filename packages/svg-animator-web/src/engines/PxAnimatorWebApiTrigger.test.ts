@@ -57,7 +57,7 @@ describe('WAAPI engine — trigger wiring', () => {
     it('a document with no trigger block waits for play() — absent ≡ {} ≡ manual (1.17); `startPlayback: load` plays', () => {
         const manual = createSvgAnimationPlayer({ document: doc(), container: '#stage' });
         expect(manual.timeline.isPlaying()).toBe(false);
-        const api = createSvgAnimationPlayer({ document: doc([{ name: 'timeline.start', triggers: [{ event: 'load' }] }]), container: '#stage' });
+        const api = createSvgAnimationPlayer({ document: doc([{ name: 'flow.start', triggers: [{ event: 'load' }] }]), container: '#stage' });
         expect(api.timeline.isPlaying()).toBe(true);
     });
 

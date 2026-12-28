@@ -175,7 +175,7 @@ describe("SvgAnimationPlayer (React)", () => {
         it("warns when two control tiers are set, naming both and the winner", () => {
             const warn = vi.spyOn(console, "warn").mockImplementation(() => { });
             // @ts-expect-error — two control families at once, as a JavaScript caller may mix them (PX1501)
-            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'timeline.start', triggers: [{ event: 'load' }] }]} />);
+            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'flow.start', triggers: [{ event: 'load' }] }]} />);
 
             const said = warn.mock.calls.map(c => c.map(String).join(" ")).join("\n");
             expect(said).toContain("PX" + PxDiagnosticCode.controlPropsConflict);
@@ -239,7 +239,7 @@ describe("SvgAnimationPlayer (React)", () => {
             const onPlaybackStart = vi.fn();
             const apiRef = createRef<PxAnimationPlayerHandle>();
             const doc = getTestJson1000();
-            // 1.29: the stop behaviour is the timeline's `whenStopped` (was the `actions` prop's `timeline.stop` block)
+            // 1.29: the stop behaviour is the timeline's `whenStopped` (was the `actions` prop's `flow.stop` block)
             const back = { whenStopped: 'animateToStart' } as const;
             const { rerender } = render(
                 <SvgAnimationPlayer document={doc} playback="off" timelineOptions={back} playerRef={apiRef} onPlaybackStart={onPlaybackStart} />);
@@ -281,7 +281,7 @@ describe("SvgAnimationPlayer (React)", () => {
         it("loop world: a stop that animates to the end finishes the pass first, then finish (jumpToStart) rests it", () => {
             const apiRef = createRef<PxAnimationPlayerHandle>();
             const doc = getTestJson1000();
-            // 1.29: `whenStopped` sits on the timeline options (was the `actions` prop's `timeline.stop` block)
+            // 1.29: `whenStopped` sits on the timeline options (was the `actions` prop's `flow.stop` block)
             const loop = { iterations: 'infinite', whenFinished: 'jumpToStart', whenStopped: 'animateToEnd' } as const;
             const { rerender } = render(
                 <SvgAnimationPlayer document={doc} timelineOptions={loop} playback="off" playerRef={apiRef} />);
@@ -316,7 +316,7 @@ describe("SvgAnimationPlayer (React)", () => {
 
         it("no misplaced modifiers remain: whenStopped on a loop warns nothing", () => {
             const onWarning = vi.fn();
-            // 1.29: was the `actions` prop's `timeline.stop` block
+            // 1.29: was the `actions` prop's `flow.stop` block
             render(<SvgAnimationPlayer document={getTestJson1000()} timelineOptions={{ iterations: 'infinite', whenStopped: 'animateToStart' }} playback="on" onWarning={onWarning} />);
             expect(onWarning).not.toHaveBeenCalled();
         });
@@ -330,7 +330,7 @@ describe("SvgAnimationPlayer (React)", () => {
             const onWarning = vi.fn();
 
             // @ts-expect-error — two control families at once, as a JavaScript caller may mix them (PX1501)
-            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'timeline.start', triggers: [{ event: 'load' }] }]} onWarning={onWarning} />);
+            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'flow.start', triggers: [{ event: 'load' }] }]} onWarning={onWarning} />);
 
             expect(onWarning).toHaveBeenCalled();
             const d = onWarning.mock.calls[0][0];
@@ -347,7 +347,7 @@ describe("SvgAnimationPlayer (React)", () => {
             const warn = vi.spyOn(console, "warn").mockImplementation(() => { });
 
             // @ts-expect-error — two control families at once, as a JavaScript caller may mix them (PX1501)
-            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'timeline.start', triggers: [{ event: 'load' }] }]} />);
+            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'flow.start', triggers: [{ event: 'load' }] }]} />);
 
             expect(warn).toHaveBeenCalled();
             warn.mockRestore();
@@ -357,7 +357,7 @@ describe("SvgAnimationPlayer (React)", () => {
             const warn = vi.spyOn(console, "warn").mockImplementation(() => { });
 
             // @ts-expect-error — two control families at once, as a JavaScript caller may mix them (PX1501)
-            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'timeline.start', triggers: [{ event: 'load' }] }]} suppressWarnings />);
+            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'flow.start', triggers: [{ event: 'load' }] }]} suppressWarnings />);
 
             expect(warn).not.toHaveBeenCalled();
             warn.mockRestore();
@@ -368,7 +368,7 @@ describe("SvgAnimationPlayer (React)", () => {
 
             // The control-mode conflict is a WARNING; muting errors leaves it audible.
             // @ts-expect-error — two control families at once, as a JavaScript caller may mix them (PX1501)
-            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'timeline.start', triggers: [{ event: 'load' }] }]} suppressErrors />);
+            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'flow.start', triggers: [{ event: 'load' }] }]} suppressErrors />);
             expect(warn).toHaveBeenCalled();
             warn.mockRestore();
         });
@@ -378,7 +378,7 @@ describe("SvgAnimationPlayer (React)", () => {
             const onWarning = vi.fn();
 
             // @ts-expect-error — two control families at once, as a JavaScript caller may mix them (PX1501)
-            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'timeline.start', triggers: [{ event: 'load' }] }]} suppressWarnings onWarning={onWarning} />);
+            render(<SvgAnimationPlayer document={getTestJson()} showAtProgress={0.5} actions={[{ name: 'flow.start', triggers: [{ event: 'load' }] }]} suppressWarnings onWarning={onWarning} />);
 
             expect(onWarning).toHaveBeenCalled();
             expect(warn).not.toHaveBeenCalled();
@@ -603,7 +603,7 @@ describe("SvgAnimationPlayer (React)", () => {
             return {
                 type: "svg", id: "_px_wire", viewBox: "0 0 100 100",
                 animator: {
-                    timelines: [{ engine: "js", outTime: 1000 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+                    timelines: [{ engine: "js", outTime: 1000 }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
                 },
                 children: [{
                     type: "rect", id: "r1", opacity: 0,
@@ -635,7 +635,7 @@ describe("SvgAnimationPlayer (React)", () => {
         it("an `actions` object beside `showAtProgress`: the position wins (PX1501), the frame is right", () => {
             const onWarning = vi.fn();
             // @ts-expect-error — two control families at once, as a JavaScript caller may mix them (PX1501)
-            render(<SvgAnimationPlayer document={wireJson()} showAtProgress={0.5} timelineOptions={{ outTime: 4000 }} actions={[{ name: 'timeline.start', triggers: [{ event: 'click' }] }]} onWarning={onWarning} />);
+            render(<SvgAnimationPlayer document={wireJson()} showAtProgress={0.5} timelineOptions={{ outTime: 4000 }} actions={[{ name: 'flow.start', triggers: [{ event: 'click' }] }]} onWarning={onWarning} />);
             expect(opacityNow()).toBe(1);
             expect(onWarning.mock.calls.map(c => c[0].code)).toContain(PxDiagnosticCode.controlPropsConflict);
         });
@@ -930,7 +930,7 @@ function getTestJson(): PxDocument {
                 outTime: 128,
                 whenFinished: "hold",
                 iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
 
         children: [
@@ -970,7 +970,7 @@ function getTestJson1000(): PxDocument {
                 outTime: 1000,
                 whenFinished: "hold",
                 iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
 
         children: [
@@ -1036,7 +1036,7 @@ function getTreeJson(): PxDocument {
                 outTime: 128,
                 whenFinished: "hold",
                 iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
 
         children: [
@@ -1091,7 +1091,7 @@ function getRectJson(): PxDocument {
                 outTime: 128,
                 whenFinished: "hold",
                 iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
 
         children: [
@@ -1119,11 +1119,7 @@ function getEffectsOnlyJson(): PxDocument {
     return {
         type: "svg", fill: "none", preserveAspectRatio: "xMaxYMax ", viewBox: "0 0 500 500",
         animator: {
-            timelines: [{
-                outTime: 1000,
-whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150,
-                iterations: "infinite", iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'hoverIn' }] }, { name: 'timeline.pause', triggers: [{ event: 'hoverOut' }] }],
+            timelines: [{ outTime: 1000, iterations: "infinite", iterationDirection: "normal" }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }],
         },
         children: [
             {
@@ -1183,11 +1179,7 @@ function getMaskedLoadJson(): PxDocument {
     return {
         type: "svg", fill: "none", preserveAspectRatio: "xMaxYMax ", viewBox: "0 0 500 500",
         animator: {
-            timelines: [{
-                outTime: 1000,
-whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150,
-                iterations: "infinite", iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            timelines: [{ outTime: 1000, iterations: "infinite", iterationDirection: "normal" }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
         children: [
             {

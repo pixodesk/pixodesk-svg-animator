@@ -585,7 +585,7 @@ function getTestJson(): PxDocument {
                 outTime: 128,
                 whenFinished: "hold",
                 iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
 
         children: [
@@ -625,7 +625,7 @@ function getTestJson1000(): PxDocument {
                 outTime: 1000,
                 whenFinished: "hold",
                 iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
 
         children: [
@@ -691,7 +691,7 @@ function getTreeJson(): PxDocument {
                 outTime: 128,
                 whenFinished: "hold",
                 iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
 
         children: [
@@ -746,7 +746,7 @@ function getRectJson(): PxDocument {
                 outTime: 128,
                 whenFinished: "hold",
                 iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
 
         children: [
@@ -769,7 +769,7 @@ describe('SvgAnimationPlayer (Vue) — timelineOptions override', () => {
     /** A WIRE-format document; the flat props this replaced were discarded on this shape. */
     const wireJson = (): PxDocument => ({
         type: 'svg', id: '_px_wire', viewBox: '0 0 100 100',
-        animator: { timelines: [{ engine: 'js', outTime: 1000 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }] },
+        animator: { timelines: [{ engine: 'js', outTime: 1000 }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }] },
         children: [{
             type: 'rect', id: 'r1', opacity: 0,
             animate: { opacity: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] } },
@@ -792,7 +792,7 @@ describe('SvgAnimationPlayer (Vue) — timelineOptions override', () => {
 
     it('an `actions` object beside `showAtProgress`: the position wins (PX1501), the frame is right', () => {
         const onWarning = vi.fn();
-        const { container } = render(SvgAnimationPlayer, { props: { document: wireJson(), showAtProgress: 0.5, timelineOptions: { outTime: 4000 }, actions: [{ name: 'timeline.start', triggers: [{ event: 'click' }] }], onWarning } });
+        const { container } = render(SvgAnimationPlayer, { props: { document: wireJson(), showAtProgress: 0.5, timelineOptions: { outTime: 4000 }, actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }], onWarning } });
         expect(opacityIn(container)).toBe(1);
         expect(onWarning.mock.calls.map(c => c[0].code)).toContain(PxDiagnosticCode.controlPropsConflict);
     });
@@ -815,11 +815,7 @@ function getEffectsOnlyJson(): PxDocument {
     return {
         type: "svg", fill: "none", preserveAspectRatio: "xMaxYMax ", viewBox: "0 0 500 500",
         animator: {
-            timelines: [{
-                outTime: 1000,
-whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150,
-                iterations: "infinite", iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'hoverIn' }] }, { name: 'timeline.pause', triggers: [{ event: 'hoverOut' }] }],
+            timelines: [{ outTime: 1000, iterations: "infinite", iterationDirection: "normal" }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }],
         },
         children: [
             {
@@ -878,11 +874,7 @@ function getMaskedLoadJson(): PxDocument {
     return {
         type: "svg", fill: "none", preserveAspectRatio: "xMaxYMax ", viewBox: "0 0 500 500",
         animator: {
-            timelines: [{
-                outTime: 1000,
-whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150,
-                iterations: "infinite", iterationDirection: "normal",
-            }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+            timelines: [{ outTime: 1000, iterations: "infinite", iterationDirection: "normal" }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
         children: [
             {

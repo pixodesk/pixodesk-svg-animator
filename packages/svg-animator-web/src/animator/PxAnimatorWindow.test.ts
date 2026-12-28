@@ -48,7 +48,7 @@ describe('the content window (§4)', () => {
 
     it('playbackSpeed: the file sets the initial speed; the handle REPLACES it (no hidden product)', () => {
         // window 1000 ms at speed 0.5: after 500 real ms, content time 250
-        const api = createSvgAnimationPlayer({ document: windowDoc({ playbackSpeed: 0.5 }, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }]), container: '#box' });
+        const api = createSvgAnimationPlayer({ document: windowDoc({ playbackSpeed: 0.5 }, [{ name: 'flow.start', triggers: [{ event: 'load' }] }]), container: '#box' });
         vi.advanceTimersByTime(500);
         expect(api.timeline.getSpeed()).toBe(0.5);
         expect(api.timeline.getCurrentTime()).toBeCloseTo(250, -1);   // CONTENT ms of the window, not real

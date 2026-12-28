@@ -4,11 +4,11 @@
  *---------------------------------------------------------------------------------------*/
 
 // Flows (2026-11-22; states 11-20, segments 11-15) — the platform-neutral half: the steps as a flow plays them, checking
-// the ids, the rules' repair.
+// the ids, the actions' repair.
 
 import { describe, expect, it } from 'vitest';
-import { PxActionsSchema, PxTimelineSegmentSchema, type PxActionObject, type PxActionRule, type PxDocument, type PxFlowStep, type PxTimelineSegment } from '../format/PxAnimatorTypes';
-import { PxFlowAction, PxFlowPastEnd, PxStepEvent, PxTriggerList, PxWhenFinished, actionEntryOf, actionRulesOf, flowStepKey as k, flowStepViewsOf } from '../format/PxAnimatorConstants';
+import { PxActionsSchema, PxTimelineSegmentSchema, type PxActionObject, type PxFlatAction, type PxDocument, type PxFlowStep, type PxTimelineSegment } from '../format/PxAnimatorTypes';
+import { PxFlowAction, PxFlowPastEnd, PxStepEvent, PxTriggerList, PxWhenFinished, actionEntryOf, flatActionsOf, flowStepKey as k, flowStepViewsOf } from '../format/PxAnimatorConstants';
 import { atEndActionOf, duplicateFlowStepIds, flowStepReferenceIssues } from './PxFlows';
 import { planUnits, switchStepsOf } from './PxUnits';
 
@@ -20,26 +20,26 @@ type TestStep = { name: string; segment?: Omit<PxTimelineSegment, 'name'>; atEnd
 /** A one-timeline document (0…3000 ms, the timeline `t`) with these steps in the flow `f` — and the steps of the flow as
  *  the switch reads them. */
 function flowOf(testSteps: Array<TestStep>, timeline: Record<string, unknown> = { outTime: 3000 }) {
-    const rules: Array<PxActionRule> = [];
+    const actions: Array<PxFlatAction> = [];
     const segments: Array<PxTimelineSegment> = [];
     const steps = testSteps.map(({ atEnd, segment, name }): PxFlowStep => {
-        if (atEnd !== undefined) rules.push({ ...atEnd, event: PxStepEvent.finished, from: k('f', name) });
+        if (atEnd !== undefined) actions.push({ ...atEnd, event: PxStepEvent.finished, from: k('f', name) });
         if (!segment) return { name, timeline: 't' };
         const seg = name + segments.length;
         segments.push({ name: seg, ...segment });
         return { name, timeline: 't', segment: seg };
     });
-    const doc = { type: 'svg', animator: { timelines: [{ name: 't', ...timeline, segments }], flows: [{ name: 'f', steps }], actions: rules.map(actionEntryOf) } } as PxDocument;
+    const doc = { type: 'svg', animator: { timelines: [{ name: 't', ...timeline, segments }], flows: [{ name: 'f', streams: [{ name: 'Stream1', steps }] }], actions: actions.map(actionEntryOf) } } as PxDocument;
     const plan = planUnits(doc);
     const unit = plan?.units[0];
-    return { plan, unit, steps: unit && plan ? switchStepsOf(unit, plan, rules) : [] };
+    return { plan, unit, steps: unit && plan ? switchStepsOf(unit, plan, actions) : [] };
 }
 
 describe('flows — the steps as a flow plays them', () => {
     it('in LIST order — not by their place on the timeline — with the defaults stated', () => {
         const { unit, steps } = flowOf([
             { name: 'late', segment: { inTime: 2000, outTime: 3000 } },
-            { name: 'early', segment: { inTime: 0, outTime: 1000, iterations: 'infinite' }, atEnd: { action: PxFlowAction.next, flow: 'f' } },
+            { name: 'early', segment: { inTime: 0, outTime: 1000, iterations: 'infinite' }, atEnd: { name: PxFlowAction.next, flow: 'f' } },
         ]);
         expect(steps.map(s => s.id)).toEqual([k('f', 'late'), k('f', 'early')]);   // `next` from `late` goes to `early`
         expect(unit?.steps.map(s => s.step.inTime)).toEqual([2000, 0]);
@@ -51,15 +51,17 @@ describe('flows — the steps as a flow plays them', () => {
     it('a name used twice in a flow: the first wins, the later is reported (PX1115) — the same name in two flows is two steps', () => {
         const { unit } = flowOf([{ name: 'a', segment: { inTime: 0, outTime: 1000 } }, { name: 'a', segment: { inTime: 1000, outTime: 2000 } }, { name: 'b' }]);
         expect(unit?.steps.map(s => [s.id, s.step.inTime])).toEqual([[k('f', 'a'), 0], [k('f', 'b'), undefined]]);
-        expect(duplicateFlowStepIds([{ name: 'f', steps: [{ name: 'a', timeline: 't' }, { name: 'a', timeline: 't' }, { name: 'b', timeline: 't' }] }])).toEqual([k('f', 'a')]);
-        expect(duplicateFlowStepIds([{ name: 'f', steps: [{ name: 'a', timeline: 't' }] }, { name: 'g', steps: [{ name: 'a', timeline: 't' }] }])).toEqual([]);
+        expect(duplicateFlowStepIds([{ name: 'f', streams: [{ name: 's', steps: [{ name: 'a', timeline: 't' }, { name: 'a', timeline: 't' }, { name: 'b', timeline: 't' }] }] }])).toEqual([k('f', 'a')]);
+        // unique in the whole flow (1.54): the same name in two of its streams is a repeat too
+        expect(duplicateFlowStepIds([{ name: 'f', streams: [{ name: 's', steps: [{ name: 'a' }] }, { name: 'u', steps: [{ name: 'a' }] }] }])).toEqual([k('f', 'a')]);
+        expect(duplicateFlowStepIds([{ name: 'f', streams: [{ name: 's', steps: [{ name: 'a', timeline: 't' }] }] }, { name: 'g', streams: [{ name: 's', steps: [{ name: 'a', timeline: 't' }] }] }])).toEqual([]);
     });
 
     it('a go-to names its step; a go-to to nothing reads as hold; previous steps back', () => {
         const [a, b, c] = flowOf([
-            { name: 'a', segment: { inTime: 0, outTime: 1000 }, atEnd: { action: PxFlowAction.goTo, flow: 'f', flowStep: k('f', 'b') } },
-            { name: 'b', segment: { inTime: 1000, outTime: 2000 }, atEnd: { action: PxFlowAction.goTo, flow: 'f', flowStep: k('f', 'nope') } },
-            { name: 'c', segment: { inTime: 2000, outTime: 3000 }, atEnd: { action: PxFlowAction.previous, flow: 'f' } },
+            { name: 'a', segment: { inTime: 0, outTime: 1000 }, atEnd: { name: PxFlowAction.goTo, flow: 'f', flowStep: k('f', 'b') } },
+            { name: 'b', segment: { inTime: 1000, outTime: 2000 }, atEnd: { name: PxFlowAction.goTo, flow: 'f', flowStep: k('f', 'nope') } },
+            { name: 'c', segment: { inTime: 2000, outTime: 3000 }, atEnd: { name: PxFlowAction.previous, flow: 'f' } },
         ]).steps;
         // 2026-12-04: a step's ways on at its end are a list (branches on a condition) — here one each, or none
         expect(a.ends.map(e => e.then)).toEqual([{ flowStep: k('f', 'b') }]);
@@ -78,11 +80,11 @@ describe('flows — the steps as a flow plays them', () => {
         expect(whole.unit?.scroll).toBe(true);
     });
 
-    // 1.33: `isFlowActionObject` is gone — a step's end is a flow action's rule; its `whenFinished` a picture word only
+    // 1.33: `isFlowActionObject` is gone — a step's end is a flow action's action; its `whenFinished` a picture word only
     it('an action object is told from a picture word', () => {
-        const next = actionRulesOf([{ name: PxFlowAction.next, with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]);
-        const start = actionRulesOf([{ name: PxTriggerList.startPlayback, triggers: [{ event: PxStepEvent.finished }] }]);
-        expect(atEndActionOf('a', next)).toEqual({ action: PxFlowAction.next, flow: 'f' });
+        const next = flatActionsOf([{ name: PxFlowAction.next, with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]);
+        const start = flatActionsOf([{ name: PxTriggerList.startPlayback, triggers: [{ event: PxStepEvent.finished }] }]);
+        expect(atEndActionOf('a', next)).toEqual({ name: PxFlowAction.next, flow: 'f' });
         expect(atEndActionOf('a', start)).toBeUndefined();
         // 1.46: a segment has no `whenFinished` at all — neither a picture word nor an action object is one of its keys
         const strict = () => ({ errors: [], warnings: [], strict: true });
@@ -93,18 +95,18 @@ describe('flows — the steps as a flow plays them', () => {
 
     it('a step plays its segment by the segment\'s settings; a step of the whole timeline by the timeline\'s (1.35)', () => {
         // 1.46: a segment says its repeats and direction only — a `playbackSpeed` left in an older file is not read
-        const views = flowStepViewsOf([{ name: 'f', initialStep: 'b', steps: [{ name: 'a', timeline: 't', segment: 'loop' }, { name: 'b', timeline: 't' }, { name: 'c', timeline: 't', segment: 'gone' }] }],
+        const views = flowStepViewsOf([{ name: 'f', streams: [{ name: 's', initialStep: 'b', steps: [{ name: 'a', timeline: 't', segment: 'loop' }, { name: 'b', timeline: 't' }, { name: 'c', timeline: 't', segment: 'gone' }] }] }],
             [{ name: 't', outTime: 3000, segments: [{ name: 'in', inTime: 0, outTime: 500, iterationDirection: 'reverse' }, { name: 'loop', inTime: 500, outTime: 3000, iterations: 'infinite', playbackSpeed: 2 }] }]);
         // `c` names a segment its timeline lacks: not read
         expect(views).toEqual([
-            { id: k('f', 'a'), name: 'a', flow: 'f', timeline: 't', segment: 'loop', inTime: 500, outTime: 3000, iterations: 'infinite' },
-            { id: k('f', 'b'), name: 'b', flow: 'f', timeline: 't', initial: true },
+            { id: k('f', 'a'), name: 'a', flow: 'f', stream: 's', timeline: 't', segment: 'loop', inTime: 500, outTime: 3000, iterations: 'infinite' },
+            { id: k('f', 'b'), name: 'b', flow: 'f', stream: 's', timeline: 't', initial: true },
         ]);
     });
 });
 
 describe('flows — where a step goes on at its end (1.29: a `flowStep.finished` entry)', () => {
-    const entries = actionRulesOf([
+    const entries = flatActionsOf([
         { name: PxTriggerList.startPlayback, triggers: [{ event: 'click' }] },                                                    // not a step's end
         // 1.38: one step per entry — from a and from b, an entry each
         { name: PxFlowAction.goTo, with: { flow: 'f', step: 'c' }, triggers: [{ event: PxStepEvent.finished }], when: { flowStep: { flow: 'f', step: 'a' } } },
@@ -113,9 +115,9 @@ describe('flows — where a step goes on at its end (1.29: a `flowStep.finished`
     ]);
 
     it('the first entry whose `when.flowStep` names the step; one with none is every step\'s', () => {
-        expect(atEndActionOf(k('f', 'a'), entries)).toEqual({ action: PxFlowAction.goTo, flowStep: k('f', 'c'), flow: 'f' });
-        expect(atEndActionOf(k('f', 'b'), entries)).toEqual({ action: PxFlowAction.goTo, flowStep: k('f', 'c'), flow: 'f' });
-        expect(atEndActionOf(k('f', 'c'), entries)).toEqual({ action: PxFlowAction.next, flow: 'f' });
+        expect(atEndActionOf(k('f', 'a'), entries)).toEqual({ name: PxFlowAction.goTo, flowStep: k('f', 'c'), flow: 'f' });
+        expect(atEndActionOf(k('f', 'b'), entries)).toEqual({ name: PxFlowAction.goTo, flowStep: k('f', 'c'), flow: 'f' });
+        expect(atEndActionOf(k('f', 'c'), entries)).toEqual({ name: PxFlowAction.next, flow: 'f' });
     });
 
     it('no entry for the step — it holds (undefined)', () => {
@@ -128,8 +130,8 @@ describe('flows — the ids a go-to may use (PX1114)', () => {
     // 1.29: a step's end is an entry (`flowStep.finished`, `when.flowStep`) — the issue names that step
     it('reports an event\'s go-to and a step\'s end that name no step; the known ones and the other entries pass', () => {
         const issues = flowStepReferenceIssues({
-            flowStepViews: [{ id: k('f', 'intro'), name: 'intro', flow: 'f' }, { id: k('f', 'loop'), name: 'loop', flow: 'f' }],
-            actionRules: actionRulesOf([
+            flowStepViews: [{ id: k('f', 'intro'), name: 'intro', flow: 'f', stream: 's' }, { id: k('f', 'loop'), name: 'loop', flow: 'f', stream: 's' }],
+            flatActions: flatActionsOf([
                 { name: PxTriggerList.startPlayback, triggers: [{ event: 'load' }] },
                 { name: PxFlowAction.goTo, with: { flow: 'f', step: 'loop' }, triggers: [{ event: 'click' }] },
                 { name: PxFlowAction.goTo, with: { flow: 'f', step: 'sucess' }, triggers: [{ event: 'click' }] },
@@ -147,8 +149,8 @@ describe('flows — the ids a go-to may use (PX1114)', () => {
 describe('flows — a `when.flowStep` that names no step (PX1114, 1.29)', () => {
     it('each unknown step of a `when.flowStep` is reported — a step of another flow too; the known ones pass', () => {
         const issues = flowStepReferenceIssues({
-            flowStepViews: [{ id: k('f', 'intro'), name: 'intro', flow: 'f' }],
-            actionRules: actionRulesOf([
+            flowStepViews: [{ id: k('f', 'intro'), name: 'intro', flow: 'f', stream: 's' }],
+            flatActions: flatActionsOf([
                 { name: PxTriggerList.pausePlayback, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'intro' } } },
                 { name: PxTriggerList.pausePlayback, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'gone' } } },
                 { name: PxFlowAction.next, with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }], when: { flowStep: { flow: 'g', step: 'intro' } } },
@@ -161,15 +163,15 @@ describe('flows — a `when.flowStep` that names no step (PX1114, 1.29)', () => 
 describe('rules — the repair drops a rule that does not fit, rule by rule', () => {
     it('a rule with an unknown action or event is dropped; a good rule stays as written', () => {
         const good = [
-            { name: 'timeline.start', triggers: [{ event: 'load' }] },
-            { name: 'timeline.start', triggers: [{ event: 'click', selector: '.go', with: { metaOrCtrlKey: true } }] },
+            { name: 'flow.start', triggers: [{ event: 'load' }] },
+            { name: 'flow.start', triggers: [{ event: 'click', selector: '.go', with: { metaOrCtrlKey: true } }] },
         ];
-        const fixed = PxActionsSchema.castOrFix([good[0], { name: 'timeline.jump', triggers: [{ event: 'click' }] }, good[1], { name: 'timeline.start', triggers: [{ event: 'wave' }] }]);
+        const fixed = PxActionsSchema.castOrFix([good[0], { name: 'timeline.jump', triggers: [{ event: 'click' }] }, good[1], { name: 'flow.start', triggers: [{ event: 'wave' }] }]);
         // the good entries as written; the unknown event heard nowhere
         expect(fixed.value.filter(e => e.triggers?.length)).toEqual(good);
-        expect(actionRulesOf(fixed.value)).toEqual([
-            { action: 'timeline.start', event: 'load' },
-            { action: 'timeline.start', event: 'click', selector: '.go', with: { metaOrCtrlKey: true } },
+        expect(flatActionsOf(fixed.value)).toEqual([
+            { name: 'flow.start', event: 'load' },
+            { name: 'flow.start', event: 'click', selector: '.go', with: { metaOrCtrlKey: true } },
         ]);
         expect(fixed.problems.length).toBe(2);
     });

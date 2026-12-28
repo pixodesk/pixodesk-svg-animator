@@ -255,7 +255,7 @@ const SvgAnimatorImpl: FC<SvgAnimatorImplProps> = ({
             onPlaybackPause:  cb('onPlaybackPause'),
             onPlaybackResume: cb('onPlaybackResume'),
             onPlaybackFinish: cb('onPlaybackFinish'),
-            onFlowStepChange: (state, previous, flow) => { callbacksRef.current?.onFlowStepChange?.(state, previous, flow); },
+            onFlowStepChange: (step, previous, flow, stream) => { callbacksRef.current?.onFlowStepChange?.(step, previous, flow, stream); },
             onDestroy: cb('onDestroy'),
             onWarning:   diagRef.current?.onWarning,
             onError:  diagRef.current?.onError,
@@ -291,7 +291,7 @@ const SvgAnimatorImplOnce = React.memo(
  * 1. **As the file says** (no control prop) – the document's own triggers, or `actions` to use instead.
  *    ```tsx
  *    <SvgAnimationPlayer document={animation} />
- *    <SvgAnimationPlayer document={animation} actions={[{ action: 'timeline.start', event: 'click' }]} />
+ *    <SvgAnimationPlayer document={animation} actions={[{ name: 'flow.start', triggers: [{ event: 'click' }] }]} />
  *    ```
  *
  * 2. **Declarative `playback`** – the playback's position, held by the host: `"off"` · `"on"` · `"paused"`.
@@ -334,7 +334,7 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
     onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onFlowStepChange, onDestroy,
 
     // Flows (2026-11-22; `state` 11-20): the step the page holds; what runs
-    flowSteps, story, flows, timelines,
+    flowSteps, flow, timelines,
 
     // Diagnostics (API review §5)
     onWarning, onError, suppressWarnings, suppressErrors
@@ -456,11 +456,10 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
             flow: forwardFlowControls(
                 () => apiHolderRef.current?.flow,
                 (call, run) => { guardWrite(call); const flows = apiHolderRef.current?.flow; if (flows) run(flows); }),
-            getFlow: (name: string) => apiHolderRef.current?.getFlow(name),
+            getFlow: (name?: string) => apiHolderRef.current?.getFlow(name),
             getTimeline: (name?: string) => apiHolderRef.current?.getTimeline(name),
             // a play request (1.35) — a write like a button
-            playStory: (name: string) => { guardWrite('playStory'); apiHolderRef.current?.playStory(name); },
-            playFlows: (names: Array<string>) => { guardWrite('playFlows'); apiHolderRef.current?.playFlows(names); },
+            playFlow: (name: string) => { guardWrite('playFlow'); apiHolderRef.current?.playFlow(name); },
             playTimelines: (names: Array<string>) => { guardWrite('playTimelines'); apiHolderRef.current?.playTimelines(names); },
             variables: runtime.api,
         };
@@ -498,13 +497,13 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `flowStepsKey` is `flowSteps` by value: a new array of the same steps is no change
     useEffect(() => { flowLever.set(flowSteps); }, [flowLever, flowStepsKey]);
 
-    // The `story` / `flows` / `timelines` props: one lever per component — a change plans again what runs over the same picture
+    // The `flow` / `timelines` props: one lever per component — a change plans again what runs over the same picture
     const runLeverRef = useRef<PxRunLever | null>(null);
-    runLeverRef.current ??= createRunLever({ story, flows, timelines });
+    runLeverRef.current ??= createRunLever({ flow, timelines });
     const runLever = runLeverRef.current;
-    const runKey = JSON.stringify([story ?? null, flows ?? null, timelines ?? null]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `runKey` is the story and the two lists by value
-    useEffect(() => { runLever.set({ story, flows, timelines }); }, [runLever, runKey]);
+    const runKey = JSON.stringify([flow ?? null, timelines ?? null]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `runKey` is the flow and the list by value
+    useEffect(() => { runLever.set({ flow, timelines }); }, [runLever, runKey]);
 
     // Controlled-time mode: seek through the animator API. Scrubbing `showAtProgress` /
     // `showAtTime` only re-runs this effect — the animator is NOT recreated.

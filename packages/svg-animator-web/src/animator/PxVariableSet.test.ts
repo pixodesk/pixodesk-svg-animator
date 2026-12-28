@@ -27,8 +27,8 @@ function doc(actions: PxActions): PxDocument {
                 roll: { type: 'number', defaultValue: 1 },
                 open: { type: 'boolean', defaultValue: false },
             } },
-            flows: [{ name: 'f', steps: [{ name: 'stay', segment: 'stay' }, { name: 'right', segment: 'right' }] }],
-            actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, ...actions],
+            flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: [{ name: 'stay', segment: 'stay' }, { name: 'right', segment: 'right' }] }] }],
+            actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }, ...actions],
         },
         children: [{ type: 'rect', id: 'r', width: 10, height: 10 }, { type: 'circle', id: 'b', cx: 8, cy: 8, r: 2 }],
     };

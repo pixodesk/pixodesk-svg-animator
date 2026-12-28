@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { applyWireSteps, applyWireStepsDown, convertWireDocument, PX_WIRE_STEPS } from './PxWireVersion';
 import { PX_WIRE_SCHEMA_VERSION } from './PxSchemaVersion';
 import { isRecord } from '../schema/PxSchema';
-import { actionRulesOf } from '../format/PxAnimatorConstants';
+import { flatActionsOf } from '../format/PxAnimatorConstants';
 import { PxActionsSchema } from '../format/PxAnimatorTypes';
 
 /** A 1.1 document carrying `trigger`, stamped so the step is due. */
@@ -25,16 +25,16 @@ function doc11(trigger: Record<string, unknown>): Record<string, unknown> {
 
 
 /** A converted document's rules read back as the map by action the older steps spoke of (2026-11-20: the current
- *  spelling is a list of rules; 1.33: entries, laid flat by `actionRulesOf`) — so these cases keep testing the older
+ *  spelling is a list of rules; 1.33: entries, laid flat by `flatActionsOf`) — so these cases keep testing the older
  *  steps' words. A list is turned into `{ action: event | [events] }`; anything else is returned as it is. */
 function asTriggerMap(triggers: unknown): unknown {
     if (!Array.isArray(triggers)) return triggers;
-    // 1.33: `{ name, with, triggers, when }` entries — one flat rule per trigger
-    const rules: Array<unknown> = triggers.some(t => isRecord(t) && typeof t.name === 'string') ? actionRulesOf(PxActionsSchema.cast(triggers)) : triggers;
+    // 1.33: `{ name, with, triggers, when }` entries — one flat action per trigger
+    const flatActions: Array<unknown> = triggers.some(t => isRecord(t) && typeof t.name === 'string') ? triggers.filter(isRecord).flatMap(entry => (Array.isArray(entry.triggers) ? entry.triggers : []).filter(isRecord).map(trigger => ({ action: entry.name, ...trigger, ...(isRecord(entry.with) ? entry.with : {}) }))) : triggers;
     const map: Record<string, unknown> = {};
-    for (const rule of rules) {
-        if (!isRecord(rule) || typeof rule.action !== 'string') continue;
-        const { action, ...rest } = rule;
+    for (const flatAction of flatActions) {
+        if (!isRecord(flatAction) || typeof flatAction.action !== 'string') continue;
+        const { action, ...rest } = flatAction;
         const entry = Object.keys(rest).length === 1 && typeof rest.event === 'string' ? rest.event : rest;
         const had = map[action];
         map[action] = had === undefined ? entry : Array.isArray(had) ? [...had, entry] : [had, entry];
@@ -370,9 +370,9 @@ describe('wire step 1.14 → 1.15 — `timeline.beforeStart` → `showWhenStoppe
         expect(timelineOf(down.doc)).toEqual({ outTime: 1000, beforeStart: 'static' });
     });
 
-    it('a 1.9 document converts through every step to the current version: the whole chain in one read', () => {
+    it('a 1.9 document converts through every step to 1.53: the whole chain in one read (1.54 then drops what it has no word for)', () => {
         const old = { type: 'svg', animator: { version: '1.9.0', timeline: { outTime: 1000, trigger: { playStart: 'click', playStop: 'click' }, playStopAction: 'rewind', outOfViewAction: 'reset', showFirstFrameBeforePlayStart: true } }, children: [] };
-        const chained = convertWireDocument(old).doc;
+        const chained = applyWireSteps(old, { steps: PX_WIRE_STEPS.slice(0, PX_WIRE_STEPS.findIndex(st => st.to === '1.53') + 1), target: { a: 1, b: 53, c: 0 }, readerReadsEditorPart: false }).doc;
         expect(timelineOf(chained)).toEqual({
             // 1.26: the old default start carried on — a click is now `play`; `jumpToStart` out of view is `stop`;
             // 1.28 (amended 2026-11-15): `timeline.*` names, the triggers at the animator's root;
@@ -478,7 +478,7 @@ describe('wire step 1.24 → 1.25 — playback is the noun (animation-state.play
     });
 
     it('only 1.25 (and then 1.26) is applied to a 1.24 file; a file without lists or slots passes untouched', () => {
-        expect(convertWireDocument(at('1.24.1', runWords)).applied.map(s => s.to)).toEqual(['1.25', '1.26', '1.28', '1.29', '1.30', '1.33', '1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44', '1.46', '1.47', '1.48']);   // 1.27, 1.31 and 1.32 convert nothing up; 1.28, 1.29, 1.30, 1.33, 1.34, 1.35 and 1.36 run
+        expect(convertWireDocument(at('1.24.1', runWords)).applied.map(s => s.to)).toEqual(['1.25', '1.26', '1.28', '1.29', '1.30', '1.33', '1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44', '1.46', '1.47', '1.48', '1.54']);   // 1.27, 1.31 and 1.32 convert nothing up; 1.28, 1.29, 1.30, 1.33, 1.34, 1.35 and 1.36 run
         expect(timelineOf(convertTo125(at('1.24.0', { iterations: 2 })).doc)).toEqual({ outTime: 1000, iterations: 2 });
     });
 });
@@ -513,7 +513,7 @@ describe('wire step 1.25 → 1.26 — state words and move words (animation-stat
     });
 
     it('only 1.26 is applied to a 1.25 file, and it has no way back', () => {
-        expect(convertWireDocument(at('1.25.1', { atEnd: 'hold' })).applied.map(s => s.to)).toEqual(['1.26', '1.28', '1.29', '1.30', '1.33', '1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44', '1.46', '1.47', '1.48']);   // 1.28, 1.29, 1.30, 1.33, 1.34, 1.35 and 1.36 run
+        expect(convertWireDocument(at('1.25.1', { atEnd: 'hold' })).applied.map(s => s.to)).toEqual(['1.26', '1.28', '1.29', '1.30', '1.33', '1.34', '1.35', '1.36', '1.37', '1.38', '1.40', '1.43', '1.44', '1.46', '1.47', '1.48', '1.54']);   // 1.28, 1.29, 1.30, 1.33, 1.34, 1.35 and 1.36 run
         const result = applyWireStepsDown(at('1.26.0', { whenFinished: 'hold' }), { steps: PX_WIRE_STEPS, target: { a: 1, b: 25, c: 0 }, readerReadsEditorPart: false });
         expect(result.ok).toBe(false);
     });

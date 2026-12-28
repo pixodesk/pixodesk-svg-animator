@@ -50,8 +50,8 @@ export interface PxPlatformAdapter {
     /** Set an attribute on an element by id */
     setAttribute(id: string, attrName: string, value: string): void;
 
-    /** Puts back every attribute it set, as it found it (2026-11-22) — a player that stops lets go of what it holds:
-     *  a flow's step that is left, a player that is destroyed. */
+    /** Puts back every attribute it set, as it found it (2026-11-22) — a player that stops lets go of what it holds: a flow's
+     *  step that is left, a player that is destroyed, a picture at rest with `whenIdle: static`. None: it rests on the first frame. */
     release?(): void;
 }
 
@@ -98,7 +98,7 @@ export function createAdapterSvgAnimationPlayer(
     // waapi engine and the config doc.
     const fill = config.fill ?? fillModeOf(undefined, undefined);
     const fillsForwards = fill === 'forwards' || fill === 'both';
-    const fillsBackwards = fill === 'backwards' || fill === 'both';
+    const fillsBackwards = fill === 'backwards' || fill === 'both';   // `whenIdle: firstFrame`
 
     ////////////////////////////////////////////////////////////////
 
@@ -224,6 +224,14 @@ export function createAdapterSvgAnimationPlayer(
     }
 
 
+    /** The rest pose — what shows with no playback, as `whenIdle` says: the first frame, or the picture as drawn (every
+     *  attribute let go of). An adapter that cannot put its values back rests on the first frame. */
+    const renderIdle = () => {
+        if (fillsBackwards || !adapter.release) renderFrame(0);
+        else adapter.release();
+    };
+
+
     ////////////////////////////////////////////////////////////////
 
     const tick = () => {
@@ -265,10 +273,9 @@ export function createAdapterSvgAnimationPlayer(
         // Detect finished (natural end, forward playback)
         if (playbackRate > 0 && totalDuration && Number.isFinite(totalDuration) && currentTime >= (totalDuration as number)) {
             pauseAnim();
-            // Render the end state — final frame when filling forwards, first
-            // frame otherwise (closest frame-writer approximation of WAAPI
-            // fill:'none'/'backwards', which reverts to the pre-animation state).
-            renderFrame(fillsForwards ? (totalDuration as number) : 0);
+            // Render the end state — the final frame when filling forwards, the rest pose otherwise
+            if (fillsForwards) renderFrame(totalDuration as number);
+            else renderIdle();
             // call onFinish once
             if (!finishCalled) {
                 finishCalled = true;
@@ -297,15 +304,12 @@ export function createAdapterSvgAnimationPlayer(
     ////////////////////////////////////////////////////////////////
 
 
-    if (config.delay) {
-        if (config.delay < 0) {
-            // Negative delay = seek into the animation; render the seeked frame.
-            renderFrame(getAnimCurrentTime());
-        } else if (fillsBackwards) {
-            // Positive delay = wait before start; hold the first frame only
-            // when filling backwards (WAAPI convention).
-            renderFrame(0);
-        }
+    if (config.delay && config.delay < 0) {
+        // Negative delay = seek into the animation; render the seeked frame.
+        renderFrame(getAnimCurrentTime());
+    } else if (fillsBackwards) {
+        // Before the first start: the first frame. `static` needs no write — the picture is as drawn.
+        renderFrame(0);
     }
 
     ////////////////////////////////////////////////////////////////
@@ -370,6 +374,9 @@ export function createAdapterSvgAnimationPlayer(
 
         playing = true;
         lastStartedTs = Date.now();
+        // The frame it starts from shows at once, as WAAPI's play() does — a start from the tick of a frame would otherwise paint
+        // the picture as drawn for one frame. Not while a delay is waited: that shows the rest pose.
+        if (timeBeforeLastStartMs >= 0) renderFrame(getAnimCurrentTime());
         loopAnim(true);
     };
 
@@ -406,7 +413,7 @@ export function createAdapterSvgAnimationPlayer(
         playing = false;
         finishCalled = false;
 
-        renderFrame(timeBeforeLastStartMs);
+        renderIdle();
     };
 
     const finishAnim = (callOnFinish = true) => {
@@ -428,7 +435,8 @@ export function createAdapterSvgAnimationPlayer(
         // Render the end state honoring `fill` (same rule as the natural
         // finish in `tick()`, and same as WAAPI where fill:'none' reverts even
         // after an explicit finish()).
-        renderFrame(fillsForwards ? timeBeforeLastStartMs : 0);
+        if (fillsForwards) renderFrame(timeBeforeLastStartMs);
+        else renderIdle();
 
         if (callOnFinish && !finishCalled) {
             finishCalled = true;

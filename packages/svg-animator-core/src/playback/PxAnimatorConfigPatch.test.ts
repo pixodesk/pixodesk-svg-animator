@@ -15,13 +15,7 @@ import { untyped } from '../effects/effectTestKit';
 // root `frameRate` is the flat runtime spelling: not in the wire type, still carried by the merge
 const timeBase = untyped<PxAnimatorConfig>({
     frameRate: 60,
-    timelines: [{
-        outTime: 1000,
-        iterations: 2,
-        whenIdle: 'firstFrame',
-        iterationDirection: 'normal',
-        whenOutOfView: 'pause',
-    }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+    timelines: [{ outTime: 1000, iterations: 2, iterationDirection: 'normal' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenIdle: 'firstFrame', whenOutOfView: 'pause', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
 });
 
 const scrollBase: PxAnimatorConfig = {
@@ -61,18 +55,25 @@ function animatorOf(doc: PxDocument): PxAnimatorConfig {
     return doc.animator;
 }
 
+/** What the file says of when it plays (1.54): the settings of its first stream — not its name, not its steps. */
+function streamSettings(config: PxAnimatorConfig | undefined): Record<string, unknown> {
+    const { name: _name, steps: _steps, ...settings } = config?.flows?.[0]?.streams?.[0] ?? { name: '' };
+    return settings;
+}
+
 describe('mergeAnimatorConfig — RFC 7386 base semantics', () => {
 
     it('merges objects per level, leaving untouched siblings alone', () => {
         const { config } = merge(timeBase, { timeline: { outTime: 5000 } });
         assert(config, 'the merge yields a config');
-        expect(config.timelines?.[0]).toMatchObject({ outTime: 5000, iterations: 2, whenIdle: 'firstFrame' });
+        expect(config.timelines?.[0]).toMatchObject({ outTime: 5000, iterations: 2 });
+        expect(streamSettings(config)).toEqual({ whenIdle: 'firstFrame', whenOutOfView: 'pause' });
         expect(config && 'frameRate' in config ? config.frameRate : undefined).toBe(60);
     });
 
     it('the rules are a list — a patch REPLACES them whole, as every array (2026-11-20: a map by action merged per key until then)', () => {
-        const { config } = merge(timeBase, { actions: [{ name: 'timeline.stop', triggers: [{ event: 'click' }] }] });
-        expect(config?.actions).toEqual([{ name: 'timeline.stop', triggers: [{ event: 'click' }] }]);
+        const { config } = merge(timeBase, { actions: [{ name: 'flow.stop', triggers: [{ event: 'click' }] }] });
+        expect(config?.actions).toEqual([{ name: 'flow.stop', triggers: [{ event: 'click' }] }]);
     });
 
     it('replaces primitives and arrays wholesale', () => {
@@ -83,7 +84,7 @@ describe('mergeAnimatorConfig — RFC 7386 base semantics', () => {
 
     it('RULE 7: a JavaScript `null` changes nothing — no delete since 1.22; set the value wanted instead', () => {
         const { config } = merge(timeBase, untyped<PxAnimatorConfigPatch>({ timeline: { whenIdle: null } }));
-        expect(timelineOf(config)).toMatchObject({ whenIdle: 'firstFrame' });
+        expect(streamSettings(config)).toMatchObject({ whenIdle: 'firstFrame' });
     });
 
     it('an empty patch returns the base by identity — no needless copy', () => {
@@ -92,7 +93,7 @@ describe('mergeAnimatorConfig — RFC 7386 base semantics', () => {
 
     it('never mutates either argument', () => {
         const base = JSON.parse(JSON.stringify(timeBase));
-        const patch = { timeline: { outTime: 7000 }, actions: [{ name: 'timeline.start' as const, triggers: [{ event: 'click' as const }] }] };
+        const patch = { timeline: { outTime: 7000 }, actions: [{ name: 'flow.start' as const, triggers: [{ event: 'click' as const }] }] };
         const snapshotBase = JSON.stringify(base);
         const snapshotPatch = JSON.stringify(patch);
         merge(base, patch);
@@ -110,13 +111,14 @@ describe('mergeAnimatorConfig — the timeline union', () => {
 
     it('RULE 2: the same type merges', () => {
         const { config } = merge(timeBase, { timeline: { type: 'time', delay: 250 } });
-        expect(config?.timelines?.[0]).toMatchObject({ outTime: 1000, delay: 250, iterations: 2 });
+        expect(config?.timelines?.[0]).toMatchObject({ outTime: 1000, iterations: 2 });
+        expect(streamSettings(config)).toEqual({ delay: 250, whenIdle: 'firstFrame', whenOutOfView: 'pause' });
     });
 
     it('RULE 2: an explicit `time` against an ABSENT type is a match, not a type change', () => {
         // The trap: `timelineTypeOf` must normalize absent -> 'time', or this replaces.
         const { config } = merge(timeBase, { timeline: { type: 'time', outTime: 3000 } });
-        expect(config?.actions).toEqual([{ name: 'timeline.start', triggers: [{ event: 'load' }] }]);
+        expect(config?.actions).toEqual([{ name: 'flow.start', triggers: [{ event: 'load' }] }]);
     });
 
     it('RULE 2: a patch that does not mention `type` never changes it', () => {
@@ -135,16 +137,16 @@ describe('mergeAnimatorConfig — the timeline union', () => {
     });
 
     it('RULE 1: going back to a time timeline drops the scroll-only keys', () => {
-        const { config } = merge(scrollBase, { timeline: { type: 'time' }, actions: [{ name: 'timeline.start', triggers: [{ event: 'click' }] }] });
+        const { config } = merge(scrollBase, { timeline: { type: 'time' }, actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }] });
         const tl = timelineOf(config);
         expect(tl).toEqual({ outTime: 4000, type: 'time' });
-        expect(config?.actions).toEqual([{ name: 'timeline.start', triggers: [{ event: 'click' }] }]);   // the triggers sit at the root since 2026-11-15
+        expect(config?.actions).toEqual([{ name: 'flow.start', triggers: [{ event: 'click' }] }]);   // the triggers sit at the root since 2026-11-15
         expect('firstFrameWhen' in tl).toBe(false);
         expect('holdOnScreen' in tl).toBe(false);
     });
 
     it('RULE 3: time-only keys aimed at a scroll timeline are dropped, with a warning', () => {
-        const { config, warnings } = merge(scrollBase, { timeline: { delay: 500 }, actions: [{ name: 'timeline.start', triggers: [{ event: 'click' }] }] });
+        const { config, warnings } = merge(scrollBase, { timeline: { delay: 500 }, actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }] });
         expect('delay' in timelineOf(config)).toBe(false);
         expect('trigger' in timelineOf(config)).toBe(false);
         expect(warnings.join(' ')).toContain('no slot on a');
@@ -216,15 +218,16 @@ describe('mergeAnimatorConfig — guards', () => {
 describe('applyPlaybackOverride — `timeline` merges, an `actions` block replaces the triggers (component-api plan D4)', () => {
     const file = (): PxDocument => ({
         type: 'svg',
-        animator: { timelines: [{ outTime: 1000, delay: 50, iterations: 2 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'hoverIn' }] }, { name: 'timeline.stop', triggers: [{ event: 'hoverOut' }] }] },
+        animator: { timelines: [{ outTime: 1000, iterations: 2 }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', delay: 50, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.stop', triggers: [{ event: 'hoverOut' }] }] },
         children: [{ type: 'rect' }],
     });
-    const fileTrigger = [{ name: 'timeline.start', triggers: [{ event: 'hoverIn' }] }, { name: 'timeline.stop', triggers: [{ event: 'hoverOut' }] }];
+    const fileTrigger = [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.stop', triggers: [{ event: 'hoverOut' }] }];
     const timelineOf = (d: PxDocument) => animatorOf(d).timelines?.[0];
 
     it('`timeline` MERGES over the file\'s timing — a key left out (or a JavaScript `null`) keeps the file\'s value; the trigger is untouched', () => {
         const { doc, warnings } = applyPlaybackOverride(file(), { timelineOptions: untyped<PxTimelineOptions>({ delay: null, iterations: 'infinite' }) });
-        expect(timelineOf(doc)).toEqual({ outTime: 1000, delay: 50, iterations: 'infinite' });
+        expect(timelineOf(doc)).toEqual({ outTime: 1000, iterations: 'infinite' });
+        expect(streamSettings(animatorOf(doc))).toEqual({ delay: 50 });
         expect(animatorOf(doc).actions).toEqual(fileTrigger);
         expect(warnings).toEqual([]);
     });
@@ -236,29 +239,44 @@ describe('applyPlaybackOverride — `timeline` merges, an `actions` block replac
     });
 
     it('an `actions` OBJECT replaces the triggers as a WHOLE — the keys it leaves out are gone, not kept', () => {
-        const { doc } = applyPlaybackOverride(file(), { actions: [{ name: 'timeline.start', triggers: [{ event: 'click' }] }] });
-        expect(timelineOf(doc)).toEqual({ outTime: 1000, delay: 50, iterations: 2 });
-        expect(animatorOf(doc).actions).toEqual([{ name: 'timeline.start', triggers: [{ event: 'click' }] }]);   // the file\'s stop did not survive
+        const { doc } = applyPlaybackOverride(file(), { actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }] });
+        expect(timelineOf(doc)).toEqual({ outTime: 1000, iterations: 2 });
+        expect(streamSettings(animatorOf(doc))).toEqual({ delay: 50 });
+        expect(animatorOf(doc).actions).toEqual([{ name: 'flow.start', triggers: [{ event: 'click' }] }]);   // the file\'s stop did not survive
     });
 
     it('both: the timing merged, the triggers replaced', () => {
-        const { doc } = applyPlaybackOverride(file(), { timelineOptions: { iterations: 'infinite' }, actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'timeline.pause', triggers: [{ event: 'click' }] }] });
-        expect(timelineOf(doc)).toEqual({ outTime: 1000, delay: 50, iterations: 'infinite' });
-        expect(animatorOf(doc).actions).toEqual([{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'timeline.pause', triggers: [{ event: 'click' }] }]);
+        const { doc } = applyPlaybackOverride(file(), { timelineOptions: { iterations: 'infinite' }, actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.pause', triggers: [{ event: 'click' }] }] });
+        expect(timelineOf(doc)).toEqual({ outTime: 1000, iterations: 'infinite' });
+        expect(streamSettings(animatorOf(doc))).toEqual({ delay: 50 });
+        expect(animatorOf(doc).actions).toEqual([{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.pause', triggers: [{ event: 'click' }] }]);
     });
 
-    // 1.29: the stop's manner and the out-of-view word are timeline keys (`whenStopped`, `whenOutOfView`) — `timelineOptions`
+    // 1.54: the file keeps the stop's manner and the out-of-view word on its streams, the page says them in the same `timelineOptions`:
+    // every stream takes them, of every flow — so whatever the page plays (`flow`, `playFlow`) follows them; a file with no flow gets the one it reads as
     // merges them like any key (the `actions` block they lived in was a replacement until then)
+    it('the when-settings go to every stream of every flow — a file with no flow gets the one it reads as (1.54)', () => {
+        const two: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'a', outTime: 10 }, { name: 'b', outTime: 10 }], flows: [
+            { name: 'F', streams: [{ name: 'one', delay: 5, steps: [{ name: 'x', timeline: 'a' }] }, { name: 'two', steps: [{ name: 'y', timeline: 'b' }] }] },
+            { name: 'G', streams: [{ name: 'one', steps: [{ name: 'z', timeline: 'a' }] }] }] } };
+        const out = animatorOf(applyPlaybackOverride(two, { timelineOptions: { delay: 90 } }).doc);
+        expect(out.flows?.map(f => f.streams?.map(s => s.delay))).toEqual([[90, 90], [90]]);
+        const none: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'a', outTime: 10 }, { name: 'bar', currentTime: 3 }] } };
+        expect(animatorOf(applyPlaybackOverride(none, { timelineOptions: { delay: 90 } }).doc).flows).toEqual([{ name: 'Flow1', streams: [
+            { name: 'Stream1', delay: 90, steps: [{ name: 'a', timeline: 'a' }] }, { name: 'Stream2', steps: [{ name: 'bar', timeline: 'bar' }] }] }]);
+    });
+
     it('`whenStopped` / `whenOutOfView` are timeline options (1.29) — merged: a key left out keeps the file\'s', () => {
-        const d: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, whenStopped: 'animateToStart', whenOutOfView: 'continue', whenFinished: 'jumpToStart' }] } };
-        expect(timelineOf(applyPlaybackOverride(d, { timelineOptions: { whenStopped: 'animateToEnd' } }).doc))
-            .toEqual({ outTime: 1000, whenStopped: 'animateToEnd', whenOutOfView: 'continue', whenFinished: 'jumpToStart' });
-        const words: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, whenStopped: 'jumpToStart', whenFinished: 'hold' }] } };
-        expect(timelineOf(applyPlaybackOverride(words, { timelineOptions: { whenOutOfView: 'stop' } }).doc))
-            .toEqual({ outTime: 1000, whenStopped: 'jumpToStart', whenOutOfView: 'stop', whenFinished: 'hold' });
+        const d: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, whenFinished: 'jumpToStart' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenStopped: 'animateToStart', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }] } };
+        expect(streamSettings(animatorOf(applyPlaybackOverride(d, { timelineOptions: { whenStopped: 'animateToEnd' } }).doc)))
+            .toEqual({ whenStopped: 'animateToEnd', whenOutOfView: 'continue' });
+        expect(timelineOf(applyPlaybackOverride(d, { timelineOptions: { whenStopped: 'animateToEnd' } }).doc)).toEqual({ outTime: 1000, whenFinished: 'jumpToStart' });
+        const words: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, whenFinished: 'hold' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenStopped: 'jumpToStart', steps: [{ name: 'Timeline1' }] }] }] } };
+        expect(streamSettings(animatorOf(applyPlaybackOverride(words, { timelineOptions: { whenOutOfView: 'stop' } }).doc)))
+            .toEqual({ whenStopped: 'jumpToStart', whenOutOfView: 'stop' });
         // `whenFinished` is a timeline key: it travels with `timelineOptions`
         expect(timelineOf(applyPlaybackOverride(words, { timelineOptions: { whenFinished: 'animateToStart' } }).doc))
-            .toEqual({ outTime: 1000, whenStopped: 'jumpToStart', whenFinished: 'animateToStart' });
+            .toEqual({ outTime: 1000, whenFinished: 'animateToStart' });
     });
 
     it('nothing set, or `actions: null` (the control mode\'s to apply) — the same document comes back', () => {
@@ -275,12 +293,12 @@ describe('applyPlaybackOverride — `timeline` merges, an `actions` block replac
     });
 
     it('the types: `timeline` takes neither triggers, actions nor an unknown key; the triggers object is the schema\'s', () => {
-        const ok: PxPlaybackOverrideInput = { timelineOptions: { iterations: 1, whenStopped: 'animateToStart' }, actions: [{ name: 'timeline.start', triggers: [{ event: 'click' }] }] };
+        const ok: PxPlaybackOverrideInput = { timelineOptions: { iterations: 1, whenStopped: 'animateToStart' }, actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }] };
         // @ts-expect-error — the triggers travel with `actions`, never inside `timeline`
-        const nested: PxPlaybackOverrideInput = { timeline: { }, actions: [{ name: 'timeline.start', triggers: [{ event: 'hoverIn' }] }] };
+        const nested: PxPlaybackOverrideInput = { timeline: { }, actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }] };
         // @ts-expect-error — `hovrIn` is not an event (since 2026-11-15 the block is open to one go-to key per segment, so a
         // misspelled KEY compiles; a known key's events are still checked)
-        const typo: PxPlaybackOverrideInput = { actions: [{ name: 'timeline.start', triggers: [{ event: 'hovrIn' }] }] };
+        const typo: PxPlaybackOverrideInput = { actions: [{ name: 'flow.start', triggers: [{ event: 'hovrIn' }] }] };
         expect([ok, nested, typo]).toHaveLength(3);
     });
 });
@@ -295,9 +313,9 @@ describe('the patch types are the schema\'s, not records (component-api plan T1 
         // @ts-expect-error — not a legal `iterations` value
         const value: PxTimelineOptions = { iterations: 'forever' };
         // @ts-expect-error — `trigger` is the alias, never a `timeline` key (D2)
-        const nested: PxTimelineOptions = { actions: [{ name: 'timeline.start', triggers: [{ event: 'hoverIn' }] }] };
+        const nested: PxTimelineOptions = { actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }] };
         // @ts-expect-error — `hovrIn` is not an event (the block is open to go-to keys since 2026-11-15; a known key's events are checked)
-        const triggerTypo: PxActions = [{ name: 'timeline.pause', triggers: [{ event: 'hovrIn' }] }];
+        const triggerTypo: PxActions = [{ name: 'flow.pause', triggers: [{ event: 'hovrIn' }] }];
         expect([ok, nulled, typo, value, nested, triggerTypo]).toHaveLength(6);
     });
 });
@@ -340,7 +358,7 @@ describe('applyAnimatorConfig — document level', () => {
             type: 'svg',
             // the font is cut down, so it does not fit the wire type
             animator: untyped<PxAnimatorConfig>({
-                timelines: [{ outTime: 1000, iterations: 5 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'click' }] }],
+                timelines: [{ outTime: 1000, iterations: 5 }], actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }],
                 definitions: { fonts: { Inter: { unitsPerEm: 1000 } } },
                 bindings: [{ element: '#r1', animateWith: ['a0'] }],
             }),
@@ -348,13 +366,13 @@ describe('applyAnimatorConfig — document level', () => {
         const { doc: out } = applyPlaybackOverride(d, { timelineOptions: { outTime: 250 } });
         const cfg = animatorOf(out);
         expect(cfg.timelines?.[0]).toEqual({ outTime: 250, iterations: 5 });   // one key changed, the rest kept
-        expect(cfg.actions).toEqual([{ name: 'timeline.start', triggers: [{ event: 'click' }] }]);
+        expect(cfg.actions).toEqual([{ name: 'flow.start', triggers: [{ event: 'click' }] }]);
         expect(cfg.definitions?.fonts?.Inter.unitsPerEm).toBe(1000);   // content kept
         expect(cfg.bindings).toEqual([{ element: '#r1', animateWith: ['a0'] }]);
     });
 
     it('an EMPTY `timeline` patch changes nothing', () => {
-        const d: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, iterations: 4 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'click' }] }] } };
+        const d: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, iterations: 4 }], actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }] } };
         expect(animatorOf(applyPlaybackOverride(d, { timelineOptions: {} }).doc).timelines?.[0]).toEqual(animatorOf(d).timelines?.[0]);
     });
 });
@@ -362,7 +380,7 @@ describe('applyAnimatorConfig — document level', () => {
 describe('applyPlaybackOverride — `actions` and `actions` REPLACE the file\'s blocks; withControlMode (2026-11-13)', () => {
     const hoverFile = (): PxDocument => ({
         type: 'svg',
-        animator: { timelines: [{ outTime: 1000, whenStopped: 'animateToStart', whenOutOfView: 'continue' }], actions: [{ name: 'timeline.start', triggers: [{ event: 'hoverIn' }] }, { name: 'timeline.pause', triggers: [{ event: 'hoverOut' }] }] },
+        animator: { timelines: [{ outTime: 1000 }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenStopped: 'animateToStart', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }] },
     });
     const timelineOf = (d: PxDocument): Record<string, unknown> => {
         const timeline: unknown = animatorOf(d).timelines?.[0];
@@ -372,13 +390,14 @@ describe('applyPlaybackOverride — `actions` and `actions` REPLACE the file\'s 
     // 1.29: a timeline option now (the `actions` block until then) — the file's entries stay as they are
     it('`timelineOptions.whenStopped` changes the stop alone — the file\'s `actions` list stays', () => {
         const out = applyPlaybackOverride(hoverFile(), { timelineOptions: { whenStopped: 'animateToEnd' } }).doc;
-        expect(timelineOf(out)).toEqual({ outTime: 1000, whenStopped: 'animateToEnd', whenOutOfView: 'continue' });
-        expect(animatorOf(out).actions).toEqual([{ name: 'timeline.start', triggers: [{ event: 'hoverIn' }] }, { name: 'timeline.pause', triggers: [{ event: 'hoverOut' }] }]);
+        expect(timelineOf(out)).toEqual({ outTime: 1000 });
+        expect(streamSettings(animatorOf(out))).toEqual({ whenStopped: 'animateToEnd', whenOutOfView: 'continue' });
+        expect(animatorOf(out).actions).toEqual([{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }]);
     });
 
     it('`actions` is the WHOLE block; `null` is the control mode\'s to apply, so the override leaves the document as it is', () => {
-        expect(animatorOf(applyPlaybackOverride(hoverFile(), { actions: [{ name: 'timeline.start', triggers: [{ event: 'click' }] }] }).doc).actions)
-            .toEqual([{ name: 'timeline.start', triggers: [{ event: 'click' }] }]);
+        expect(animatorOf(applyPlaybackOverride(hoverFile(), { actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }] }).doc).actions)
+            .toEqual([{ name: 'flow.start', triggers: [{ event: 'click' }] }]);
         const d = hoverFile();
         expect(applyPlaybackOverride(d, { actions: null }).doc).toBe(d);
     });
@@ -389,7 +408,7 @@ describe('applyPlaybackOverride — `actions` and `actions` REPLACE the file\'s 
         expect(animatorOf(withControlMode(d, PxControlMode.manual)).actions).toEqual([]);
         const still = withControlMode(d, PxControlMode.static);
         expect(animatorOf(still).actions).toEqual([]);
-        expect(timelineOf(still).whenIdle).toBe('static');
+        expect(streamSettings(animatorOf(still)).whenIdle).toBe('static');
     });
 
     it('withControlMode spares a scroll-driven document — scroll is not an action trigger', () => {
@@ -401,7 +420,7 @@ describe('applyPlaybackOverride — `actions` and `actions` REPLACE the file\'s 
     it('withoutTriggerDriver spares a scroll timeline too — the components call it directly, and an empty block there is a validation problem', () => {
         const scroll: PxDocument = { type: 'svg', animator: { timelines: [{ type: 'scroll', outTime: 1000 }] } };
         expect(withoutTriggerDriver(scroll)).toBe(scroll);
-        const clock: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }] } };
+        const clock: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000 }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }] } };
         expect(withoutTriggerDriver(clock).animator?.timelines?.[0]).toEqual({ outTime: 1000 });
         expect(withoutTriggerDriver(clock).animator?.actions).toEqual([]);
     });

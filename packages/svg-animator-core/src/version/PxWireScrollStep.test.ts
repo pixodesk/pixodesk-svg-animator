@@ -9,10 +9,10 @@
 // Below them: the rules the schema cannot say, checked by `validateDocument`.
 
 import { describe, expect, it } from 'vitest';
-import { convertWireDocument } from './PxWireVersion';
+import { convertWireDocument, applyWireSteps, PX_WIRE_STEPS } from './PxWireVersion';
 import { isRecord } from '../schema/PxSchema';
 import { PxActionsSchema, validateDocument, type PxDocument } from '../format/PxAnimatorTypes';
-import { actionRulesOf, getAnimatorConfig } from '../format/PxAnimatorConstants';
+import { flatActionsOf, getAnimatorConfig } from '../format/PxAnimatorConstants';
 import { scrollMomentU } from '../playback/PxScrollMath';
 import { untyped } from '../effects/effectTestKit';
 
@@ -23,16 +23,16 @@ function doc127(timeline: Record<string, unknown>): Record<string, unknown> {
 
 
 /** A converted document's rules read back as the map by action the older steps spoke of (2026-11-20: the current
- *  spelling is a list of rules; 1.33: entries, laid flat by `actionRulesOf`) — so these cases keep testing the older
+ *  spelling is a list of rules; 1.33: entries, laid flat by `flatActionsOf`) — so these cases keep testing the older
  *  steps' words. A list is turned into `{ action: event | [events] }`; anything else is returned as it is. */
 function asTriggerMap(triggers: unknown): unknown {
     if (!Array.isArray(triggers)) return triggers;
-    // 1.33: `{ name, with, triggers, when }` entries — one flat rule per trigger
-    const rules: Array<unknown> = triggers.some(t => isRecord(t) && typeof t.name === 'string') ? actionRulesOf(PxActionsSchema.cast(triggers)) : triggers;
+    // 1.33: `{ name, with, triggers, when }` entries — one flat action per trigger
+    const flatActions: Array<unknown> = triggers.some(t => isRecord(t) && typeof t.name === 'string') ? triggers.filter(isRecord).flatMap(entry => (Array.isArray(entry.triggers) ? entry.triggers : []).filter(isRecord).map(trigger => ({ action: entry.name, ...trigger, ...(isRecord(entry.with) ? entry.with : {}) }))) : triggers;
     const map: Record<string, unknown> = {};
-    for (const rule of rules) {
-        if (!isRecord(rule) || typeof rule.action !== 'string') continue;
-        const { action, ...rest } = rule;
+    for (const flatAction of flatActions) {
+        if (!isRecord(flatAction) || typeof flatAction.action !== 'string') continue;
+        const { action, ...rest } = flatAction;
         const entry = Object.keys(rest).length === 1 && typeof rest.event === 'string' ? rest.event : rest;
         const had = map[action];
         map[action] = had === undefined ? entry : Array.isArray(had) ? [...had, entry] : [had, entry];
@@ -142,7 +142,9 @@ describe('1.27 → 1.28: holding, the axis, the rest', () => {
     it('a time timeline is not touched, and the converted document validates and plays', () => {
         // the time timeline keeps its keys; since the 2026-11-15 amendment its triggers move to the root, renamed
         expect(converted({ outTime: 1000, actionTriggers: { 'playback.start': 'load' } })).toEqual({ outTime: 1000 });
-        const moved = convertWireDocument(doc127({ outTime: 1000, actionTriggers: { 'playback.start': 'load' }, actions: { 'playback.stop': 'animateToStart' } })).doc;
+        // up to 1.53: 1.54 then drops the old action names and the timeline's `whenStopped`
+        const moved = applyWireSteps(doc127({ outTime: 1000, actionTriggers: { 'playback.start': 'load' }, actions: { 'playback.stop': 'animateToStart' } }),
+            { steps: PX_WIRE_STEPS.slice(0, PX_WIRE_STEPS.findIndex(st => st.to === '1.53') + 1), target: { a: 1, b: 53, c: 0 }, readerReadsEditorPart: false }).doc;
         const animator = isRecord(moved) ? moved.animator : undefined;
         // 1.29: the list is `actions`, the stop's manner the timeline's `whenStopped`
         expect(isRecord(animator) ? asTriggerMap(animator.actions) : undefined).toEqual({ 'timeline.start': 'load' });

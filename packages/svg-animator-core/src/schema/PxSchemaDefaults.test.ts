@@ -14,7 +14,7 @@ import { resolveAnimatorTimeline, getAnimatorConfig, PX_DEFAULT_DURATION_MS, PX_
 import {
     PxDocumentSchema, PxAnimatorConfigSchema, PxCloneEffectSchema, PxFillGradientEffectSchema, PxGlyphFontSchema, PxLoopSchema, PxMaskedByEffectSchema,
     PxPropertyAnimationSchema, PxHoldOnScreenSchema, PxStrokeTrimEffectSchema, PxTextPathEffectSchema, PxTimelineSchema,
-    PxTimeTimelineSchema, PxActionsSchema, type PxDocument, type PxActions,
+    PxStreamSchema, PxTimeTimelineSchema, PxActionsSchema, type PxDocument, type PxActions,
 } from '../format/PxAnimatorTypes';
 import { describeSchema, px, schemaKeys, type PxAnySchema } from './PxSchema';
 import { untyped } from '../effects/effectTestKit';
@@ -67,6 +67,7 @@ describe('schema.defaults — what an absent field means', () => {
         visitCounting('loop', PxLoopSchema);
         visitCounting('propertyAnimation', PxPropertyAnimationSchema);
         visitCounting('actions', PxActionsSchema);
+        visitCounting('stream', PxStreamSchema);
         // Every member of the timeline union — time, scroll and view have fields of their own.
         const timeline = describeSchema(PxTimelineSchema);
         for (const member of timeline.kind === 'discriminatedUnion' ? timeline.members : []) visitCounting('timeline', member);
@@ -86,17 +87,17 @@ describe('schema.defaults — what an absent field means', () => {
         // The timeline and the action blocks state every play / gate default; an ABSENT triggers block, like an
         // empty one, names no event (1.17) — there is no `start` constant any more.
         const d = PX_PLAYBACK_DEFAULTS;
-        expect(PxTimeTimelineSchema.defaults).toMatchObject({ whenIdle: d.whenIdle, inViewThreshold: d.inViewThreshold, inViewDebounce: d.inViewDebounce });
-        // 1.29: the stop's manner and the out-of-view word are the timeline's own keys
-        expect(PxTimeTimelineSchema.defaults.whenStopped).toBe(d.stopPlaybackBehavior);
+        // 1.54: when it plays is said by a stream
+        expect(PxStreamSchema.defaults).toMatchObject({ delay: 0, whenIdle: d.whenIdle, inViewThreshold: d.inViewThreshold, inViewDebounce: d.inViewDebounce });
+        expect(PxStreamSchema.defaults.whenStopped).toBe(d.stopPlaybackBehavior);
         expect(PxTimeTimelineSchema.defaults.whenFinished).toBe(d.whenFinished);
-        expect(PxTimeTimelineSchema.defaults.whenOutOfView).toBe(d.outOfViewBehavior);
+        expect(PxStreamSchema.defaults.whenOutOfView).toBe(d.outOfViewBehavior);
         expect(PxActionsSchema.isValid([])).toBe(true);
         expect(resolveTriggers(undefined).startPlayback).toEqual([]);
         // `whenFinished` reaches the engines as the runtime view's `resetOnFinish`,
         // where absent = hold = not set. The PRE-1.4 `trigger.finish` spelling is no longer read.
         expect(PxTimeTimelineSchema.defaults.whenFinished).toBe(PxWhenFinished.hold);
-        const flat = resolveAnimatorTimeline({ timelines: [{ }], actions: [{ name: 'timeline.start', triggers: [{ event: PxTriggerEvent.load }] }] });
+        const flat = resolveAnimatorTimeline({ timelines: [{ }], actions: [{ name: 'flow.start', triggers: [{ event: PxTriggerEvent.load }] }] });
         expect(flat.resetOnFinish).toBeFalsy();
         expect(resolveAnimatorTimeline({ timelines: [{ whenFinished: PxWhenFinished.jumpToStart }] }).resetOnFinish).toBe(true);
         expect(resolveAnimatorTimeline({ timelines: [{ }], actions: untyped<PxActions>({ finish: 'reset' }) }).resetOnFinish).toBeUndefined();
@@ -110,7 +111,7 @@ describe('schema.defaults — what an absent field means', () => {
         expect('outTime' in PxTimeTimelineSchema.defaults).toBe(false);
         expect(PxTimeTimelineSchema.defaults.playbackSpeed).toBe(1);
         expect(PxTimeTimelineSchema.defaults.iterations).toBe(PX_DEFAULT_ITERATIONS);
-        expect(PxTimeTimelineSchema.defaults.delay).toBe(0);
+        expect(PxStreamSchema.defaults.delay).toBe(0);
     });
 
     it('the glyph font units the layout falls back to are the schema\'s', () => {
@@ -123,10 +124,10 @@ describe('schema.defaults — what an absent field means', () => {
     it('the reported document: an omitted resume is the start list — hovering in resumes what hovering out paused', () => {
         const doc: PxDocument = {
             type: 'svg', viewBox: '0 0 400 400',
-            animator: { timelines: [{ outTime: 1000, iterations: 1 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'hoverIn' }] }, { name: 'timeline.pause', triggers: [{ event: 'hoverOut' }] }] },
+            animator: { timelines: [{ outTime: 1000, iterations: 1 }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }] },
             children: [],
         };
-        expect(resolveTriggers(getAnimatorConfig(doc)?.actionRules).resumePlayback).toEqual(['hoverIn']);
+        expect(resolveTriggers(getAnimatorConfig(doc)?.flatActions).resumePlayback).toEqual(['hoverIn']);
     });
 
     it('the document and config roots state no scalar defaults of their own (nothing to drift)', () => {

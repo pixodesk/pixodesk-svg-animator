@@ -22,7 +22,7 @@ type AsJsonImport = {
 };
 const fromJsonImport: AsJsonImport = {
     type: 'svg',
-    animator: { timelines: [{ outTime: 1200, engine: 'auto' }], actions: [{ name: 'timeline.start', triggers: [{ event: 'click' }] }] },
+    animator: { timelines: [{ outTime: 1200, engine: 'auto' }], actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }] },
     children: [{
         type: 'rect', width: 50,
         animate: { opacity: { keyframes: [{ time: 0, value: 0, easing: [0.4, 0, 0.2, 1] }] } },

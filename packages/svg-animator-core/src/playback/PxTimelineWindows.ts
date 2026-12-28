@@ -21,7 +21,7 @@ export interface PxTimelineInfo {
     /** Its place among the timelines that are read. */
     readonly index: number;
     readonly id?: string;
-    /** What the page and the rules call it: its id, or {@link PX_DEFAULT_TIMELINE}. */
+    /** What the page and the actions call it: its id, or {@link PX_DEFAULT_TIMELINE}. */
     readonly name: string;
     /** The id of the step it is when no written step names it: its id, or `default` (`PX_DEFAULT_ID`). */
     readonly stepId: string;

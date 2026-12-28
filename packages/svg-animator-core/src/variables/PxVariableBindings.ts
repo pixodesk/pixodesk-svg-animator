@@ -37,6 +37,8 @@ const ID_KEY = 'id';
 const CHILDREN_KEY = 'children';
 const ANIMATOR_KEY = 'animator';
 const TIMELINES_KEY = 'timelines';
+const FLOWS_KEY = 'flows';
+const STREAMS_KEY = 'streams';
 const SCROLL_TYPE = 'scroll';
 
 /** The `meta` key the player marks a node with when its bound values are written straight to its element (§7) —
@@ -82,19 +84,22 @@ export function isDirectWriteSite(site: PxBindingSite, node: { readonly effects?
 /** The key of a time timeline's playhead (1.53) — read live: its change moves the playhead, never a rebuild. */
 const CURRENT_TIME_KEY = 'currentTime';
 
-/** The settings of a time timeline a formula may stand in — `delay` / `playbackSpeed` (1.52: numbers read when a playback
- *  starts), `currentTime` (1.53: where the playhead stands, followed live). @internal */
-export const PX_TIMELINE_FORMULA_KEYS: ReadonlyArray<string> = ['delay', 'playbackSpeed', CURRENT_TIME_KEY];
+/** The settings of a time timeline a formula may stand in — `playbackSpeed` (1.52: a number read when a playback starts),
+ *  `currentTime` (1.53: where the playhead stands, followed live). @internal */
+export const PX_TIMELINE_FORMULA_KEYS: ReadonlyArray<string> = ['playbackSpeed', CURRENT_TIME_KEY];
 
-/** A site in a time timeline's setting — `animator.timelines[i].delay` / `.playbackSpeed` (1.52), `.currentTime` (1.53); a
- *  change of the first two rebuilds the player. @public @advanced */
+/** …and of a stream: `delay` (1.52; a timeline's until 1.54). @internal */
+export const PX_STREAM_FORMULA_KEYS: ReadonlyArray<string> = ['delay'];
+
+/** A site in a setting of the animator — `animator.timelines[i].playbackSpeed` (1.52), `.currentTime` (1.53), a stream's `delay`
+ *  (`animator.flows[i].streams[j].delay`, 1.54); a change of a speed or a delay rebuilds the player. @public @advanced */
 export function isTimelineSettingSite(site: Pick<PxBindingSite, 'nodePath' | 'keyPath'>): boolean {
     return site.nodePath.length === 0 && site.keyPath[0] === ANIMATOR_KEY;
 }
 
 /** A site in a time timeline's `currentTime` (1.53) — its change moves that timeline's playhead, live. @internal */
 export function isTimelineCurrentTimeSite(site: Pick<PxBindingSite, 'nodePath' | 'keyPath'>): boolean {
-    return isTimelineSettingSite(site) && site.keyPath[3] === CURRENT_TIME_KEY;
+    return isTimelineSettingSite(site) && site.keyPath[1] === TIMELINES_KEY && site.keyPath[3] === CURRENT_TIME_KEY;
 }
 
 /** The index (in `animator.timelines`) of the timeline a {@link isTimelineCurrentTimeSite} site is in. @internal */
@@ -225,7 +230,7 @@ export function collectBindingSites(root: PxNode): Array<PxBindingSite> {
         node.children?.forEach((child, i) => walkNode(child, [...nodePath, i]));
     };
     walkNode(root, []);
-    // a clock timeline's delay and playback speed (1.52) — the root's animator, nothing else in it
+    // a clock timeline's playback speed (1.52) and playhead (1.53) — the root's animator
     const animator: unknown = (root as Record<string, unknown>)[ANIMATOR_KEY];
     const timelines = isRecord(animator) ? animator[TIMELINES_KEY] : undefined;
     if (Array.isArray(timelines)) {
@@ -233,6 +238,14 @@ export function collectBindingSites(root: PxNode): Array<PxBindingSite> {
             if (!isRecord(timeline) || timeline['type'] === SCROLL_TYPE) return;
             for (const key of PX_TIMELINE_FORMULA_KEYS) walkValue(timeline[key], [], [ANIMATOR_KEY, TIMELINES_KEY, i, key]);
         });
+    }
+    // a stream's delay (1.54)
+    const flows = isRecord(animator) ? animator[FLOWS_KEY] : undefined;
+    for (const [i, flow] of (Array.isArray(flows) ? flows : []).entries()) {
+        const streams: unknown = isRecord(flow) ? flow[STREAMS_KEY] : undefined;
+        for (const [j, stream] of (Array.isArray(streams) ? streams : []).entries()) {
+            if (isRecord(stream)) for (const key of PX_STREAM_FORMULA_KEYS) walkValue(stream[key], [], [ANIMATOR_KEY, FLOWS_KEY, i, STREAMS_KEY, j, key]);
+        }
     }
     return sites;
 }

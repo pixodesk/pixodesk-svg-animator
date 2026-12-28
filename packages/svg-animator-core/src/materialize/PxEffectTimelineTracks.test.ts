@@ -14,7 +14,7 @@ import { effectTrackTimelines } from './PxEffectTimelineTracks';
 
 const doc = (child: PxNode): PxDocument => ({
     type: 'svg',
-    animator: { timelines: [{ outTime: 2000 }, { name: 'dip', outTime: 500 }], flows: [{ name: 'f', steps: [{ name: 'pressed', timeline: 'dip' }] }] },
+    animator: { timelines: [{ outTime: 2000 }, { name: 'dip', outTime: 500 }], flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: [{ name: 'pressed', timeline: 'dip' }] }] }] },
     children: [child],
 });
 

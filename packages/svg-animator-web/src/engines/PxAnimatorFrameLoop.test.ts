@@ -4,8 +4,8 @@
  *---------------------------------------------------------------------------------------*/
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createAdapterSvgAnimationPlayer, type PxPlatformAdapter } from './PxAnimatorFrameLoop';
-import type { PxDocument, PxEngineCallbacks, PxInfer, PxTimeTimelineSchema } from '@pixodesk/svg-animator-core';
+import { createAdapterSvgAnimationPlayer, createDomAdapter, type PxPlatformAdapter } from './PxAnimatorFrameLoop';
+import type { PxDocument, PxEngineCallbacks, PxInfer, PxTimeTimelineSchema, PxStreamSettings } from '@pixodesk/svg-animator-core';
 
 /** The time-driven member of the wire `timeline` — what every override below patches. */
 type PxTimeTimeline = PxInfer<typeof PxTimeTimelineSchema>;
@@ -24,12 +24,14 @@ const DUR = 320;
  * knob. `frameRate` used to be the one exception, routed back out to `animator`; since it moved
  * into the timeline (2026-09-09) there is no exception left to carve out.
  */
-function makeDoc(timeline: PxTimeTimeline = {}): PxDocument {
+function makeDoc({ delay, whenIdle, ...timeline }: PxTimeTimeline & Pick<PxStreamSettings, 'delay' | 'whenIdle'> = {}): PxDocument {
     return {
         type: 'svg',
         viewBox: '0 0 100 100',
         animator: {
             timelines: [{ engine: 'js', outTime: DUR, ...timeline }],
+            // when it plays is a stream's (1.54)
+            ...(delay !== undefined || whenIdle !== undefined ? { flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', ...(delay !== undefined ? { delay } : {}), ...(whenIdle !== undefined ? { whenIdle } : {}), steps: [{ name: 'Timeline1' }] }] }] } : {}),
         },
         children: [
             {
@@ -65,7 +67,7 @@ function createMockAdapter() {
     return { adapter, calls, opacity };
 }
 
-function setup(timeline: PxTimeTimeline = {}, callbacks?: PxEngineCallbacks) {
+function setup(timeline: Parameters<typeof makeDoc>[0] = {}, callbacks?: PxEngineCallbacks) {
     const mock = createMockAdapter();
     const api = createAdapterSvgAnimationPlayer(makeDoc(timeline), mock.adapter, callbacks);
     return { api, ...mock };
@@ -396,6 +398,101 @@ describe('createAdapterSvgAnimationPlayer', () => {
         api.jumpToEnd();
 
         expect(calls[calls.length - 1].value).toBe('0');
+    });
+
+    // -- What shows while off: `whenIdle` (2026-12-28) ------------------------
+
+    describe('what shows while off — whenIdle', () => {
+        /** The drawing: #el1 as the file has it — not the first frame (0). */
+        const DRAWN = '0.3';
+
+        /** The engine on a real element, written and put back by the DOM adapter. */
+        function onElement(timeline: Parameters<typeof makeDoc>[0] = {}) {
+            const root = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            const el = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+            el.id = 'el1';
+            el.setAttribute('opacity', DRAWN);
+            root.append(el);
+            document.body.append(root);
+            const api = createAdapterSvgAnimationPlayer(makeDoc(timeline), createDomAdapter(root));
+            return { api, shown: () => el.getAttribute('opacity'), inlineStyle: () => el.style.getPropertyValue('opacity') };
+        }
+
+        it('static: the drawing before the first start, and again after a stop', () => {
+            const { api, shown, inlineStyle } = onElement({ whenIdle: 'static' });
+            expect(shown()).toBe(DRAWN);
+
+            api.timeline.start();
+            vi.advanceTimersByTime(DUR / 2);
+            expect(shown()).toBe('0.5');
+
+            api.timeline.stop();
+            expect(shown()).toBe(DRAWN);
+            expect(inlineStyle()).toBe('');
+        });
+
+        it('not written: reads as static', () => {
+            const { api, shown } = onElement();
+            api.timeline.start();
+            vi.advanceTimersByTime(DUR / 2);
+            api.timeline.stop();
+            expect(shown()).toBe(DRAWN);
+        });
+
+        it('firstFrame: the first frame before the first start, and again after a stop', () => {
+            const { api, shown } = onElement({ whenIdle: 'firstFrame' });
+            expect(shown()).toBe('0');
+
+            api.timeline.start();
+            vi.advanceTimersByTime(DUR / 2);
+            api.timeline.stop();
+            expect(shown()).toBe('0');
+        });
+
+        it.each([['static', DRAWN], ['firstFrame', '0']] as const)('%s: a finish that goes back to the start shows the same picture', (whenIdle, expected) => {
+            const { api, shown } = onElement({ whenIdle, whenFinished: 'jumpToStart' });
+            api.timeline.start();
+            vi.advanceTimersByTime(DUR + 64);
+            expect(shown()).toBe(expected);
+        });
+
+        it('a start shows its first frame at once — a restart never shows the drawing in between', () => {
+            const { api, shown } = onElement({ whenIdle: 'static' });
+            api.timeline.start();
+            expect(shown()).toBe('0');
+
+            vi.advanceTimersByTime(DUR / 2);
+            api.timeline.start();
+            expect(shown()).toBe('0');
+        });
+
+        it('static with a delay: the drawing until the delay is over', () => {
+            const { api, shown } = onElement({ whenIdle: 'static', delay: 160 });
+            api.timeline.start();
+            vi.advanceTimersByTime(144);
+            expect(shown()).toBe(DRAWN);
+            vi.advanceTimersByTime(16);
+            expect(shown()).toBe('0');
+        });
+
+        it('a pause and a held end are not off: they keep their frame', () => {
+            const { api, shown } = onElement({ whenIdle: 'static' });
+            api.timeline.start();
+            vi.advanceTimersByTime(DUR / 2);
+            api.timeline.pause();
+            expect(shown()).toBe('0.5');
+            api.timeline.resume();
+            vi.advanceTimersByTime(DUR);
+            expect(shown()).toBe('1');
+        });
+
+        it('an adapter that cannot put its values back rests on the first frame', () => {
+            const { api, opacity } = setup({ whenIdle: 'static' });
+            api.timeline.start();
+            vi.advanceTimersByTime(DUR / 2);
+            api.timeline.stop();
+            expect(opacity()).toBe(0);
+        });
     });
 
     // -- The shared time contract (API review §3) -----------------------------

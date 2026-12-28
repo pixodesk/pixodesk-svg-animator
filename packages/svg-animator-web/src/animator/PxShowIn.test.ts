@@ -13,19 +13,20 @@ import { createSvgAnimationPlayer } from '../index';
 import { createPrerenderedAnimator } from '../engines/PxAnimatorBind';
 import type { PxAnimationPlayerApi } from '../shared/PxAnimatorWebTypes';
 
-/** Pages a · b — the flow `pages` on the default timeline; a lamp flow off · on on its own timeline. */
+/** One flow `both`: its stream `pages` (a · b) on the default timeline, its stream `lamp` (off · on) on its own; a second flow
+ *  `pagesOnly`. */
 function doc(children: PxDocument['children']): PxDocument {
     return {
         type: 'svg', viewBox: '0 0 10 10',
         animator: {
             timelines: [{ engine: 'js', outTime: 2000, segments: [{ name: 'a', inTime: 0, outTime: 1000 }, { name: 'b', inTime: 1000, outTime: 2000 }] },
                 { name: 'l', engine: 'js', outTime: 2000, segments: [{ name: 'off', inTime: 0, outTime: 1000 }, { name: 'on', inTime: 1000, outTime: 2000 }] }],
-            // 1.47: both flows play — a story of the two, chosen
-            playByDefault: { story: 'both' },
-            stories: [{ name: 'both', flows: ['pages', 'lamp'] }],
             flows: [
-                { name: 'pages', steps: [{ name: 'a', segment: 'a' }, { name: 'b', segment: 'b' }] },
-                { name: 'lamp', steps: [{ name: 'off', timeline: 'l', segment: 'off' }, { name: 'on', timeline: 'l', segment: 'on' }] },
+                { name: 'both', streams: [
+                    { name: 'pages', steps: [{ name: 'a', segment: 'a' }, { name: 'b', segment: 'b' }] },
+                    { name: 'lamp', steps: [{ name: 'off', timeline: 'l', segment: 'off' }, { name: 'on', timeline: 'l', segment: 'on' }] },
+                ] },
+                { name: 'pagesOnly', streams: [{ name: 'pages', steps: [{ name: 'first', segment: 'a' }] }] },
             ],
         },
         children,
@@ -58,8 +59,8 @@ describe('effects.show (1.33; showIn 1.31)', () => {
 
     it('shown only in its steps: hidden at once on the others, shown again on return; no attribute is written for it', () => {
         api = createSvgAnimationPlayer({ container: '#box', document: doc([
-            { type: 'rect', id: 'pa', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'pages', step: 'a' }] } } } },
-            { type: 'rect', id: 'pb', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'pages', step: 'b' }] } } } },
+            { type: 'rect', id: 'pa', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'both', step: 'a' }] } } } },
+            { type: 'rect', id: 'pb', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'both', step: 'b' }] } } } },
             { type: 'rect', id: 'always', width: 2, height: 2 },
         ]) });
         const root = api.getRootElement();
@@ -71,25 +72,25 @@ describe('effects.show (1.33; showIn 1.31)', () => {
         expect([shownOf(root, 'rect:nth-of-type(1)'), shownOf(root, 'rect:nth-of-type(2)')]).toEqual([true, false]);
     });
 
-    it('any listed step of any flow; a node with no id; an empty list is always shown', () => {
+    it('any listed step of any stream; a node with no id; an empty list is always shown', () => {
         api = createSvgAnimationPlayer({ container: '#box', document: doc([
-            { type: 'circle', r: 1, effects: { show: { when: { flowSteps: [{ flow: 'pages', step: 'b' }, { flow: 'lamp', step: 'on' }] } } } },
+            { type: 'circle', r: 1, effects: { show: { when: { flowSteps: [{ flow: 'both', step: 'b' }, { flow: 'both', step: 'on' }] } } } },
             { type: 'ellipse', rx: 1, ry: 1, effects: { show: { when: { flowSteps: [] } } } },
         ]) });
         const root = api.getRootElement();
         expect(shownOf(root, 'circle')).toBe(false);          // at a and off
-        api.getFlow('lamp')?.goTo('on');
+        api.flow.goTo('on');
         expect(shownOf(root, 'circle')).toBe(true);           // the lamp's step
-        api.getFlow('lamp')?.goTo('off');
+        api.flow.goTo('off');
         api.flow.goTo('b');
         expect(shownOf(root, 'circle')).toBe(true);           // the page's step
         expect(shownOf(root, 'ellipse')).toBe(true);
     });
 
     it('a flow the page does not play is at no step (1.35) — what is shown only in its steps is hidden', () => {
-        api = createSvgAnimationPlayer({ container: '#box', flows: ['pages'], document: doc([
-            { type: 'rect', id: 'lit', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'lamp', step: 'on' }] } } } },
-            { type: 'rect', id: 'dark', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'lamp', step: 'off' }] } } } },
+        api = createSvgAnimationPlayer({ container: '#box', flow: 'pagesOnly', document: doc([
+            { type: 'rect', id: 'lit', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'both', step: 'on' }] } } } },
+            { type: 'rect', id: 'dark', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'both', step: 'off' }] } } } },
         ]) });
         const root = api.getRootElement();
         expect([shownOf(root, 'rect:nth-of-type(1)'), shownOf(root, 'rect:nth-of-type(2)')]).toEqual([false, false]);
@@ -102,27 +103,27 @@ describe('effects.show (1.33; showIn 1.31)', () => {
         ]) });
         const root = api.getRootElement();
         expect([shownOf(root, 'rect:nth-of-type(1)'), shownOf(root, 'rect:nth-of-type(2)')]).toEqual([false, true]);
-        api.getFlow('lamp')?.goTo('on');
+        api.flow.goTo('on');
         expect([shownOf(root, 'rect:nth-of-type(1)'), shownOf(root, 'rect:nth-of-type(2)')]).toEqual([true, true]);
         // only the pages play now — the lamp's timeline plays no part
-        api.playFlows(['pages']);
+        api.playFlow('pagesOnly');
         expect([shownOf(root, 'rect:nth-of-type(1)'), shownOf(root, 'rect:nth-of-type(2)')]).toEqual([false, false]);
     });
 
     it('while a step finishes its pass, its content stays until the flow lands', () => {
-        const d = doc([{ type: 'rect', id: 'pa', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'pages', step: 'a' }] } } } }]);
+        const d = doc([{ type: 'rect', id: 'pa', width: 2, height: 2, effects: { show: { when: { flowSteps: [{ flow: 'both', step: 'a' }] } } } }]);
         const segments = d.animator?.timelines?.[0]?.type !== 'scroll' ? d.animator?.timelines?.[0]?.segments : undefined;
         if (!segments) throw new Error('no segments');
         segments[0] = { ...segments[0], iterations: 'infinite' };
-        d.animator = { ...d.animator, actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }] };
+        d.animator = { ...d.animator, actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }] };
         api = createSvgAnimationPlayer({ container: '#box', document: d });
         const root = api.getRootElement();
         vi.advanceTimersByTime(300);
         api.flow.goTo('b', { transition: { starts: 'whenPreviousStepEnds' } });
         expect(shownOf(root, 'rect')).toBe(true);
         vi.advanceTimersByTime(900);
-        expect(api.flow.get()).toEqual('b');
-        expect(api.getFlow('lamp')?.get()).toEqual('off');
+        expect(api.flow.getStream('pages')?.get()).toEqual('b');
+        expect(api.flow.getStream('lamp')?.get()).toEqual('off');
         expect(shownOf(root, 'rect')).toBe(false);
     });
 
@@ -132,7 +133,7 @@ describe('effects.show (1.33; showIn 1.31)', () => {
             id: 'pic', type: 'svg',
             animator: {
                 timelines: [{ engine: 'js', outTime: 2000, segments: [{ name: 'a', inTime: 0, outTime: 1000 }, { name: 'b', inTime: 1000, outTime: 2000 }] }],
-                flows: [{ name: 'pages', steps: [{ name: 'a', segment: 'a' }, { name: 'b', segment: 'b' }] }],
+                flows: [{ name: 'pages', streams: [{ name: 'Stream1', steps: [{ name: 'a', segment: 'a' }, { name: 'b', segment: 'b' }] }] }],
                 bindings: [{ element: '#x', animateWith: [], show: { when: { flowSteps: [{ flow: 'pages', step: 'b' }] } } }, { element: '#y', animateWith: [], show: { when: { flowSteps: [{ flow: 'pages', step: 'a' }] } } }],
             },
         };
@@ -200,7 +201,7 @@ describe('effects.showOneChild (1.33; showOneOf 1.32)', () => {
     it('with show on a child: hidden by either — the one hider', () => {
         const d = face(3, {
             timelines: [{ engine: 'js', outTime: 1000, segments: [{ name: 'a', inTime: 0, outTime: 500 }, { name: 'b', inTime: 500, outTime: 1000 }] }],
-            flows: [{ name: 'pages', steps: [{ name: 'a', segment: 'a' }, { name: 'b', segment: 'b' }] }],
+            flows: [{ name: 'pages', streams: [{ name: 'Stream1', steps: [{ name: 'a', segment: 'a' }, { name: 'b', segment: 'b' }] }] }],
         });
         const kids = d.children?.[0].children;
         if (!kids) throw new Error('no kids');

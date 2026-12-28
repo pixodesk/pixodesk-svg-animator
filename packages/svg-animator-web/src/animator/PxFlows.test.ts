@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSvgAnimationPlayer as createPlayer } from '../index';
-import { PxDiagnosticCode, PxStepEvent, type PxActionEntry, type PxActions, type PxDocument, type PxFlowStep, type PxTimelineSegment } from '@pixodesk/svg-animator-core';
+import { PxDiagnosticCode, PxStepEvent, PxWhenIdle, type PxActionEntry, type PxActions, type PxDocument, type PxFlowStep, type PxTimelineSegment } from '@pixodesk/svg-animator-core';
 
 /** Every player a test makes is destroyed after it — a live frame loop otherwise outlives its test's fake timers. */
 const made: Array<ReturnType<typeof createPlayer>> = [];
@@ -26,7 +26,7 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 /** What a step does at its end, as the test writes it on the step: an entry of `actions` without its triggers and `when`. */
 type AtEnd = DistributiveOmit<PxActionEntry, 'triggers' | 'when'>;
 type TestStep = Partial<Omit<PxTimelineSegment, 'name'>> & { whenFinished?: AtEnd };
-function doc(byName: Record<string, TestStep>, actions: PxActions = [{ name: 'timeline.start', triggers: [{ event: 'load' }] }]): PxDocument {
+function doc(byName: Record<string, TestStep>, actions: PxActions = [{ name: 'flow.start', triggers: [{ event: 'load' }] }]): PxDocument {
     const atEnd: PxActions = [];
     const segments: Array<PxTimelineSegment> = [];
     const stepOf = (name: string, settings: Partial<Omit<PxTimelineSegment, 'name'>>): PxFlowStep => {
@@ -41,7 +41,9 @@ function doc(byName: Record<string, TestStep>, actions: PxActions = [{ name: 'ti
     });
     return {
         type: 'svg', viewBox: '0 0 10 10',
-        animator: { timelines: [{ engine: 'js', outTime: 3000, segments }], flows: [{ name: 'f', steps }], actions: [...actions, ...atEnd] },
+        animator: { timelines: [{ engine: 'js', outTime: 3000, segments }], 
+            // no states: a file that writes no flow — its timeline plays (1.54: a flow with no step plays nothing)
+            ...(steps.length ? { flows: [{ name: 'f', streams: [{ name: 'Stream1', steps }] }] } : {}), actions: [...actions, ...atEnd] },
         children: [
             { type: 'rect', id: 'r', width: 10, height: 10,
               animate: { opacity: { keyframes: [{ time: 0, value: 0 }, { time: 3000, value: 1 }] } } },
@@ -147,7 +149,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         const d = doc(THREE, []);
         const flows = d.animator?.flows;
         if (!d.animator || !flows) throw new Error('no flows');
-        d.animator = { ...d.animator, flows: [{ ...flows[0], initialStep: 'loop' }] };
+        d.animator = { ...d.animator, flows: [{ name: flows[0].name, streams: [{ ...(flows[0].streams?.[0] ?? { name: 's' }), initialStep: 'loop' }] }] };
         const api = createSvgAnimationPlayer({ document: d, container: '#box' });
         expect(api.flow.get()).toEqual('loop');
         api.flow.goTo('success');
@@ -174,7 +176,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
     });
 
     it('an entry names a flowStep: `flow.goTo` success on a click', () => {
-        const api = createSvgAnimationPlayer({ document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click' }] }]), container: '#box' });
+        const api = createSvgAnimationPlayer({ document: doc(THREE, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click' }] }]), container: '#box' });
         vi.advanceTimersByTime(100);
         document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         expect(api.flow.get()).toEqual('success');
@@ -189,7 +191,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         for (const [order, entries] of [['A → B first', [toB, toA]], ['B → A first', [toA, toB]]] as const) {
             it(order, () => {
                 const changes: Array<string | undefined> = [];
-                const api = createSvgAnimationPlayer({ document: doc(TWO, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, ...entries]), container: '#box', onFlowStepChange: s => changes.push(s) });
+                const api = createSvgAnimationPlayer({ document: doc(TWO, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, ...entries]), container: '#box', onFlowStepChange: s => changes.push(s) });
                 vi.advanceTimersByTime(100);
                 changes.length = 0;
                 click();
@@ -210,7 +212,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         const toA: PxActionEntry = { name: 'flow.goTo', with: { flow: 'f', step: 'a' }, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'c' } } };
         const click = (shiftKey: boolean): void => { document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey })); };
         const changes: Array<string | undefined> = [];
-        const api = createSvgAnimationPlayer({ document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, toC, toB, toA]), container: '#box', onFlowStepChange: s => changes.push(s) });
+        const api = createSvgAnimationPlayer({ document: doc(THREE, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, toC, toB, toA]), container: '#box', onFlowStepChange: s => changes.push(s) });
         vi.advanceTimersByTime(100);
         changes.length = 0;
         click(true);
@@ -227,7 +229,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
             type: 'svg', viewBox: '0 0 10 10',
             animator: {
                 timelines: [{ engine: 'js', outTime: 600, segments: [1, 2, 3, 4, 5, 6].map(n => ({ name: 'f' + n, inTime: (n - 1) * 100, outTime: n * 100 })) }],
-                flows: [{ name: 'dice', steps: [1, 2, 3, 4, 5, 6].map(n => ({ name: 'f' + n, segment: 'f' + n })) }],
+                flows: [{ name: 'dice', streams: [{ name: 'Stream1', steps: [1, 2, 3, 4, 5, 6].map(n => ({ name: 'f' + n, segment: 'f' + n })) }] }],
                 actions: [{ name: 'flow.nextOrEntry', with: { flow: 'dice' }, triggers: [{ event: 'click' }] }],
             },
             children: [{ type: 'rect', id: 'face', width: 1, height: 1,
@@ -316,7 +318,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         const warnings: Array<PxDiagnosticCode> = [];
         createSvgAnimationPlayer({
             document: doc({ ...THREE, intro: { ...THREE.intro, whenFinished: { name: 'flow.goTo' as const, with: { flow: 'f', step: 'lop' } } } },
-                [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'sucess' }, triggers: [{ event: 'click' }] }]),
+                [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'sucess' }, triggers: [{ event: 'click' }] }]),
             container: '#box',
             onWarning: (w) => warnings.push(w.code),
         });
@@ -334,7 +336,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
     it('an id used twice: the first is played, the later ignored and reported (1115)', () => {
         const warnings: Array<PxDiagnosticCode> = [];
         const twice: PxDocument = doc(THREE);
-        const states = twice.animator?.flows?.[0]?.steps;
+        const states = twice.animator?.flows?.[0]?.streams?.[0]?.steps;
         if (!states) throw new Error('no states');
         states.push({ name: 'intro', segment: 'success' });
         const api = createSvgAnimationPlayer({ document: twice, container: '#box', onWarning: (w) => warnings.push(w.code) });
@@ -346,7 +348,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
 
     it('`when.flowStep` (1.29 `from`): an entry holds only while the flow is at one of its steps', () => {
         const api = createSvgAnimationPlayer({
-            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'loop' } } }]),
+            document: doc(THREE, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success' }, triggers: [{ event: 'click' }], when: { flowStep: { flow: 'f', step: 'loop' } } }]),
             container: '#box',
         });
         vi.advanceTimersByTime(100);
@@ -360,7 +362,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
     it('a `flowStep.finished` entry with no `when.flowStep` is every step\'s end', () => {
         const api = createSvgAnimationPlayer({
             document: doc({ a: { inTime: 0, outTime: 500 }, b: { inTime: 500, outTime: 1000 }, c: { inTime: 1000, outTime: 3000 } },
-                [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
+                [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(600);
@@ -372,7 +374,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
     it('1.30: a `flowStep.finished` next at the last step\'s end — it stays there, finished; `flow.nextOrEntry` goes round', () => {
         const steps = { a: { inTime: 0, outTime: 500 }, b: { inTime: 500, outTime: 1000 } };
         const stays = createSvgAnimationPlayer({
-            document: doc(steps, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
+            document: doc(steps, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.next', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(1200);
@@ -380,7 +382,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(stays.timeline.getState()).toBe('finished');
         stays.destroy();
         const wraps = createSvgAnimationPlayer({
-            document: doc(steps, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.nextOrEntry', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
+            document: doc(steps, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.nextOrEntry', with: { flow: 'f' }, triggers: [{ event: PxStepEvent.finished }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(1200);
@@ -412,7 +414,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
 
     it('a go-to\'s own `with.transition.starts` — the step finishes its pass first', () => {
         const api = createSvgAnimationPlayer({
-            document: doc(THREE, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success', transition: { starts: 'whenPreviousStepEnds' } }, triggers: [{ event: 'click' }] }]),
+            document: doc(THREE, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'f', step: 'success', transition: { starts: 'whenPreviousStepEnds' } }, triggers: [{ event: 'click' }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(1300);                        // 300 ms into the loop (it leaves at once by itself)
@@ -428,7 +430,7 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
 
     it('a stop\'s own `with.whenStopped` (1.29 `behavior`) — the picture travels back instead of jumping', () => {
         const api = createSvgAnimationPlayer({
-            document: doc({}, [{ name: 'timeline.start', triggers: [{ event: 'load' }] }, { name: 'timeline.stop', with: { whenStopped: 'animateToStart' }, triggers: [{ event: 'click' }] }]),
+            document: doc({}, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.stop', with: { whenStopped: 'animateToStart' }, triggers: [{ event: 'click' }] }]),
             container: '#box',
         });
         vi.advanceTimersByTime(1000);
@@ -439,6 +441,29 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         vi.advanceTimersByTime(3000);
         expect(contentMs()).toBe(0);
         expect(api.timeline.getState()).toBe('off');
+    });
+
+    it('`whenIdle`, what shows while off: the first frame of the step the stream stands at, or the drawing', () => {
+        const drawn = 0.9;
+        const make = (whenIdle: PxWhenIdle) => {
+            const d = doc({ first: { inTime: 0, outTime: 1000 }, second: { inTime: 1500, outTime: 3000 } }, []);
+            const stream = d.animator?.flows?.[0]?.streams?.[0];
+            if (stream) stream.whenIdle = whenIdle;
+            const rect = d.children?.[0];
+            if (rect) rect.opacity = drawn;
+            return createSvgAnimationPlayer({ document: d, container: '#box' });
+        };
+        for (const [whenIdle, atFirst, atSecond] of [[PxWhenIdle.firstFrame, 0, 1500], [PxWhenIdle.static, drawn * 3000, drawn * 3000]] as const) {
+            const api = make(whenIdle);
+            expect(contentMs()).toBeCloseTo(atFirst, 0);
+            api.flow.goTo('second');
+            vi.advanceTimersByTime(300);
+            expect(contentMs()).toBeGreaterThan(1500);
+            expect(contentMs()).toBeLessThan(2000);
+            api.timeline.stop();
+            expect(contentMs()).toBeCloseTo(atSecond, 0);
+            api.destroy();
+        }
     });
 
     it('a file with no states: get() is empty and the controls do nothing', () => {

@@ -99,8 +99,8 @@ how this repo generates its published `SCHEMA.json`, and `schemaKeys` lists just
 
 The schema also says **what a field means when a document leaves it out**. Every optional choice
 states its default there (`px.enum([...], x)`, `px.number(x)`) and every object schema offers the
-stated ones as a typed `defaults` property: `PxStopPlaybackActionSchema.defaults.behavior` is `jumpToStart`,
-`PxTextPathEffectSchema.defaults.pathOverflow` is `extend`, `PxTimeTimelineSchema.defaults.inViewDebounce`
+stated ones as a typed `defaults` property: `PxStreamSettingsSchema.defaults.whenStopped` is `jumpToStart`,
+`PxTextPathEffectSchema.defaults.pathOverflow` is `extend`, `PxStreamSettingsSchema.defaults.inViewDebounce`
 is 150 ms. Only stated fields are keys of it, so asking for a field whose absence simply means
 "unset" (such as `clone.without`), or for a key the schema has renamed, does not compile. Every
 reader takes the value from there rather than restating it: the player normalises an absent field

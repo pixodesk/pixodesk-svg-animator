@@ -12,7 +12,7 @@
 //   apart, and since 1.26 the state never follows the picture: a finished playback stays `finished` whatever
 //   `whenFinished` shows, and a seek that was not made while playing makes it `paused` there.
 // - The buttons (1.26): `start` always from the start; `play` starts or carries on; `stop` per
-//   `actions["timeline.stop"]`; `pause` / `resume`. The gate presses them too (`leaveView` / `returnToView`).
+//   `actions["flow.stop"]`; `pause` / `resume`. The gate presses them too (`leaveView` / `returnToView`).
 // - The events (`onPlaybackStart` … `onPlaybackFinish`) are told when the act is performed — never the engine's raw
 //   `onPlay` / `onPause` / `onFinish`, which a jump's internal pause and the end of a return leg also fire.
 // - The declarative half (`playback` as a prop, review §10) is a thin resolver on top: the lever's three positions —
@@ -22,7 +22,7 @@
 import type { PxAnimationPlayerApi, PxEngineAnimationPlayerApi, PxPlayExecutor, PxTimelineControls, PxPlaybackListeners } from '../format/PxAnimatorTypes';
 import { PxWhenFinished, PxStopPlaybackBehavior, PxOutOfViewBehavior, PxPlaybackState, PxPlayback, type PxPlaybackDirection, resolveActions } from '../format/PxAnimatorConstants';
 import { iterationIndexOf, iterationTimeOf, isReversedIteration, runMsOf, totalDurationMs, type PxRunGeometry } from './PxPlaybackTime';
-import { NO_FLOW_CONTROLS, type PxFlowControls, type PxFlowRuntime } from './PxFlows';
+import { NO_FLOW_CONTROLS, type PxFlowHandle, type PxFlowRuntime, type PxStreamHandle } from './PxFlows';
 import type { PxAnimatorRuntimeConfig } from '../format/PxAnimatorTypes';
 
 /** What a playback is on this document: a POSE (one-shot — it plays to its end and rests) or a PLAYBACK that loops. @public @advanced */
@@ -363,8 +363,8 @@ export interface PxDeclarativeArgs {
 
 /**
  * ONE rule for the `playback` prop (review §10, D5). Pure: returns the ordered buttons to press. The diff of two
- * positions: `off` → `on` is `timeline.start`, `on` → `paused` is `timeline.pause`, `paused` → `on` is `timeline.resume`, anything →
- * `off` is `timeline.stop`; `off` → `paused` is `timeline.start` + `timeline.pause` (the first frame, held). A MOUNT with `"off"`
+ * positions: `off` → `on` is `flow.start`, `on` → `paused` is `flow.pause`, `paused` → `on` is `flow.resume`, anything →
+ * `off` is `flow.stop`; `off` → `paused` is `flow.start` + `flow.pause` (the first frame, held). A MOUNT with `"off"`
  * presses nothing (no playback to stop); a mount with `"on"` starts the playback (a one-shot plays to its end and rests
  * there), with `"paused"` starts it frozen. No position pair is invalid, so there is nothing to warn about.
  * @public @advanced
@@ -450,8 +450,8 @@ export interface PxApiExtras {
     timeline: PxTimelineControls;
     /** The executor every driver shares — the triggers and the components use it, never a second one. */
     playExecutor: PxPlayExecutor;
-    /** The flows — the public `player.flow` ({@link PxFlowControls}); nothing to go to without steps. */
-    flow: PxFlowControls;
+    /** The flow that plays — the public `player.flow` ({@link PxFlowHandle}); nothing to go to without steps. */
+    flow: PxFlowHandle;
 }
 
 /** An engine's primitives with `playback` composed on top — what `composeApiExtras` returns and the frame-loop
@@ -527,8 +527,8 @@ export function composeApiExtras<T extends PxApiExtrasTarget>(api: T, cfg: PxApi
     const full = api as T & PxApiExtras;
     full.playExecutor = executor;
     full.timeline = playback;
-    // the page's flow handles are the planned player's (1.35); one engine moves none
-    full.flow = NO_FLOW_CONTROLS;
+    // the page's flow handles are the planned player's (1.35); one engine moves none — its buttons are the playback's
+    full.flow = { ...NO_FLOW_CONTROLS, "start": () => playback.start(), "play": () => playback.play(), "stop": () => playback.stop(), "pause": () => playback.pause(), "resume": () => playback.resume() };
     // destroy() invalidates a pending watcher — otherwise it rAF-loops forever on a dead animator
     if (full.destroy) {
         const destroyEngine = full.destroy.bind(full);
@@ -545,6 +545,7 @@ export const PxPlaybackWrite = {
     setTotalTime: 'timeline.setTotalTime()', setSpeed: 'timeline.setSpeed()', setDurationAtSpeed: 'timeline.setDurationAtSpeed()',
     flowNext: 'flow.next()', flowPrevious: 'flow.previous()', flowNextOrEntry: 'flow.nextOrEntry()', flowPreviousOrLast: 'flow.previousOrLast()',
     flowGoTo: 'flow.goTo()',
+    flowStart: 'flow.start()', flowPlay: 'flow.play()', flowStop: 'flow.stop()', flowPause: 'flow.pause()', flowResume: 'flow.resume()',
 } as const;
 export type PxPlaybackWrite = typeof PxPlaybackWrite[keyof typeof PxPlaybackWrite];
 
@@ -589,13 +590,32 @@ export function forwardPlaybackControls(
     };
 }
 
-/** A `state` object that FORWARDS to another one (2026-11-20) — the twin of {@link forwardPlaybackControls} for every
- *  wrapper: reads from the live object, writes through `write`. @public @advanced */
+/** A flow handle that FORWARDS to another one (2026-11-20; its buttons and streams 1.54) — the twin of
+ *  {@link forwardPlaybackControls} for every wrapper: reads from the live object, writes through `write`. A stream asked for
+ *  before there is a live object is a handle that finds it later. @public @advanced */
 export function forwardFlowControls(
-    target: () => PxFlowControls | undefined,
-    write: (call: PxPlaybackWrite, run: (state: PxFlowControls) => void) => void,
-): PxFlowControls {
+    target: () => PxFlowHandle | undefined,
+    write: (call: PxPlaybackWrite, run: (state: PxFlowHandle) => void) => void,
+): PxFlowHandle {
     return {
+        ...forwardStreamControls(target, write),
+        "getStream": (name) => {
+            const live = target();
+            if (live && !live.getStream(name)) return undefined;
+            return forwardStreamControls(() => target()?.getStream(name), (call, run) => write(call, flow => { const stream = flow.getStream(name); if (stream) run(stream); }));
+        },
+        "getStreams": () => target()?.getStreams() ?? [],
+    };
+}
+
+/** The part a stream and a flow share — the five buttons and the moves. */
+function forwardStreamControls(target: () => PxStreamHandle | undefined, write: (call: PxPlaybackWrite, run: (state: PxStreamHandle) => void) => void): PxStreamHandle {
+    return {
+        "start": () => write(PxPlaybackWrite.flowStart, st => st.start()),
+        "play": () => write(PxPlaybackWrite.flowPlay, st => st.play()),
+        "stop": () => write(PxPlaybackWrite.flowStop, st => st.stop()),
+        "pause": () => write(PxPlaybackWrite.flowPause, st => st.pause()),
+        "resume": () => write(PxPlaybackWrite.flowResume, st => st.resume()),
         "next": (options) => write(PxPlaybackWrite.flowNext, st => st.next(options)),
         "previous": (options) => write(PxPlaybackWrite.flowPrevious, st => st.previous(options)),
         "nextOrEntry": (options) => write(PxPlaybackWrite.flowNextOrEntry, st => st.nextOrEntry(options)),

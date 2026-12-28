@@ -4,7 +4,7 @@
  *---------------------------------------------------------------------------------------*/
 // The playback model: `playback` names the lever's POSITION — `off` · `on` · `paused`; a
 // change between two positions presses one or two of the buttons. HOW a stop moves the playhead is the timeline's own
-// (`actions["timeline.stop"]`, `whenFinished` — jump / animate to the start or the end) and lives in ONE executor that the
+// (`actions["flow.stop"]`, `whenFinished` — jump / animate to the start or the end) and lives in ONE executor that the
 // prop, the trigger's event lists, the visibility gate and the imperative api share. 1.26
 // (animation-state.feedback.2026-11-12.md): start always from the start, `play` starts or carries on, the state never
 // follows the picture, a seek that was not made while playing pauses there.

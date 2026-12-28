@@ -14,7 +14,7 @@ animation. Since schema 1.27.
   "type": "svg", "viewBox": "0 0 400 200",
   "animator": {
     "timelines": [ { "outTime": 1000, "iterations": "infinite", "iterationDirection": "alternate" } ],
-    "actions": [ { "name": "timeline.start", "triggers": [ { "event": "load" } ] } ],
+    "actions": [ { "name": "flow.start", "triggers": [ { "event": "load" } ] } ],
     "definitions": {
       "variables": {
         "bg":    { "type": "color",  "defaultValue": "#2a7fff", "description": "Ball colour" },
@@ -375,11 +375,11 @@ A face with three mouths, and a button whose loading step ends when the page say
     "timelines": [ { "name": "press", "outTime": 1200, "segments": [
       { "name": "loading", "inTime": 0,   "outTime": 800, "iterations": "infinite" },
       { "name": "done",    "inTime": 800, "outTime": 1200 } ] } ],
-    "flows": [ { "name": "button", "steps": [
+    "flows": [ { "name": "button", "streams": [ { "name": "main", "steps": [
       { "name": "loading", "timeline": "press", "segment": "loading" },
-      { "name": "done",    "timeline": "press", "segment": "done" } ] } ],
+      { "name": "done",    "timeline": "press", "segment": "done" } ] } ] } ],
     "actions": [
-      { "name": "timeline.start", "triggers": [ { "event": "load" } ] },
+      { "name": "flow.start", "triggers": [ { "event": "load" } ] },
       { "name": "flow.goTo", "with": { "flow": "button", "step": "done" },
         "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "=progress >= 1" } }
     ],
@@ -549,7 +549,7 @@ it — the web player, the components and React Native each hold one and draw wh
   `PX_VARIABLE_ATTR_PREFIX` + the name in lower case; `variableValueFromText(type, text)` and
   `variableValueText(type, value)` are its text, both ways.
 - Which binding sites rebuild the player on a change, not a direct write: `isKeyframeSite(site)` — a keyframe's value
-  (1.51) — and `isTimelineSettingSite(site)` — a clock timeline's `delay` or `playbackSpeed` (1.52).
+  (1.51) — and `isTimelineSettingSite(site)` — a clock timeline's `playbackSpeed` or a stream's `delay` (1.52; a timeline's until 1.54).
 
 `applyVariablesProp(api, prev, next)` is the components' one rule for the `variables` prop: the changed values
 in one `setVariables`, a `reset` for each name that left the prop. React, Vue and React Native all call it. The

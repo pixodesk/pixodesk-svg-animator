@@ -5,10 +5,14 @@
   "preserveAspectRatio": "none",
   "fill": "none",
   "animator": {
-    "timelines": [
-      { "outTime": 1000, "whenOutOfView": "continue", "iterations": 2, "iterationDirection": "normal" }
+    "timelines": [{ "outTime": 1000, "iterations": 2, "iterationDirection": "normal" }],
+    "flows": [
+      {
+        "name": "Flow1",
+        "streams": [{ "name": "Stream1", "whenOutOfView": "continue", "steps": [{ "name": "Timeline1" }] }]
+      }
     ],
-    "actions": [{ "name": "timeline.start", "triggers": [{ "event": "load" }] }]
+    "actions": [{ "name": "flow.start", "triggers": [{ "event": "load" }] }]
   },
   "children": [
     {

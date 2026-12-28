@@ -48,8 +48,7 @@ export function createInertAnimator(): PxAnimationPlayerApi {
         flow: forwardFlowControls(() => undefined, () => {}),
         getFlow: () => undefined,
         getTimeline: () => undefined,
-        playStory: () => {},
-        playFlows: () => {},
+        playFlow: () => {},
         playTimelines: () => {},
         // no document: no variables — every read empty, every write ignored
         variables: new PxVariablesRuntime({ type: 'svg' }, undefined, undefined).api,

@@ -120,23 +120,23 @@ export enum PxDiagnosticCode {
     documentRepaired = 1108,
 
     /**
-     * Two trigger lists react to one event in the same state: `timeline.stop` and `timeline.pause` (playing — the pause wins), or
-     * `timeline.stop` and the counterpart of a `timeline.pause` event (paused — the resume wins). The file should name one.
+     * Two trigger lists react to one event in the same state: `flow.stop` and `flow.pause` (playing — the pause wins), or
+     * `flow.stop` and the counterpart of a `flow.pause` event (paused — the resume wins). The file should name one.
      * @data the event and the two lists
      */
     triggerEventConflict = 1109,
 
     /**
-     * A trigger list names an event it cannot use — `timeline.start` on `hoverOut`, `timeline.stop` on `load` or `hoverIn`,
-     * `timeline.pause` or `timeline.resume` on `load`. The event is ignored.
+     * A trigger list names an event it cannot use — `flow.start` on `hoverOut`, `flow.stop` on `load` or `hoverIn`,
+     * `flow.pause` or `flow.resume` on `load`. The event is ignored.
      * @data the list and the event
      */
     triggerEventNotAllowed = 1110,
 
     /**
-     * The file's `timeline.resume` list differs from what the player would derive — the counterpart of each `timeline.pause`
-     * event plus the `timeline.start` events that do not stop it: it names an event the derivation would not, or leaves out
-     * one it would (that pause then waits for `timeline.start` or `timeline.stop`). The list is honoured as written.
+     * The file's `flow.resume` list differs from what the player would derive — the counterpart of each `flow.pause`
+     * event plus the `flow.start` events that do not stop it: it names an event the derivation would not, or leaves out
+     * one it would (that pause then waits for `flow.start` or `flow.stop`). The list is honoured as written.
      * @data the list and the event
      */
     triggerResumeDiffers = 1111,
@@ -169,18 +169,17 @@ export enum PxDiagnosticCode {
     flowStepNotFound = 1114,
 
     /**
-     * Two steps of one flow have the same name (flows 2026-11-22; states 11-20, segments 11-15; per flow 1.35) — the first
-     * in the list is played, the later one is ignored: a rule or a go-to cannot tell them apart.
+     * Two steps of one flow have the same name, in one stream or in two (per flow 1.35; streams 1.54) — the first
+     * in the list is played, the later one is ignored: an action or a go-to cannot tell them apart.
      * @data the step (`flow › step`)
      */
     flowStepIdDuplicate = 1115,
 
     /**
-     * A finding about timelines, segments, flows, flow steps and stories (2026-11-20; flows 2026-11-22; 1.35; stories 1.47): a
-     * repeated timeline, flow, story or segment name, a reference that names nothing (also `playByDefault` and a story's
-     * member), one timeline in two flows, a story's timeline one of its flows plays, a step on a segment of a scroll-driven
-     * timeline, an attribute two flows move, plain keyframes in a file with no default timeline, a flow or a story with no
-     * name. The file plays — the first one wins.
+     * A finding about timelines, segments, flows, their streams and steps (2026-11-20; flows 2026-11-22; streams 1.54): a
+     * repeated timeline, segment, flow or stream name, a reference that names nothing (also `playByDefault`), one timeline in
+     * two streams of a flow, a step on a segment of a scroll-driven timeline, an attribute two streams of a flow move, plain
+     * keyframes in a file with several timelines, a flow or a stream with no name. The file plays — the first one wins.
      * @data the finding: `{ kind, key?, id?, at?, attribute? }` (`timelineIssues`)
      */
     timelineIssue = 1116,
@@ -317,16 +316,15 @@ export enum PxDiagnosticCode {
     showAsStaticIgnoresCall = 1506,
 
     /**
-     * A name in the `story`, `flows` or `timelines` option or prop — or of `playStory` / `playFlows` / `playTimelines` (1.35;
-     * `story` 1.47) — that the file does not have (2026-11-22) — ignored. The lists hold names (1.36: the timeline with no name
+     * A name in the `flow` or `timelines` option or prop — or of `playFlow` / `playTimelines` (1.35; one `flow` 1.54) — that the file does not have (2026-11-22) — ignored. The lists hold names (1.36: the timeline with no name
      * is not listed — `getTimeline()`).
-     * @data the list (`story`, `flows` or `timelines`) · the name
+     * @data the option (`flow` or `timelines`) · the name
      */
     runListNameUnknown = 1507,
 
     /**
-     * A flow's handle (`player.getFlow(name)`, `player.flow`) was moved — `goTo`, `next`, `previous` — while that flow does
-     * not play (1.35): nothing happens. `player.playFlows([name])` plays it.
+     * A flow's handle (`player.getFlow(name)`), or one of its streams', was called — `start`, `stop`, `goTo`, `next` … — while
+     * that flow does not play (1.35): nothing happens. `player.playFlow(name)` plays it.
      * @data the call · the flow
      */
     flowNotPlaying = 1508,
@@ -345,6 +343,13 @@ export enum PxDiagnosticCode {
      * @data the call · the timeline
      */
     variableOwnsPlayhead = 1510,
+
+    /**
+     * `next()`, `previous()`, `nextOrEntry()` or `previousOrLast()` on a flow with several streams (1.54): nothing happens — a flow
+     * has no steps of its own to go through. `player.getFlow(f).getStream(name).next()` moves that stream.
+     * @data the call · the flow
+     */
+    streamNotNamed = 1511,
 
     // ── 1600 · React Native ──────────────────────────────────────────────────────────────────
 
@@ -373,9 +378,10 @@ export enum PxDiagnosticCode {
     rnUnsupported = 1604,
 
     /**
-     * React Native plays ONE flow (2026-11-22): the first that runs; the others are not played. Its steps go one to the
-     * next at once — a connector's `transition` and a `jumpTransition` are not played on React Native.
-     * @data the flows not played
+     * React Native plays ONE stream (2026-11-22; a flow until 1.54): the first of the flow that plays; the others are not played,
+     * and there are no play requests. Its steps go one to the next at once — a connector's `transition` and a `jumpTransition`
+     * are not played on React Native.
+     * @data the streams not played
      */
     rnPlaysOneFlow = 1605,
 

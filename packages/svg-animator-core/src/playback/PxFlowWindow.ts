@@ -27,7 +27,7 @@
 // ============================================================================
 
 import type { PxCompiledAnimation, PxCubicBezier, PxDocument, PxEasingOrRef } from '../format/PxAnimatorTypes';
-import { getAnimatorConfig, getDefinitions, PX_DEFAULT_ITERATIONS, PxPlaybackDirection, PxSameAttribute, PxTimelineEngine, PxWhenFinished, PxWhenIdle } from '../format/PxAnimatorConstants';
+import { getAnimatorConfig, getDefinitions, PX_DEFAULT_ITERATIONS, PxPlaybackDirection, PxSameAttribute, PxTimelineEngine, PxWhenFinished, PxWhenIdle, ownFlowOf } from '../format/PxAnimatorConstants';
 import { PxTimeTimelineSchema } from '../format/PxAnimatorTypes';
 import { easingOf, isStepEasing, normalizeBindings, resolveEasing } from '../animation/PxDefinitions';
 import { windowChannel, type PxWindowPiece } from '../animation/PxRuntimeChannel';
@@ -317,7 +317,8 @@ export function flowWindowDocumentOf(base: PxDocument, spec: PxWindowSpec): PxDo
     const lead = spec.entering[0] ?? spec.leaving[0];
     const record = lead ? firstTimelineOf(lead.doc) : undefined;
     out.timelines = [{ ...(record?.engine !== undefined ? { engine: record.engine } : {}), ...(record?.frameRate !== undefined ? { frameRate: record.frameRate } : {}),
-        outTime: durationMs, iterations: 1, whenFinished: PxWhenFinished.hold, whenIdle: PxWhenIdle.firstFrame }];
+        outTime: durationMs, iterations: 1, whenFinished: PxWhenFinished.hold }];
+    out.flows = ownFlowOf({ whenIdle: PxWhenIdle.firstFrame });
     const tree = withoutAnimate(base);
     return { ...(isRecord(tree) ? tree : {}), animator: out } as PxDocument;
 }

@@ -13,13 +13,28 @@ export const attrGradientFillLinear: SvgaCaseJson = {
         "timelines": [
             {
                 "outTime": 1000,
-                "iterationDirection": "normal",
-                "whenOutOfView": "continue"
+                "iterationDirection": "normal"
+            }
+        ],
+        "flows": [
+            {
+                "name": "Flow1",
+                "streams": [
+                    {
+                        "name": "Stream1",
+                        "whenOutOfView": "continue",
+                        "steps": [
+                            {
+                                "name": "Timeline1"
+                            }
+                        ]
+                    }
+                ]
             }
         ],
         "actions": [
             {
-                "name": "timeline.start",
+                "name": "flow.start",
                 "triggers": [
                     {
                         "event": "load"

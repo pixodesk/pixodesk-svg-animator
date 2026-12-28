@@ -14,7 +14,7 @@ function face(smile: string): PxDocument {
     return {
         type: 'svg',
         viewBox: '0 0 240 200',
-        animator: { timelines: [{ engine: 'js', outTime: 500 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }] },
+        animator: { timelines: [{ engine: 'js', outTime: 500 }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }] },
         children: [{
             type: 'path', id: 'mouth', d: 'M100 92 L140 92', stroke: '#334155',
             animate: { d: { keyframes: [{ time: 0, value: { pathData: 'M100 92 C113 92 127 92 140 92' } }, { time: 500, value: { pathData: smile } }] } },

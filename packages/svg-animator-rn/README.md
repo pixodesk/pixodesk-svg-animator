@@ -113,7 +113,7 @@ filled in every one of them.
 
 ### Action triggers — the default
 
-Uses the triggers defined in the animation document (a `timeline.start` entry on `load` plays once enough of it is
+Uses the triggers defined in the animation document (a `flow.start` entry on `load` plays once enough of it is
 on screen; `click` is a tap; `hoverIn` / `hoverOut` never fire — there is no hover on a touch
 screen), or the `actions` list you pass instead of the file's:
 
@@ -121,13 +121,13 @@ screen), or the `actions` list you pass instead of the file's:
 <SvgAnimationPlayer document={animation} />
 <SvgAnimationPlayer document={animation}
   actions={[
-    { name: 'timeline.play', triggers: [{ event: 'click' }] },
-    { name: 'timeline.pause', triggers: [{ event: 'click' }] },
+    { name: 'flow.play', triggers: [{ event: 'click' }] },
+    { name: 'flow.pause', triggers: [{ event: 'click' }] },
   ]} />   {/* tap plays, tap again pauses */}
 <SvgAnimationPlayer document={animation}
   actions={[
-    { name: 'timeline.start', triggers: [{ event: 'click' }] },
-    { name: 'timeline.stop', triggers: [{ event: 'click' }] },
+    { name: 'flow.start', triggers: [{ event: 'click' }] },
+    { name: 'flow.stop', triggers: [{ event: 'click' }] },
   ]} />   {/* tap plays, tap again stops */}
 <SvgAnimationPlayer document={animation} showAsStatic />   {/* the picture as drawn — nothing plays */}
 ```
@@ -135,8 +135,8 @@ screen), or the `actions` list you pass instead of the file's:
 ### Declarative playback — `playback`
 
 Control playback with one lever — `playback` holds a position, `'off'` (no playback) · `'on'` (a playback) ·
-`'paused'` (the playback, frozen); a change of position presses one built-in button (`timeline.start` · `timeline.pause` ·
-`timeline.resume` · `timeline.stop`), and how a stop looks is the timeline's `whenStopped` — the file's, or
+`'paused'` (the playback, frozen); a change of position presses one built-in button (`flow.start` · `flow.pause` ·
+`flow.resume` · `flow.stop`), and how a stop looks is the stream's `whenStopped` — the file's, or
 `timelineOptions`' (`{ whenStopped: 'animateToStart' }`):
 
 ```tsx
@@ -166,10 +166,10 @@ const playerRef = useRef<PxAnimationPlayerHandle>(null);
 <Button title="Restart" onPress={() => playerRef.current?.timeline.start()} />
 ```
 
-`PxAnimationPlayerHandle` is `{ timeline, flow, getTimeline, variables }` — `variables` is the document's variables ([Variables](#variables)); `flow` the file's flows and `getTimeline(id)` one timeline (React Native plays the first timeline only, so it answers `undefined`); `timeline` the same `PxTimelineControls` as the web player: the five buttons
+`PxAnimationPlayerHandle` is `{ timeline, flow, getTimeline, variables }` — `variables` is the document's variables ([Variables](#variables)); `flow` the flow that plays, with its one stream (React Native plays the first stream only, and `getTimeline()` answers `undefined`); `timeline` the same `PxTimelineControls` as the web player: the five buttons
 `timeline.start()` (always from the start, in every state), `timeline.play()` (start, or carry on — a paused
 playback resumes, a picture on its way back turns around, nothing while playing), `timeline.stop()` (the configured
-stop, `actions["timeline.stop"]` — `animateToEnd` stops after the current pass), `timeline.pause()`,
+stop, the stream's `whenStopped` — `animateToEnd` stops after the current pass), `timeline.pause()`,
 `timeline.resume()`; the state `timeline.getState()` (off · playing · paused · finished · returning · destroyed),
 `timeline.isActive()`, `timeline.isPlaying()`; one iteration — `timeline.getDuration()`, `timeline.getCurrentTime()` /
 `timeline.setCurrentTime(ms)` (the frame inside the current iteration), `timeline.getCurrentProgress()` /
@@ -214,27 +214,26 @@ variables. See [Variables](../../docs/library/variables.md#react-native).
 | Prop | Type | Description |
 |---|---|---|
 | `document` | `PxDocumentJson` | The animation document to render (required); a `.json` import passes as-is (inline only, no URL form yet) |
-| `actions` | `PxActionsInput \| null` | these entries instead of the document's own — a list of `{ name, with, triggers, when }`, `[{ name: 'timeline.start', triggers: [{ event: 'load' }] }]`; a trigger whose event its action may not name is dropped; `timeline.resume` is derived when no entry names it; `null` or `[]`: none. `click` is a tap; `hoverIn` / `hoverOut` never fire. See [Triggers](../../docs/library/playback-and-triggers.md#triggers--when-it-plays) |
+| `actions` | `PxActionsInput \| null` | these entries instead of the document's own — a list of `{ name, with, triggers, when }`, `[{ name: 'flow.start', triggers: [{ event: 'load' }] }]`; a trigger whose event its action may not name is dropped; `flow.resume` is derived when no entry names it; `null` or `[]`: none. `click` is a tap; `hoverIn` / `hoverOut` never fire. See [Triggers](../../docs/library/playback-and-triggers.md#triggers--when-it-plays) |
 | `disableActions` | `boolean` | manual: the document's triggers are switched off — your code drives it through `playerRef` |
 | `showAsStatic` | `boolean` | the picture as drawn — nothing plays, whatever the file says; playback calls on `playerRef` are ignored with a warning (PX1506). Beats every other control prop |
 | `playback` | `'off' \| 'on' \| 'paused'` | A lever (`PxPlayback`): its position is held, and a change presses one button — `off` → `on` `timeline.start()`, `on` → `paused` `timeline.pause()`, `paused` → `on` `timeline.resume()`, → `off` `timeline.stop()`. How a stop looks is the file's `actions` (and the `actions` prop) — see [Actions](../../docs/library/playback-and-triggers.md#how-a-stop-looks--whenstopped); `'on'` always plays from the start. A mount with `'off'` presses nothing; with `'paused'` starts the playback frozen |
 | `playerRef` | `RefObject<PxAnimationPlayerHandle \| null>` | Ref for imperative control; filled in every mode |
 | `showAtProgress` | `number` | show the frame at this position, counted in iterations: `0` is the first frame, `0.5` the middle of the first iteration, `1` its last frame, `1.2` 20 % into the second |
 | `showAtTime` | `number` | show the frame at that time, in milliseconds inside one iteration (`0` to `timeline.getDuration()`) |
-| `timelineOptions` | `PxTimelineOptions` | per-instance override of the document's first timeline (how a stop looks too: `{ whenStopped: 'animateToStart' }`), merged over it — same shape as the file; a key left out keeps the file's value. `engine` and `frameRate` are ignored here. See [Overriding from a player](../../docs/library/playback-and-triggers.md#overriding-from-a-player) |
-| `story` | `string` | what runs: a story of the file, by name (1.47) — React Native plays the first of its flows and timelines (PX1605); with none of `story` / `flows` / `timelines`, the file's `playByDefault` |
-| `flows` | `Array<string>` | what runs — React Native plays ONE flow: the first of them that runs ([Flows](../../docs/library/playback-and-triggers.md#what-runs--the-pages-lists), PX1605) |
+| `timelineOptions` | `PxTimelineOptions` | per-instance override of how the document runs — its first timeline's keys — and when: a stream's settings (how a stop looks: `{ whenStopped: 'animateToStart' }`). Merged over the file; a key left out keeps the file's value. `engine` and `frameRate` are ignored here. See [Overriding from a player](../../docs/library/playback-and-triggers.md#overriding-from-a-player) |
+| `flow` | `string` | what runs: a flow of the file, by name (1.54) — React Native plays its first stream ([Streams](../../docs/library/playback-and-triggers.md#streams--what-plays-at-the-same-time), PX1605); with neither `flow` nor `timelines`, the file's `playByDefault`, else its first flow |
 | `timelines` | `Array<string>` | …or those timelines, each whole and by itself — React Native plays the first |
 | `variables` | `Record<string, PxVariableValue>` | values for the document's variables, by name — they win over the file's defaults; a name that leaves the prop goes back to the file's value. A change compiles the document again; the playback keeps running. See [Variables](../../docs/library/variables.md#react-native) |
 | `variant` | `string \| null` | a named set of defaults from the file's `definitions.variableVariants` |
 | `onVariableChange` | `(name, value, previous) => void` | told when the file's own `variable.set` changes a variable (1.49); one the `variables` prop gives is not set — you are asked |
 | `onReady` | `() => void` | The player exists and the tree is rendered — once, async |
-| `onPlaybackStart` | `() => void` | A playback began — `timeline.start()`, `timeline.play()` from rest, a `timeline.start` / `timeline.play` trigger, `playback` to `'on'` / `'paused'` from `'off'`, the visibility gate starting it again |
-| `onPlaybackResume` | `() => void` | The playback carried on after a freeze — `timeline.resume()`, `timeline.play()`, a `timeline.resume` trigger, `playback` back to `'on'`, the visibility gate when it is seen again |
-| `onPlaybackPause` | `() => void` | The playback was frozen — `timeline.pause()`, a `timeline.pause` trigger, `playback` `'paused'`, or the visibility gate's `pause` when it left the screen |
+| `onPlaybackStart` | `() => void` | A playback began — `timeline.start()`, `timeline.play()` from rest, a `flow.start` / `flow.play` trigger, `playback` to `'on'` / `'paused'` from `'off'`, the visibility gate starting it again |
+| `onPlaybackResume` | `() => void` | The playback carried on after a freeze — `timeline.resume()`, `timeline.play()`, a `flow.resume` trigger, `playback` back to `'on'`, the visibility gate when it is seen again |
+| `onPlaybackPause` | `() => void` | The playback was frozen — `timeline.pause()`, a `flow.pause` trigger, `playback` `'paused'`, or the visibility gate's `pause` when it left the screen |
 | `onPlaybackFinish` | `() => void` | The last pass ended by playing — the state is `finished`, whatever `whenFinished` then shows. Never for a stop that goes to the end (that is `onPlaybackStop`), never for a loop without end |
 | `onDestroy` | `() => void` | Called when the player is thrown away — the component unmounted, or a new `document` replaced it |
-| `onPlaybackStop` | `() => void` | The playback was stopped — a `timeline.stop` trigger, `playback` `'off'`, `timeline.stop()` or the visibility gate's `stop`; at once, or on arrival for the stops that finish the pass first. A pause, the end and a destroy each fire their own; a seek reports nothing |
+| `onPlaybackStop` | `() => void` | The playback was stopped — a `flow.stop` trigger, `playback` `'off'`, `timeline.stop()` or the visibility gate's `stop`; at once, or on arrival for the stops that finish the pass first. A pause, the end and a destroy each fire their own; a seek reports nothing |
 | `onError` | `(diagnostic) => void` | this instance will not play — the document could not be compiled or rendered; `fallback` shows instead. `diagnostic.error` is the Error, `diagnostic.detail.componentStack` when the error boundary caught it |
 | `onWarning` | `(diagnostic) => void` | it plays, but something was ignored, degraded or misspelled; without it → `console.warn` |
 | `suppressWarnings` | `boolean` | switch the `console.warn` fallback off — for when you know the player has something to say about this document and are prepared to tolerate it. `onWarning`, if you gave it, still fires: this is about the console, not about you |
@@ -352,7 +351,7 @@ player sees plain nodes. **All are supported:**
 | `fillGradient` / `strokeGradient` | ✅ | animated stops **and animated geometry** (`animate.gradientX1`/`Cx`/`R`, …); `gradientTransform` is static (core-wide) | <!-- px names=fillGradient,strokeGradient -->
 | `textPath` | ✅ | incl. animated `startOffset` |
 | `text.useGlyphs` | ✅ | text becomes `<path>` outlines from `definitions.fonts` — no font needed |
-| `show` | ✅ | not drawn while none of its flow steps is current — the first flow's step; the others at their start |
+| `show` | ✅ | not drawn while none of its flow steps is current — the first stream's step; the others at their start |
 | `showOneChild` | ✅ | only the picked child is drawn |
 
 ### Motion, timing and references
@@ -374,17 +373,17 @@ player sees plain nodes. **All are supported:**
 |---|---|---|
 | `inTime` / `outTime` / `playbackSpeed`, `delay`, `iterations` (incl. `'infinite'`) | ✅ | |
 | `iterationDirection` — all four values | ✅ | |
-| `actions` — the stop behaviors, `whenFinished` | ✅ | `animateToStart` plays back natively; the run clock behind `timeline.getTotalTime()` / `timeline.getCurrentTime()` is approximate while it plays back |
-| `timeline.start` / `timeline.play` / `timeline.stop` / `timeline.pause` / `timeline.resume` | ✅ | |
+| `whenStopped` — the stop behaviors, `whenFinished` | ✅ | `animateToStart` plays back natively; the run clock behind `timeline.getTotalTime()` / `timeline.getCurrentTime()` is approximate while it plays back |
+| `flow.start` / `flow.play` / `flow.stop` / `flow.pause` / `flow.resume` | ✅ | |
 | `setCurrentTime` — jump to a time, including **while playing** | ✅ | playback continues from the new point; in any other state it holds that frame, paused |
 | `playback.setSpeed` — faster, slower and **reverse** (negative) | ✅ | multiplies with `iterationDirection`; `timeline.playbackSpeed` is the initial value |
 | Trigger event `load` | ✅ | |
-| Trigger event `click` | ✅ | a tap — the animation is wrapped in a `Pressable`; listed in `timeline.pause` too, a second tap pauses |
+| Trigger event `click` | ✅ | a tap — the animation is wrapped in a `Pressable`; listed in `flow.pause` too, a second tap pauses |
 | The gate — `whenOutOfView`, `inViewThreshold`, `inViewDebounce` | ✅ | visibility sampled by measuring against the window (React Native has no `IntersectionObserver`) |
 | Trigger events `hoverIn` / `hoverOut` | ❌ | no touch equivalent — use `click`, or drive `playback` yourself |
 | `timeline.frameRate` | n/a | reanimated runs at the display refresh rate; the player prepares 60 snapshots per second of animation |
 | `timeline.engine` (`auto` / `native` / `js`) | n/a | there is no Web Animations API on React Native — playback is always native-driven |
-| Timelines after the first and their `byTimeline` tracks; the `flowStep` prop, `onFlowStepChange` | ❌ | the first timeline only — `playerRef.current.getTimeline()` answers `undefined`; `onFlowStepChange` is typed but not called yet |
+| Streams after the first and what they play; the `flowSteps` prop, `onFlowStepChange` | ❌ | the first stream of the flow that plays only, its steps one after the other, at once — `playerRef.current.getTimeline()` answers `undefined`; `onFlowStepChange` is typed but not called yet |
 
 ### Known limitations
 

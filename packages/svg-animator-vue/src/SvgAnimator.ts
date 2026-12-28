@@ -132,11 +132,10 @@ export const svgAnimationPlayerProps = {
     variant: { type: String as PropType<string | null>, default: undefined },
     cssVariables: { type: [Boolean, Object] as PropType<boolean | Readonly<Record<string, string>>>, default: undefined },
 
-    // -- Flows (2026-11-22; `state` 11-20): the step the page holds — the file's rules for its flow rest while it is set
+    // -- Flows (2026-11-22; `state` 11-20): the step the page holds — the file's actions for its flow rest while it is set
     flowSteps: { type: Array as PropType<Array<PxFlowStepRef>>, default: undefined },
     // -- What runs (2026-11-22): a change plans again over the same picture — no remount
-    story: { type: String, default: undefined },
-    flows: { type: Array as PropType<Array<string>>, default: undefined },
+    flow: { type: String, default: undefined },
     timelines: { type: Array as PropType<Array<string>>, default: undefined },
 
     // -- Controlled time
@@ -164,7 +163,7 @@ export const svgAnimationPlayerProps = {
  * 1. **As the file says** (no control prop) – the document's own triggers, or `actions` to use instead.
  *    ```vue
  *    <SvgAnimationPlayer :document="animation" />
- *    <SvgAnimationPlayer :document="animation" :actions="[{ action: 'timeline.start', event: 'click' }]" />
+ *    <SvgAnimationPlayer :document="animation" :actions="[{ action: 'flow.start', event: 'click' }]" />
  *    ```
  *
  * 2. **Declarative `playback`** – the playback's position, held by the host: `"off"` · `"on"` · `"paused"`.
@@ -288,9 +287,9 @@ const SvgAnimationPlayer = defineComponent({
         // The `flowSteps` prop: one lever for the component's life — every player it builds holds it from its first frame
         const flowLever = createFlowLever(props.flowSteps);
         watch(() => props.flowSteps, next => flowLever.set(next), { deep: true });
-        // The `story` / `flows` / `timelines` props: what runs — a change plans again, the picture stays
-        const runLever = createRunLever({ story: props.story, flows: props.flows, timelines: props.timelines });
-        watch(() => [props.story, props.flows, props.timelines], () => runLever.set({ story: props.story, flows: props.flows, timelines: props.timelines }), { deep: true });
+        // The `flow` / `timelines` props: what runs — a change plans again, the picture stays
+        const runLever = createRunLever({ flow: props.flow, timelines: props.timelines });
+        watch(() => [props.flow, props.timelines], () => runLever.set({ flow: props.flow, timelines: props.timelines }), { deep: true });
 
         function createApi() {
             destroyApi();
@@ -322,7 +321,7 @@ const SvgAnimationPlayer = defineComponent({
                 onPlaybackPause:  () => emit('playbackPause'),
                 onPlaybackResume: () => emit('playbackResume'),
                 onPlaybackFinish: () => emit('playbackFinish'),
-                onFlowStepChange: (flowStep, previous, flow) => emit('flowStepChange', flowStep, previous, flow),
+                onFlowStepChange: (flowStep, previous, flow, stream) => emit('flowStepChange', flowStep, previous, flow, stream),
                 onDestroy: () => emit('destroy'),
                 // The player's own diagnostics reach the same handlers as the component's.
                 onWarning:   props.onWarning,
@@ -432,11 +431,10 @@ const SvgAnimationPlayer = defineComponent({
             flow: forwardFlowControls(
                 () => apiRef.value?.flow,
                 (call, run) => { guardWrite(call); const flows = apiRef.value?.flow; if (flows) run(flows); }),
-            getFlow: (name: string) => apiRef.value?.getFlow(name),
+            getFlow: (name?: string) => apiRef.value?.getFlow(name),
             getTimeline: (name?: string) => apiRef.value?.getTimeline(name),
             // a play request (1.35) — a write like a button
-            playStory: (name: string) => { guardWrite('playStory'); apiRef.value?.playStory(name); },
-            playFlows: (names: Array<string>) => { guardWrite('playFlows'); apiRef.value?.playFlows(names); },
+            playFlow: (name: string) => { guardWrite('playFlow'); apiRef.value?.playFlow(name); },
             playTimelines: (names: Array<string>) => { guardWrite('playTimelines'); apiRef.value?.playTimelines(names); },
             variables: variablesApi,
         };

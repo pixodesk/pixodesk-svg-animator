@@ -248,7 +248,7 @@ export type PxInternalAnimationPlayerOptions = PxAnimationPlayerOptions & {
     /** The components' `flowStep` prop (2026-11-22; `state` 11-20): attached to every build, so the held step survives a rebuild. */
     flowLever?: PxFlowLever;
 
-    /** The components' `flows` / `timelines` props (2026-11-22): a change re-plans what runs over the same picture. */
+    /** The components' `flow` / `timelines` props (2026-11-22): a change re-plans what runs over the same picture. */
     runLever?: PxRunLever;
 
     /** Variables the page wrote as text — `data-px-var--<name>` on a tag (1.52): read by their declared types, before the
@@ -306,7 +306,7 @@ function restorePlayback(playback: PxTimelineControls, s: PxPlaybackSnapshot): v
     }
 }
 
-/** The document without its `load` start and play rules — a rebuild must not start the animation again. */
+/** The document without its `load` start and play actions — a rebuild must not start the animation again. */
 function withoutLoadTriggers(doc: PxDocument): PxDocument {
     const entries = getAnimatorConfig(doc)?.actions;
     if (!entries) return doc;
@@ -356,7 +356,7 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
     const flowLever = isInternalOptions(options) ? options.flowLever : undefined;
     const runLever = isInternalOptions(options) ? options.runLever : undefined;
     /** What runs (2026-11-22): the page's lists — a component's lever, else the options. */
-    const runLists = (): PxRunLists => runLever?.get() ?? { story: options.story, flows: options.flows, timelines: options.timelines };
+    const runLists = (): PxRunLists => runLever?.get() ?? { flow: options.flow, timelines: options.timelines };
     // The registry hears the playback events and the finish through the player callbacks, and names the PROXY
     // below — the object the caller holds — never the engine API behind it.
     let proxy: PxAnimationPlayerApi | undefined;
@@ -548,8 +548,7 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
         "getFlow": (name) => animator?.getFlow(name),
         "getTimeline": (name) => animator?.getTimeline(name),
         // a play request (1.35) — queued until the player exists, like a button
-        "playStory": (name) => enqueue('playStory', api => { api.playStory(name); variables?.onPlaybackActivity(); }),
-        "playFlows": (names) => enqueue('playFlows', api => { api.playFlows(names); variables?.onPlaybackActivity(); }),
+        "playFlow": (name) => enqueue('playFlow', api => { api.playFlow(name); variables?.onPlaybackActivity(); }),
         "playTimelines": (names) => enqueue('playTimelines', api => { api.playTimelines(names); variables?.onPlaybackActivity(); }),
         "variables": variablesApi,
         "isReady": () => !!animator,

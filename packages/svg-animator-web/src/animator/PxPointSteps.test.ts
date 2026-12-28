@@ -31,12 +31,12 @@ function doc(options: { noFlows?: boolean; actions?: PxActions } = {}): PxDocume
                 { name: 'red', inTime: 0, outTime: 0 },
                 { name: 'blue', inTime: 1000, outTime: 1000 },
             ] }],
-            ...(options.noFlows ? {} : { flows: [{ name: 'f', initialStep: 'red', steps: [
+            ...(options.noFlows ? {} : { flows: [{ name: 'f', streams: [{ name: 'Stream1', initialStep: 'red', steps: [
                 { name: 'red', timeline: 'ball', segment: 'red' },
                 { name: 'blue', timeline: 'ball', segment: 'blue' },
-            ] }] }),
+            ] }] }] }),
             actions: options.actions ?? [
-                { name: 'timeline.start', triggers: [{ event: 'load' }] },
+                { name: 'flow.start', triggers: [{ event: 'load' }] },
                 { name: 'flow.goTo', with: { flow: 'f', step: 'blue', transition: { duration: 300 } }, triggers: [{ event: 'click' }], when: onStep('red') },
                 { name: 'flow.goTo', with: { flow: 'f', step: 'red', transition: { duration: 300 } }, triggers: [{ event: 'click' }], when: onStep('blue') },
                 { name: 'flow.goTo', with: { flow: 'f', step: 'blue' }, triggers: [{ event: 'flowStep.finished' }], when: onStep('red') },

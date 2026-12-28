@@ -28,18 +28,19 @@ function buttonDoc(): PxDocument {
                 { name: 'grow', engine: 'js', outTime: 1000, segments: [{ name: 'idle', inTime: 0, outTime: 0 }] },
                 { name: 'dip', engine: 'js', outTime: 1000 },
             ],
-            // 1.35: with flows, a timeline plays through a flow's step — the shine has its own flow; 1.47: the two play together
-            playByDefault: { story: 'button' },
-            stories: [{ name: 'button', flows: ['ambient', 'pointer'] }],
+            // 1.54: with a flow, a timeline plays through a step — the shine has a stream of its own beside the pointer's
             flows: [
-                { name: 'ambient', steps: [{ name: 'shine' }] },
-                { name: 'pointer', steps: [{ name: 'idle', timeline: 'grow', segment: 'idle' }, { name: 'hover', timeline: 'grow' }, { name: 'press', timeline: 'dip' }] },
+                { name: 'button', streams: [
+                    { name: 'ambient', steps: [{ name: 'shine' }] },
+                    { name: 'pointer', steps: [{ name: 'idle', timeline: 'grow', segment: 'idle' }, { name: 'hover', timeline: 'grow' }, { name: 'press', timeline: 'dip' }] },
+                ] },
+                { name: 'quiet', streams: [{ name: 'pointer', steps: [{ name: 'resting', timeline: 'grow', segment: 'idle' }, { name: 'pressed', timeline: 'dip' }] }] },
             ],
             actions: [
-                { name: 'timeline.start', triggers: [{ event: 'load' }] },
-                { name: 'flow.goTo', with: { flow: 'pointer', step: 'press' }, triggers: [{ event: 'click', element: '#btn' }] },
+                { name: 'flow.start', triggers: [{ event: 'load' }] },
+                { name: 'flow.goTo', with: { flow: 'button', step: 'press' }, triggers: [{ event: 'click', element: '#btn' }] },
                 // 1.29: "at its end, go to hover" is an entry of the list (1.33: `flowStep.finished`, `when.flowStep`)
-                { name: 'flow.goTo', with: { flow: 'pointer', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'pointer', step: 'press' } } },
+                { name: 'flow.goTo', with: { flow: 'button', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'button', step: 'press' } } },
             ],
         },
         children: [
@@ -74,7 +75,7 @@ describe('a file with one timeline needs no names to point at it, named or not (
     it('its plain keyframes play; `getTimeline()` and `getTimeline(name)` both find it', () => {
         const doc: PxDocument = {
             type: 'svg', viewBox: '0 0 100 100',
-            animator: { timelines: [{ name: 'intro', engine: 'js', outTime: 1000 }], actions: [{ name: 'timeline.start', triggers: [{ event: 'load' }] }] },
+            animator: { timelines: [{ name: 'intro', engine: 'js', outTime: 1000 }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }] },
             children: [{ type: 'rect', id: 'r', x: 0, width: 4, height: 4, animate: { x: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 40 }] } } }],
         };
         const api = createSvgAnimationPlayer({ document: doc, container: '#box' });
@@ -102,14 +103,16 @@ describe('several timelines — units side by side (2026-11-20)', () => {
         vi.useRealTimers();
     });
 
-    it('the flow `ambient` plays the shine while the pointer flow rests in its first step', () => {
+    it('the stream `ambient` plays the shine while the pointer\'s rests in its first step', () => {
         const api = createSvgAnimationPlayer({ document: buttonDoc(), container: '#box' });
         vi.advanceTimersByTime(1000);
         expect(shineX()).toBeGreaterThan(8);
         expect(shineX()).toBeLessThan(12);
-        // `flow` is the first playing flow's handle (1.35); every flow by its name
-        expect(api.flow.get()).toEqual('shine');
-        expect(api.getFlow('pointer')?.get()).toEqual('idle');
+        // `flow` is the flow that plays (1.54); each of its streams by its name — several: the flow has no step of its own
+        expect(api.flow.getStreams()).toEqual(['ambient', 'pointer']);
+        expect(api.flow.getStream('ambient')?.get()).toEqual('shine');
+        expect(api.getFlow('button')?.getStream('pointer')?.get()).toEqual('idle');
+        expect(api.flow.get()).toBeUndefined();
         expect(opacity()).toBeCloseTo(0, 1);   // `idle` = the first frame of `grow`
         expect(width()).toBeCloseTo(5, 1);     // no track on `grow`: the node's own width
     });
@@ -117,8 +120,9 @@ describe('several timelines — units side by side (2026-11-20)', () => {
     it('a step on the other timeline plays its track; the first timeline\'s attribute holds the node\'s own value', () => {
         const api = createSvgAnimationPlayer({ document: buttonDoc(), container: '#box' });
         vi.advanceTimersByTime(100);
-        api.getFlow('pointer')?.goTo('press');
-        expect(api.getFlow('pointer')?.get()).toEqual('press');
+        // the stream that holds the step goes there
+        api.getFlow('button')?.goTo('press');
+        expect(api.getFlow('button')?.getStream('pointer')?.get()).toEqual('press');
         vi.advanceTimersByTime(500);
         expect(width()).toBeGreaterThan(13);
         expect(width()).toBeLessThan(17);
@@ -128,9 +132,9 @@ describe('several timelines — units side by side (2026-11-20)', () => {
 
     it('a `flowStep.finished` entry goes to a state on another timeline; its track plays from 0', () => {
         const api = createSvgAnimationPlayer({ document: buttonDoc(), container: '#box' });
-        api.getFlow('pointer')?.goTo('press');
+        api.getFlow('button')?.getStream('pointer')?.goTo('press');
         vi.advanceTimersByTime(1200);
-        expect(api.getFlow('pointer')?.get()).toEqual('hover');
+        expect(api.getFlow('button')?.getStream('pointer')?.get()).toEqual('hover');
         vi.advanceTimersByTime(400);
         expect(opacity()).toBeGreaterThan(0.2);
         expect(opacity()).toBeLessThan(0.8);
@@ -141,7 +145,7 @@ describe('several timelines — units side by side (2026-11-20)', () => {
         const api = createSvgAnimationPlayer({ document: buttonDoc(), container: '#box' });
         vi.advanceTimersByTime(100);
         button()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        expect(api.getFlow('pointer')?.get()).toEqual('press');
+        expect(api.getFlow('button')?.getStream('pointer')?.get()).toEqual('press');
         expect(api.timeline.getState()).toBe('playing');
     });
 
@@ -152,16 +156,17 @@ describe('several timelines — units side by side (2026-11-20)', () => {
         expect(api.getTimeline('nope')).toBeUndefined();
         expect(api.getFlow('nope')).toBeUndefined();
         // a flow's steps by name, in order
-        expect(api.getFlow('pointer')?.getAll()).toEqual(['idle', 'hover', 'press']);
+        expect(api.getFlow('button')?.getStream('pointer')?.getAll()).toEqual(['idle', 'hover', 'press']);
+        expect(api.getFlow('button')?.getAll()).toEqual(['shine', 'idle', 'hover', 'press']);
     });
 
-    it('the page says what runs (2026-11-22): `flows` — only those; what does not run holds nothing', () => {
-        const api = createSvgAnimationPlayer({ document: buttonDoc(), container: '#box', flows: ['pointer'] });
+    it('the page says what runs (2026-11-22): `flow` — only that one (1.54); what does not run holds nothing', () => {
+        const api = createSvgAnimationPlayer({ document: buttonDoc(), container: '#box', flow: 'quiet' });
         vi.advanceTimersByTime(1000);
         expect(shineX()).toBeCloseTo(0, 1);                   // `ambient` does not run: the shine at its own x
-        expect(api.flow.get()).toEqual('idle');
-        button()?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-        expect(api.flow.get()).toEqual('press');            // the pointer's rules are heard
+        expect(api.flow.get()).toEqual('resting');
+        api.flow.next();                                    // its only stream's
+        expect(api.flow.get()).toEqual('pressed');
     });
 
     it('`timelines` — each named timeline whole and by itself; the flows do not run, their rules are not heard', () => {
@@ -177,7 +182,7 @@ describe('several timelines — units side by side (2026-11-20)', () => {
 
     it('a name the file does not have is ignored, with a warning (PX1507)', () => {
         const warnings: Array<unknown> = [];
-        createSvgAnimationPlayer({ document: buttonDoc(), container: '#box', flows: ['pointer', 'nope'], onWarning: (w) => warnings.push(w) });
+        createSvgAnimationPlayer({ document: buttonDoc(), container: '#box', flow: 'nope', onWarning: (w) => warnings.push(w) });
         expect(JSON.stringify(warnings)).toContain('1507');
     });
 });

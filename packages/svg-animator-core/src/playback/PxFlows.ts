@@ -20,19 +20,18 @@
 // goes by that change's `ifInterrupted`, and a next / previous counts from the step last asked for (1.30).
 // ============================================================================
 
-import type { PxActionObject, PxActionRule, PxAnimatorRuntimeConfig, PxFlow, PxFlowStepRef, PxStepTransition } from '../format/PxAnimatorTypes';
+import type { PxActionObject, PxFlatAction, PxAnimatorRuntimeConfig, PxFlow, PxFlowStepRef, PxStepTransition } from '../format/PxAnimatorTypes';
 import type { PxRunLists } from './PxUnits';
-import { PxFlowAction, PxStepEvent, flowStepKey, fromStepOf, isFlowAction } from '../format/PxAnimatorConstants';
+import { PxFlowAction, PxStepEvent, flowStepKey, fromStepOf, isFlowAction, streamsOfFlow } from '../format/PxAnimatorConstants';
 
 /** How a move hands over — the connector's `transition` of the file's actions; none: a cut. @public */
 export interface PxFlowMoveOptions {
     transition?: PxStepTransition;
 }
 
-/** One flow's handle — `player.getFlow(name)`; `player.flow` is the first playing flow's (1.35; `player.flow` steered
- *  every flow until then). The calls are the file's actions on this flow: `flow.goTo` ↔ `goTo(step)`, `flow.next` ↔
- *  `next()`. They steer a flow that plays — on one that does not, nothing (with a warning): `player.playFlows` plays it.
- *  @public */
+/** How one stream goes from step to step — a part of {@link PxStreamHandle}. The calls are the file's actions: `flow.goTo` ↔
+ *  `goTo(step)`, `flow.next` ↔ `next()`. They steer a flow that plays — on one that does not, nothing (with a warning):
+ *  `player.playFlow` plays it. @public */
 export interface PxFlowControls {
     /** Goes to the next step — on the last, nothing (1.30). Changes and plays. While a change runs, it counts from the
      *  step the flow is heading to. */
@@ -52,9 +51,45 @@ export interface PxFlowControls {
     getAll(): Array<string>;
 }
 
-/** The controls of a flow that does not play — nothing to go to. @internal */
-export const NO_FLOW_CONTROLS: PxFlowControls = {
+/** The five buttons (1.54) — a stream's: the playback of its current step; a flow's: every stream of it does it. @public */
+export interface PxPlaybackButtons {
+    /** Plays from the start — always; the stream's `delay` is waited again. */
+    start(): void;
+    /** Starts, or carries on after a pause — nothing while it plays. */
+    play(): void;
+    /** Ends the playback, as the stream's `whenStopped` says — the stream stays at its step. */
+    stop(): void;
+    /** Freezes the picture. */
+    pause(): void;
+    /** Carries on from there. */
+    resume(): void;
+}
+
+/** One stream of a flow — `player.getFlow(f).getStream(name)` (1.54): its buttons and its moves. @public */
+export interface PxStreamHandle extends PxPlaybackButtons, PxFlowControls {}
+
+/** One flow — `player.getFlow(name)`; `player.flow` and `getFlow()`: the flow that plays (1.54).
+ *
+ *  | call | does |
+ *  |---|---|
+ *  | `start()` · `play()` · `stop()` · `pause()` · `resume()` | every stream of the flow does it |
+ *  | `goTo(step)` | the stream that holds the step goes to it — a step's name is unique in its flow |
+ *  | `getStream(name)` | one stream |
+ *  | `next()` · `previous()` · `nextOrEntry()` · `previousOrLast()` · `get()` | its only stream's; a flow with several has no step of its own to go on from — nothing, with a warning |
+ *  | `getAll()` | every step's name, stream by stream |
+ *  @public */
+export interface PxFlowHandle extends PxPlaybackButtons, PxFlowControls {
+    /** One of its streams by its `name` — no name: its only one; `undefined` for a name it does not have. */
+    getStream(name?: string): PxStreamHandle | undefined;
+    /** Its streams' names, in order. */
+    getStreams(): Array<string>;
+}
+
+/** The handle of a flow that does not play — nothing to press, nothing to go to. @internal */
+export const NO_FLOW_CONTROLS: PxFlowHandle = {
+    start: () => {}, play: () => {}, stop: () => {}, pause: () => {}, resume: () => {},
     next: () => {}, previous: () => {}, nextOrEntry: () => {}, previousOrLast: () => {}, goTo: () => {}, get: () => undefined, getAll: () => [],
+    getStream: () => undefined, getStreams: () => [],
 };
 
 /**
@@ -70,7 +105,7 @@ export interface PxFlowPending {
     holds(): boolean;
 }
 
-/** One flow as its switch is moved (1.35) — the page's handle and the rules speak to it; steps by KEY ({@link flowStepKey}).
+/** One stream as its switch is moved (1.35) — the page's handle and the actions speak to it; steps by KEY ({@link flowStepKey}).
  *  `pending`: the move is a condition's ({@link PxFlowPending}) — none: asked for now. @internal */
 export interface PxFlowSwitchControls {
     next(transition?: PxStepTransition, pending?: PxFlowPending): void;
@@ -86,25 +121,25 @@ export interface PxFlowSwitchControls {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** A rule whose action is a flow action. */
-function isFlowRule(rule: PxActionRule): rule is PxActionRule & { action: PxFlowAction } {
-    return isFlowAction(rule.action);
+/** An action whose action is a flow action. */
+function isFlatFlowAction(action: PxFlatAction): action is PxFlatAction & { name: PxFlowAction } {
+    return isFlowAction(action.name);
 }
 
-/** Every way the step `stepId` may go on at its end (1.29; 2026-12-04 — branches): the rules with the event `flowStep.finished`, a
+/** Every way the step `stepId` may go on at its end (1.29; 2026-12-04 — branches): the actions with the event `flowStep.finished`, a
  *  flow action and its entry's `when.flowStep` naming it — or none (left out: any step), in the list's order, each with its
  *  `when.condition`. At the step's end the first whose condition holds is taken; none — it holds. @internal */
-export function atEndActionsOf(stepId: string, rules: ReadonlyArray<PxActionRule> | undefined): Array<PxActionObject> {
+export function atEndActionsOf(stepId: string, actions: ReadonlyArray<PxFlatAction> | undefined): Array<PxActionObject> {
     const out: Array<PxActionObject> = [];
-    for (const rule of rules ?? []) {
-        if (rule.event !== PxStepEvent.finished || !isFlowRule(rule)) continue;
-        const from = fromStepOf(rule);
+    for (const action of actions ?? []) {
+        if (action.event !== PxStepEvent.finished || !isFlatFlowAction(action)) continue;
+        const from = fromStepOf(action);
         if (from !== undefined && from !== stepId) continue;
-        const end: PxActionObject = { action: rule.action };
-        if (rule.flowStep !== undefined) end.flowStep = rule.flowStep;
-        if (rule.flow !== undefined) end.flow = rule.flow;
-        if (rule.transition !== undefined) end.transition = rule.transition;
-        if (rule.condition !== undefined) end.condition = rule.condition;
+        const end: PxActionObject = { name: action.name };
+        if (action.flowStep !== undefined) end.flowStep = action.flowStep;
+        if (action.flow !== undefined) end.flow = action.flow;
+        if (action.transition !== undefined) end.transition = action.transition;
+        if (action.condition !== undefined) end.condition = action.condition;
         out.push(end);
     }
     return out;
@@ -112,8 +147,8 @@ export function atEndActionsOf(stepId: string, rules: ReadonlyArray<PxActionRule
 
 /** The first way the step `stepId` goes on at its end, whatever its condition ({@link atEndActionsOf}) — undefined: no
  *  `flowStep.finished` entry is heard there. @public @advanced */
-export function atEndActionOf(stepId: string, rules: ReadonlyArray<PxActionRule> | undefined): PxActionObject | undefined {
-    return atEndActionsOf(stepId, rules)[0];
+export function atEndActionOf(stepId: string, actions: ReadonlyArray<PxFlatAction> | undefined): PxActionObject | undefined {
+    return atEndActionsOf(stepId, actions)[0];
 }
 
 /** The steps a flow uses a name for twice — each once, as `flow › step` keys; the player plays the first (PX1115). @public @advanced */
@@ -122,7 +157,8 @@ export function duplicateFlowStepIds(flows: ReadonlyArray<PxFlow> | undefined): 
     for (const flow of Array.isArray(flows) ? flows : []) {
         if (!isRecord(flow) || typeof flow.name !== 'string') continue;
         const seen = new Set<string>();
-        for (const st of Array.isArray(flow.steps) ? flow.steps : []) {
+        // a step's name is unique in the whole flow, whatever stream it is in (1.54)
+        for (const st of streamsOfFlow(flow).flatMap(stream => Array.isArray(stream.steps) ? stream.steps : [])) {
             if (!isRecord(st) || typeof st.name !== 'string') continue;
             const key = flowStepKey(flow.name, st.name);
             if (seen.has(st.name) && !twice.includes(key)) twice.push(key);
@@ -143,20 +179,20 @@ export interface PxFlowStepReferenceIssue {
     readonly ids: ReadonlyArray<string>;
 }
 
-/** Every `flow.goTo` of the rules (the runtime view's `actionRules`) — and every `when.flowStep`, `showInSteps` — that names
+/** Every `flow.goTo` of the actions (the runtime view's `flatActions`) — and every `when.flowStep`, `showInSteps` — that names
  *  no step of the file (the runtime view's `flowStepViews`). @public @advanced */
-export function flowStepReferenceIssues(cfg: Pick<PxAnimatorRuntimeConfig, 'flowStepViews' | 'actionRules'>, showInSteps: ReadonlyArray<string> = []): Array<PxFlowStepReferenceIssue> {
+export function flowStepReferenceIssues(cfg: Pick<PxAnimatorRuntimeConfig, 'flowStepViews' | 'flatActions'>, showInSteps: ReadonlyArray<string> = []): Array<PxFlowStepReferenceIssue> {
     const ids = (cfg.flowStepViews ?? []).map(st => st.id);
     const unknown = (target: string | undefined): target is string => target !== undefined && !ids.includes(target);
     const issues: Array<PxFlowStepReferenceIssue> = [];
-    for (const rule of cfg.actionRules ?? []) {
-        // a `when.flowStep` naming no step: the rule waits there for nothing (1.29)
-        const at = fromStepOf(rule);
+    for (const action of cfg.flatActions ?? []) {
+        // a `when.flowStep` naming no step: the action waits there for nothing (1.29)
+        const at = fromStepOf(action);
         if (unknown(at)) issues.push({ target: at, ids });
-        if (rule.action !== PxFlowAction.goTo || !unknown(rule.flowStep)) continue;
+        if (action.name !== PxFlowAction.goTo || !unknown(action.flowStep)) continue;
         // a step's end names the step it goes on from — `from`
-        const from = rule.event === PxStepEvent.finished ? fromStepOf(rule) : undefined;
-        issues.push(from !== undefined ? { target: rule.flowStep, flowStep: from, ids } : { target: rule.flowStep, ids });
+        const from = action.event === PxStepEvent.finished ? fromStepOf(action) : undefined;
+        issues.push(from !== undefined ? { target: action.flowStep, flowStep: from, ids } : { target: action.flowStep, ids });
     }
     // an element's `show.when.flowSteps` naming no step: never current, so never shown for it (1.31)
     for (const id of showInSteps) if (unknown(id) && !issues.some(i => i.target === id)) issues.push({ target: id, ids });
@@ -166,12 +202,12 @@ export function flowStepReferenceIssues(cfg: Pick<PxAnimatorRuntimeConfig, 'flow
 /** What a flow gives the composed api and the triggers: the controls, and the page's lever. @internal */
 export interface PxFlowRuntime {
     readonly controls: PxFlowSwitchControls;
-    /** A component's `flowSteps` prop: holds the step (its KEY) — the file's rules for this flow are no longer read.
+    /** A component's `flowSteps` prop: holds the step (its KEY) — the file's actions for this flow are no longer read.
      *  `mount`: the first position — a step that ends is shown at its end without playing, one that repeats plays. */
     hold(key: string, mount: boolean): void;
     /** True while a component holds the step. */
     isHeld(): boolean;
-    /** The component let go (its prop gone): the file's rules are read again; nothing moves. */
+    /** The component let go (its prop gone): the file's actions are read again; nothing moves. */
     release(): void;
     dispose(): void;
 }
@@ -183,7 +219,7 @@ export interface PxFlowHolder {
 }
 
 /** A component's `flowSteps` prop between the component and its player (React, Vue; 1.35): the steps it holds, one per
- *  flow — as KEYS — applied to the player built now and to every rebuild. @internal */
+ *  stream — as KEYS — applied to the player built now and to every rebuild. @internal */
 export interface PxFlowLever {
     /** The prop's value — a change goes to the attached player as a request (a cut). */
     set(refs: ReadonlyArray<PxFlowStepRef> | undefined): void;
@@ -214,7 +250,7 @@ export function createFlowLever(initial?: ReadonlyArray<PxFlowStepRef>): PxFlowL
     };
 }
 
-/** The components' `flows` / `timelines` props between the component and its player (2026-11-22): the lists now, and a
+/** The components' `flow` / `timelines` props between the component and its player (2026-11-22): the lists now, and a
  *  change handed to the live player, which plans again what runs — the picture stays. @internal */
 export interface PxRunLever {
     get(): PxRunLists;
@@ -226,7 +262,7 @@ export interface PxRunLever {
 export function createRunLever(initial: PxRunLists): PxRunLever {
     let lists = initial;
     let rerun: ((lists: PxRunLists) => void) | undefined;
-    const key = (l: PxRunLists): string => JSON.stringify([l.story ?? null, l.flows ?? null, l.timelines ?? null]);
+    const key = (l: PxRunLists): string => JSON.stringify([l.flow ?? null, l.timelines ?? null]);
     return {
         get: () => lists,
         set: (next) => { if (key(next) === key(lists)) return; lists = next; rerun?.(lists); },

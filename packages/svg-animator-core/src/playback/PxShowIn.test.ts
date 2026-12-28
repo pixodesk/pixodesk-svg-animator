@@ -17,31 +17,28 @@ const step = (flow: string, name: string) => ({ flow, step: name });
 const DOC: PxDocument = {
     type: 'svg',
     animator: {
-        // 1.47: both flows play — a story of the two, chosen
-        playByDefault: { story: 'both' },
-        stories: [{ name: 'both', flows: ['story', 'lamp'] }],
         timelines: [{ name: 'main', outTime: 2000, segments: [{ name: 'a', inTime: 0, outTime: 1000 }, { name: 'b', inTime: 1000, outTime: 2000 }] },
             { name: 'l', outTime: 2000, segments: [{ name: 'off', inTime: 0, outTime: 1000 }, { name: 'on', inTime: 1000, outTime: 2000 }] }],
-        flows: [
+        flows: [{ name: 'both', streams: [
             { name: 'story', initialStep: 'b', steps: [{ name: 'a', timeline: 'main', segment: 'a' }, { name: 'b', timeline: 'main', segment: 'b' }] },
             { name: 'lamp', steps: [{ name: 'off', timeline: 'l', segment: 'off' }, { name: 'on', timeline: 'l', segment: 'on' }] },
-        ],
-        bindings: [{ element: '#pre', animateWith: [], show: { when: { flowSteps: [step('lamp', 'on')] } } }],
+        ] }],
+        bindings: [{ element: '#pre', animateWith: [], show: { when: { flowSteps: [step('both', 'on')] } } }],
     },
     children: [
-        { type: 'g', id: 'g1', effects: { show: { when: { flowSteps: [step('story', 'a')] } } }, children: [
-            { type: 'rect', id: 'r1', effects: { show: { when: { flowSteps: [step('story', 'b'), step('lamp', 'on')] } } } },
+        { type: 'g', id: 'g1', effects: { show: { when: { flowSteps: [step('both', 'a')] } } }, children: [
+            { type: 'rect', id: 'r1', effects: { show: { when: { flowSteps: [step('both', 'b'), step('both', 'on')] } } } },
             { type: 'rect', id: 'r2', effects: { show: { when: { timelineSegments: [{ timeline: 'l', segment: 'on' }, { timeline: 'main' }] } } } },
         ] },
-        { type: 'rect', effects: { show: { when: { flowSteps: [step('story', 'a')] } } } },   // no id: the lowering gives it one
+        { type: 'rect', effects: { show: { when: { flowSteps: [step('both', 'a')] } } } },   // no id: the lowering gives it one
     ],
 };
 
 describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule', () => {
     it('shown while any pointer holds — a listed step current, listed material playing; none listed — always', () => {
-        const now = { steps: new Set([k('story', 'b'), k('lamp', 'on')]), materials: new Set([materialKey('l', 'on')]) };
-        expect(isShownIn({ flowSteps: [k('story', 'a'), k('lamp', 'on')], materials: [] }, now)).toBe(true);
-        expect(isShownIn({ flowSteps: [k('story', 'a')], materials: [] }, now)).toBe(false);
+        const now = { steps: new Set([k('both', 'b'), k('both', 'on')]), materials: new Set([materialKey('l', 'on')]) };
+        expect(isShownIn({ flowSteps: [k('both', 'a'), k('both', 'on')], materials: [] }, now)).toBe(true);
+        expect(isShownIn({ flowSteps: [k('both', 'a')], materials: [] }, now)).toBe(false);
         expect(isShownIn({ flowSteps: [], materials: [materialKey('l', 'on')] }, now)).toBe(true);
         expect(isShownIn({ flowSteps: [], materials: [materialKey('l', 'off')] }, now)).toBe(false);
         expect(isShownIn({ flowSteps: [], materials: [] }, { steps: new Set(), materials: new Set() })).toBe(true);
@@ -50,8 +47,8 @@ describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule',
     it('what holds now: the steps on screen, and the material they play — the timeline, and the segment', () => {
         const plan = planUnits(DOC);
         if (!plan) throw new Error('no plan');
-        const now = showNowOf(plan, [[k('story', 'b')], [k('lamp', 'on')]]);
-        expect([...now.steps].sort()).toEqual([k('lamp', 'on'), k('story', 'b')]);
+        const now = showNowOf(plan, [[k('both', 'b')], [k('both', 'on')]]);
+        expect([...now.steps].sort()).toEqual([k('both', 'b'), k('both', 'on')]);
         expect([...now.materials].sort()).toEqual([materialKey('l'), materialKey('l', 'on'), materialKey('main'), materialKey('main', 'b')].sort());
         // a flow that does not play is at no step
         expect([...showNowOf(plan, [[], []]).steps]).toEqual([]);
@@ -62,7 +59,7 @@ describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule',
             type: 'svg', viewBox: '0 0 10 10',
             animator: {
                 timelines: [{ outTime: 1000, segments: [{ name: 'in', inTime: 0, outTime: 400 }, { name: 'rest', inTime: 400, outTime: 1000 }] }],
-                flows: [{ name: 'card', steps: [{ name: 'a', segment: 'in' }, { name: 'b', segment: 'rest' }] }],
+                flows: [{ name: 'card', streams: [{ name: 'Stream1', steps: [{ name: 'a', segment: 'in' }, { name: 'b', segment: 'rest' }] }] }],
             },
             children: [],
         });
@@ -75,16 +72,16 @@ describe('effects.show (1.31; `showIn` until 1.33; pointers 1.35) — the rule',
 
     it('the elements that say it: the tree\'s nodes with an id, then the bindings (bare ids)', () => {
         expect(showInTargetsOf(DOC).map(t => t.id + ':' + [...t.flowSteps, ...t.materials].join('+'))).toEqual([
-            'g1:' + k('story', 'a'), 'r1:' + k('story', 'b') + '+' + k('lamp', 'on'), 'r2:' + materialKey('l', 'on') + '+' + materialKey('main'), 'pre:' + k('lamp', 'on')]);
+            'g1:' + k('both', 'a'), 'r1:' + k('both', 'b') + '+' + k('both', 'on'), 'r2:' + materialKey('l', 'on') + '+' + materialKey('main'), 'pre:' + k('both', 'on')]);
     });
 
     it('the lowering keeps it on the node — the one effect it keeps — and gives a node with no id one', () => {
         const out = materializeNodeEffects(DOC).root;
         const kids = (out.children ?? []) as Array<PxNode>;
-        expect(kids[0].effects).toEqual({ show: { when: { flowSteps: [step('story', 'a')] } } });
+        expect(kids[0].effects).toEqual({ show: { when: { flowSteps: [step('both', 'a')] } } });
         expect(kids[0].id).toBe('g1');
         expect(typeof kids[1].id).toBe('string');
-        expect(kids[1].effects).toEqual({ show: { when: { flowSteps: [step('story', 'a')] } } });
+        expect(kids[1].effects).toEqual({ show: { when: { flowSteps: [step('both', 'a')] } } });
         expect(showInTargetsOf(out as PxDocument).length).toBe(5);
     });
 });

@@ -22,9 +22,9 @@
  * scroll branch, `pin:false`, and an empty time block emitting no `timeline` at all). Merging
  * on the nested form is the only place those values mean what they say.
  */
-import { controlModeTakesOverTrigger, getAnimatorConfig, PX_TIMELINE_SHARED_KEYS, PX_TIME_ONLY_TIMELINE_KEYS, PxControlMode, PxScrollFollows, PxWhenIdle } from '../format/PxAnimatorConstants';
+import { controlModeTakesOverTrigger, PxSettingsReach, flowsWithStreamSettings, getAnimatorConfig, streamSettingsOf, PX_TIMELINE_SHARED_KEYS, PX_TIME_ONLY_TIMELINE_KEYS, PxControlMode, PxScrollFollows, PxWhenIdle } from '../format/PxAnimatorConstants';
 import { isScrollTimeline } from './PxScrollMath';
-import type { PxDocument, PxAnimatorConfig, PxTimeline, PxActionsInput } from '../format/PxAnimatorTypes';
+import type { PxDocument, PxAnimatorConfig, PxTimeline, PxActionsInput, PxStreamSettings } from '../format/PxAnimatorTypes';
 import { legacyAnimatorOf } from '../format/PxDocStage';
 
 /**
@@ -44,8 +44,9 @@ type PxDistributiveOmit<T, K extends PropertyKey> = T extends object ? Omit<T, K
 
 /** A deep-partial of the WIRE animator config (`actions`, `definitions`, `bindings`, `version`, …), typed from the
  *  schema — with `timeline`, a deep-partial of the FIRST of `timelines` (its `actions` included at this level), merged
- *  over it. The other timelines are not patched. @public */
-export type PxAnimatorConfigPatch = PxRecursivePartial<Omit<PxAnimatorConfig, 'timelines'>> & { timeline?: PxRecursivePartial<PxTimeline> };
+ *  over it. The other timelines are not patched. Its when-settings (`delay`, `whenOutOfView`, … — {@link PxStreamSettings}) go to
+ *  every stream of the flow that plays (1.54). @public */
+export type PxAnimatorConfigPatch = PxRecursivePartial<Omit<PxAnimatorConfig, 'timelines'>> & { timeline?: PxRecursivePartial<PxTimelineTiming> };
 
 /** @public */
 export interface PxAnimatorConfigMergeResult {
@@ -139,9 +140,10 @@ function mergeTimeline(base: unknown, patch: JsonRecord, warn: (m: string) => vo
     return merged;
 }
 
-/** `PxTimeline` — the timing, and what it does by itself (`whenStopped`, `whenOutOfView`, …). On the props `timelineOptions`
- *  patches it; the `actions` list is a prop of its own (the file keeps it beside the timelines). @public */
-export type PxTimelineTiming = PxDistributiveOmit<PxTimeline, never>;
+/** `PxTimeline` — the timing — and, on a time timeline, when it plays (`delay`, `whenStopped`, `whenOutOfView`, … —
+ *  {@link PxStreamSettings}: the file keeps them on its streams, the page says them here, 1.54). On the props `timelineOptions`
+ *  patches both; the `actions` list is a prop of its own (the file keeps it beside the timelines). @public */
+export type PxTimelineTiming = (PxDistributiveOmit<Exclude<PxTimeline, { type: 'scroll' }>, never> & PxStreamSettings) | Extract<PxTimeline, { type: 'scroll' }>;
 
 /** The scroll member of the timing options, every key optional. */
 type PxScrollTimingOptions = Extract<PxRecursivePartial<PxTimelineTiming>, { type?: 'scroll' }>;
@@ -197,8 +199,8 @@ function followsNothingHandedOver<TFollowed>(
  */
 export interface PxPlaybackOverride<TFollowed = never> {
     /**
-     * Per-instance adjustment of the document's default timeline (docs/format/README.md), deep-merged over what the
-     * document says, so one file can play twice on a page with different timing. A key left out keeps the file's
+     * Per-instance adjustment of how the document runs — its first timeline's keys — and of when it plays — the settings of
+     * a stream, for every stream it has (docs/format/README.md) — deep-merged over what the document says, so one file can play twice on a page with different timing. A key left out keeps the file's
      * value; to get a default, set it (`{ playbackSpeed: 1 }`, `{ whenStopped: 'animateToStart' }`).
      *
      * WHY `timelineOptions`, not `timeline`: a prop that shares a file key's name promises the same shape, and this is
@@ -350,19 +352,31 @@ function mergeConfigRecord(base: unknown, patch: JsonRecord, warn: (m: string) =
             + 'the patch merges the wire spelling only');
     }
 
+    /** What the patch says of when it plays (1.54) — laid on the streams once every other key is in. */
+    let settings: JsonRecord = {};
     for (const key of Object.keys(patch)) {
         const value = patch[key];
         if (value === null || value === undefined) continue;          // left out changes nothing (no delete)
         if (key === 'timeline') {
             // the patch's `timeline` is the FIRST of `timelines` (2026-11-20); the others stay as they are
             const timelines: Array<unknown> = Array.isArray(out.timelines) ? [...out.timelines] : [];
-            timelines[0] = isPlainObject(value) ? mergeTimeline(timelines[0], value, warn) : value;
+            if (isPlainObject(value)) {
+                const said = streamSettingsOf(value);
+                const timing = Object.fromEntries(Object.entries(value).filter(([k]) => said[k] === undefined));
+                settings = Object.fromEntries(Object.entries(said).filter(([, v]) => v !== null));   // RULE 7: a `null` changes nothing
+                timelines[0] = mergeTimeline(timelines[0], timing, warn);
+                if (isScrollish(timelineTypeOf(timelines[0]))) {     // RULE 3 — the scrolling starts it: no setting of when
+                    for (const k of Object.keys(settings)) warn('animator.timeline.' + k + ": no slot on a 'scroll' timeline — dropped");
+                    settings = {};
+                }
+            } else timelines[0] = value;
             out.timelines = timelines;
             continue;
         }
         if (isPlainObject(value)) { out[key] = mergePlain(out[key], value); continue; }
         out[key] = value;
     }
+    if (Object.keys(settings).length) out.flows = flowsWithStreamSettings(out, settings, PxSettingsReach.everyFlow);
     return out;
 }
 

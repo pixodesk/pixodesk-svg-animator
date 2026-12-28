@@ -30,11 +30,11 @@ function doc(actions: PxActions): PxDocument {
                 { name: 'done', inTime: 2000, outTime: 3000 },
             ] }],
             definitions: { variables: { unlocked: { type: 'boolean', defaultValue: false }, progress: { type: 'number', defaultValue: 0 } } },
-            flows: [{ name: 'f', steps: [
+            flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: [
                 { name: 'idle', segment: 'idle' },
                 { name: 'loading', segment: 'loading' },
                 { name: 'done', segment: 'done' },
-            ] }],
+            ] }] }],
             actions,
         },
         children: [{ type: 'rect', id: 'r', width: 10, height: 10 }],
@@ -64,7 +64,7 @@ describe('when.condition (1.33)', () => {
             when: { flowStep: { flow: 'f', step: 'idle' }, ...(condition !== undefined ? { condition } : {}) },
         });
         // unlocked → done; progress at 1 → loading; neither — idle stays, finished. The file starts on load: its first step plays
-        const start: PxActions[number] = { name: 'timeline.start', triggers: [{ event: 'load' }] };
+        const start: PxActions[number] = { name: 'flow.start', triggers: [{ event: 'load' }] };
         const branches = [start, atIdleEnd('done', '=unlocked'), atIdleEnd('loading', '=progress >= 1')];
         const neither = createSvgAnimationPlayer({ document: doc(branches), container: '#box' });
         vi.advanceTimersByTime(1300);
@@ -93,7 +93,7 @@ describe('when.condition (1.33)', () => {
 
     it('a trigger is heard only while its condition is true', () => {
         const api = createSvgAnimationPlayer({ container: '#box', document: doc([
-            { name: 'timeline.start', triggers: [{ event: 'load' }] },
+            { name: 'flow.start', triggers: [{ event: 'load' }] },
             { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, triggers: [{ event: 'click' }], when: { condition: '=unlocked' } },
         ]) });
         frames();
@@ -109,7 +109,7 @@ describe('when.condition (1.33)', () => {
 
     it('an entry with no triggers acts when its condition turns true — only at its steps', () => {
         const api = createSvgAnimationPlayer({ container: '#box', document: doc([
-            { name: 'timeline.start', triggers: [{ event: 'load' }] },
+            { name: 'flow.start', triggers: [{ event: 'load' }] },
             { name: 'flow.goTo', with: { flow: 'f', step: 'loading' }, triggers: [{ event: 'click' }] },
             { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { flowStep: { flow: 'f', step: 'loading' }, condition: '=progress >= 1' } },
         ]) });
@@ -126,7 +126,7 @@ describe('when.condition (1.33)', () => {
 
     it('turning true while the flow is at its step', () => {
         const api = createSvgAnimationPlayer({ container: '#box', document: doc([
-            { name: 'timeline.start', triggers: [{ event: 'load' }] },
+            { name: 'flow.start', triggers: [{ event: 'load' }] },
             { name: 'flow.goTo', with: { flow: 'f', step: 'loading' }, triggers: [{ event: 'click' }] },
             { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { flowStep: { flow: 'f', step: 'loading' }, condition: '=progress >= 1' } },
         ]) });
@@ -143,7 +143,7 @@ describe('when.condition (1.33)', () => {
 
     it('true when the player starts: it acts once', () => {
         const api = createSvgAnimationPlayer({ container: '#box', document: doc([
-            { name: 'timeline.start', triggers: [{ event: 'load' }] },
+            { name: 'flow.start', triggers: [{ event: 'load' }] },
             { name: 'flow.goTo', with: { flow: 'f', step: 'done' }, when: { condition: '=1 > 0' } },
         ]) });
         frames();
@@ -169,7 +169,7 @@ describe('when.condition (1.33)', () => {
             animator: {
                 timelines: [{ engine: 'js', outTime: 2000, segments: [{ name: 'idle', inTime: 0, outTime: 1000 }, { name: 'done', inTime: 1000, outTime: 2000 }] }],
                 definitions: { variables: { unlocked: { type: 'boolean', defaultValue: false } } },
-                flows: [{ name: 'f', steps: [{ name: 'idle', segment: 'idle' }, { name: 'done', segment: 'done' }] }],
+                flows: [{ name: 'f', streams: [{ name: 'Stream1', steps: [{ name: 'idle', segment: 'idle' }, { name: 'done', segment: 'done' }] }] }],
                 actions: [{ name: 'flow.goTo', with: { flow: 'f', step: 'done' }, triggers: [{ event: 'click' }], when: { condition: '=unlocked' } }],
             },
         };

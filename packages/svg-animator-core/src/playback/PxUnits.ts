@@ -5,8 +5,8 @@
  *---------------------------------------------------------------------------------------*/
 
 // ============================================================================
-// THE PLAN (2026-11-22; units 2026-11-20; 1.35 — steps inside their flows, segments inside their timelines) — a file
-// as a player plays it. ONE UNIT per flow that plays, or per timeline that plays by itself — they play side by side;
+// THE PLAN (2026-11-22; units 2026-11-20; 1.54 — streams) — a file
+// as a player plays it. ONE UNIT per stream of the flow that plays, or per timeline that plays by itself — they play side by side;
 // within a unit one STEP is current, and a step plays with the ordinary playback, on its own timeline (kf
 // app/docs/app-design/timelines-and-states.plan.md, P-1: no timelines glued together, no clock of our own).
 //
@@ -14,38 +14,44 @@
 // |---|---|
 // | `planUnits` | the units; `undefined` when the file is its default timeline alone with no segment (today's one-timeline path) |
 // | `stepDocumentOf` | one step's document: its timeline only (its part, its own settings; a finish that blends holds — the switch blends it), its tracks promoted to the plain keyframes — on the nodes and in the shared animations (`definitions.animations`, the pre-rendered path) — and only the attributes its unit owns |
-// | `unitConfigOf` | what a unit's triggers are wired from: its rules, its steps, the gate of its first step's timeline |
+// | `unitConfigOf` | what a unit's triggers are wired from: its actions, its steps, the gate of its first step's timeline |
 // | `attributeOwnersOf` | which unit moves each attribute (the clash rule) |
 //
-// What plays (1.35; 1.47 — one choice) — a play request says exactly what; whatever played before stops:
+// What plays (1.35; 1.54 — one flow) — a play request says exactly what; whatever played before stops:
 // | the request | plays |
 // |---|---|
-// | the file (the page says nothing) | its `playByDefault` — a story, a flow or a timeline; not written: the first story, flow, timeline (`playByDefaultOf`) |
-// | the page's `story` / `flows` / `timelines`, `playStory` / `playFlows` / `playTimelines` | what they name |
-// | a story | its flows, then its timelines — a timeline a flow of it already plays stays that flow's (`droppedSteps`) |
+// | the file (the page says nothing) | the flow its `playByDefault` names, else its first with a step (`playedFlowOf`) — each of its streams a unit; a file that writes no flow: its first timeline, by itself |
+// | the page's `flow` / `timelines`, `playFlow` / `playTimelines` | what they name |
 //
 // A timeline that plays by itself is a unit of its OWN steps: the whole of it (first), then one per segment — so the
-// page can play a segment (`playSegment`) on it. They are no flow's steps: nothing outside names them.
+// page can play a segment (`playSegment`) on it. They are no flow's steps: nothing outside names them. It waits, stops and is
+// gated as the stream that plays it says (`streamSettingsFor`).
+//
+// ONE stream with one step on the whole of the file's one timeline is that timeline alone (`undefined`, the one-timeline
+// path) — unless something of the file needs the step (`needsItsStep`).
 //
 // The checks — the first wins: a step on a timeline the file lacks is not read; a step on a part of a scroll timeline is
-// not read; a timeline that steps of two playing flows use stays with the first flow; an attribute that two playing
+// not read; a timeline that steps of two streams use stays with the first stream; an attribute that two playing
 // units move stays with the first (a node's transform parts count as one attribute). `timelineIssues` reports them.
 //
-// The rules — what goes where (`routeRules`, by `actionOwnerOf`; 2026-12-21 — every action has an owner):
-// | a rule | goes to |
+// The actions — what goes where (`routeActions`, by `actionOwnerOf`; 2026-12-21 — every action has an owner):
+// | an action | goes to |
 // |---|---|
-// | `timeline.*` with no `timeline` | every unit a clock drives (the whole picture) |
-// | `timeline.*` with a `timeline` | the unit that plays that timeline — a unit over several timelines (a flow) hears it only while its step plays that one (its `from`: the unit's steps on it, 2026-12-01) |
-// | `flow.goTo` · `flow.next` · `flow.previous` · `…OrEntry` · `…OrLast` | the unit of its `flow` — a flow that does not play hears none |
+// | `flow.start` … naming nothing | every unit a clock drives |
+// | `flow.start` … naming a `flow` | every stream of it |
+// | `flow.start` … naming a `stream` too | that stream |
+// | `flow.goTo` | the stream that holds the step |
+// | `flow.next` · `flow.previous` · `…OrEntry` · `…OrLast` | the `stream` it names, or its flow's only one — a flow that does not play hears none |
 // | `variable.set` · `timeline.playSegment` | the PLAYER — one handler for the whole picture, wired before the units (2026-12-21: given to the first unit until then, an entry at a later flow's step was never heard, and a scroll timeline first wired nothing) |
 // | none of them (`unheard`) | with its reason — a flow or a timeline that does not play, a step limit it cannot hold |
 //
-// A rule's step limit (`when.flowStep`, its `from`) is read from EVERY flow that plays, whoever hears it (2026-12-21).
+// An action's step limit (`when.flowStep`, its `from`) is read from EVERY flow that plays, whoever hears it (2026-12-21).
 // ============================================================================
 
-import { isCompiledAnimation, PxEffectsSchema, PxJumpTransitionSchema, PxNodeBaseSchema, type PxJumpTransition, type PxActionObject, type PxActionRule, type PxAnimationDefinition, type PxCompiledAnimation, type PxDefinitions, type PxDocument, type PxFlowStepView, type PxNode } from '../format/PxAnimatorTypes';
-import { PX_DEFAULT_TIMELINE, PxActionOwner, PxFlowAction, PxPlaybackDirection, actionEntryOf, actionOwnerOf, trackKeyframesOf, conditionEntryOf, flowStepViewsOf, materialKey, playByDefaultOf, storyOfPlayByDefault, flowOfPlayByDefault, timelineOfPlayByDefault, PxStopPlaybackBehavior, PxTriggerList, PxWhenFinished, PxWhenIdle, flowStepIndexAfter, flowStepMoveOf, fromStepOf, getAnimatorConfig, resolveTimelineEngine } from '../format/PxAnimatorConstants';
+import { isCompiledAnimation, PxEffectsSchema, PxJumpTransitionSchema, PxNodeBaseSchema, type PxJumpTransition, type PxActionObject, type PxFlatAction, type PxAnimationDefinition, type PxCompiledAnimation, type PxDefinitions, type PxDocument, type PxFlowStepView, type PxNode } from '../format/PxAnimatorTypes';
+import { PX_DEFAULT_TIMELINE, PxActionOwner, PxFlowAction, PxPlaybackDirection, actionEntryOf, actionOwnerOf, trackKeyframesOf, conditionEntryOf, flowStepViewsOf, isFlowAction, lonePlayedTimelineOf, materialKey, ownFlowOf, playedFlowOf, streamSettingsOf, streamsOfFlow, writesFlow, PxStepEvent, PxStopPlaybackBehavior, PxTimelineAction, PxTriggerList, PxWhenFinished, flowStepIndexAfter, flowStepMoveOf, getAnimatorConfig, resolveTimelineEngine } from '../format/PxAnimatorConstants';
 import { atEndActionsOf } from './PxFlows';
+import { showInTargetsOf } from './PxShowIn';
 import type { PxFlowStepEnd, PxFlowSwitchStep } from './PxFlowSwitch';
 import { timelinesOf, timelineWindowsOf, type PxTimelineInfo } from './PxTimelineWindows';
 import { animatorOf } from '../format/PxDocStage';
@@ -55,20 +61,18 @@ import { compileAnimationDefinition, STEP_JUMP_MS, type PxCompileContext } from 
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** What the page says plays (2026-11-22; a play request 1.35; `story` 1.47) — the `story`, `flows` and `timelines`
- *  options and props, `playStory` / `playFlows` / `playTimelines`. With none, the file says (see the top of the file);
- *  with any, exactly what they name. The public face is `PxRunListProps`. @internal */
+/** What the page says plays (2026-11-22; a play request 1.35; one `flow` 1.54) — the `flow` and `timelines` options and props,
+ *  `playFlow` / `playTimelines`. With none, the file says (see the top of the file); with any, exactly what they name. The public
+ *  face is `PxRunListProps`. @internal */
 export interface PxRunLists {
-    /** A story, by name — its flows and its timelines. */
-    readonly story?: string;
-    /** The flows that play, by name. */
-    readonly flows?: ReadonlyArray<string>;
-    /** The timelines that play, each whole and by itself, by name — `default` for the timeline with no name. */
+    /** The flow that plays, by name. */
+    readonly flow?: string;
+    /** The timelines that play, each whole and by itself, by name — `''` for the timeline with no name. */
     readonly timelines?: ReadonlyArray<string>;
 }
 
 /** True when the page named what runs. */
-const hasRunLists = (run: PxRunLists | undefined): boolean => !!run && (run.story !== undefined || run.flows !== undefined || run.timelines !== undefined);
+const hasRunLists = (run: PxRunLists | undefined): boolean => !!run && (run.flow !== undefined || run.timelines !== undefined);
 
 /** One step as the player plays it: a flow's, or one of a timeline's own steps (the whole of it, a segment). @internal */
 export interface PxPlannedStep {
@@ -78,16 +82,20 @@ export interface PxPlannedStep {
     readonly timeline: number;
     /** As written, its `segment` laid flat; for a timeline's own step `{ id }` (and its `timeline`). */
     readonly step: PxFlowStepView;
-    /** Where its flow starts — the flow's `initialStep` names it. */
+    /** Where its stream starts — the stream's `initialStep` names it. */
     readonly initial: boolean;
     /** One of a timeline's own steps — the whole timeline, or one of its segments (`step.segment`). */
     readonly implied: boolean;
 }
 
-/** One unit: a flow that plays, or a timeline that plays by itself. @internal */
+/** One unit: a stream of the flow that plays, or a timeline that plays by itself. @internal */
 export interface PxUnit {
     /** The flow's name; absent: a timeline that plays by itself. */
     readonly flow?: string;
+    /** The stream's name — with `flow`. */
+    readonly stream?: string;
+    /** When it plays and what shows while it does not — its stream's settings (`PX_STREAM_SETTING_KEYS`). */
+    readonly settings: Readonly<Record<string, unknown>>;
     /** Its steps, in order — one is current at a time. */
     readonly steps: ReadonlyArray<PxPlannedStep>;
     /** The timelines its steps are on, each once, in step order. */
@@ -102,11 +110,11 @@ export interface PxUnit {
 export interface PxUnitPlan {
     readonly units: ReadonlyArray<PxUnit>;
     readonly timelines: ReadonlyArray<PxTimelineInfo>;
-    /** Steps of a later running flow on a timeline an earlier flow uses — not read: the first flow keeps the timeline. */
+    /** Steps of a later stream on a timeline an earlier one uses — not read: the first stream keeps the timeline. */
     readonly droppedSteps: ReadonlyArray<{ readonly timeline: number; readonly flowStep: string }>;
 }
 
-/** The index of the timeline a step or a rule names — none (or an empty name): the one with no name (1.36: no `default`
+/** The index of the timeline a step or an action names — none (or an empty name): the one with no name (1.36: no `default`
  *  word); -1 when the file lacks it. */
 function indexOfTimeline(timelines: ReadonlyArray<PxTimelineInfo>, ref: unknown): number {
     if (ref === undefined || ref === PX_DEFAULT_TIMELINE) return timelines.findIndex(t => t.isDefault);
@@ -116,7 +124,7 @@ function indexOfTimeline(timelines: ReadonlyArray<PxTimelineInfo>, ref: unknown)
 /** A timeline's own steps (1.35): the whole of it, then one per segment (a time timeline only) — what a timeline that plays
  *  by itself is made of. */
 function ownStepsOf(t: PxTimelineInfo): Array<PxPlannedStep> {
-    const whole: PxPlannedStep = { id: t.stepId, timeline: t.index, step: { id: t.stepId, name: t.stepId, flow: '', ...(t.isDefault ? {} : { timeline: t.id }) }, implied: true, initial: true };
+    const whole: PxPlannedStep = { id: t.stepId, timeline: t.index, step: { id: t.stepId, name: t.stepId, flow: '', stream: '', ...(t.isDefault ? {} : { timeline: t.id }) }, implied: true, initial: true };
     if (t.scroll || t.driven) return [whole];
     const out: Array<PxPlannedStep> = [whole];
     const seen = new Set<string>();
@@ -124,7 +132,7 @@ function ownStepsOf(t: PxTimelineInfo): Array<PxPlannedStep> {
         if (!isRecord(seg) || typeof seg.name !== 'string' || typeof seg.inTime !== 'number' || typeof seg.outTime !== 'number' || seen.has(seg.name)) continue;
         seen.add(seg.name);
         const id = materialKey(t.name, seg.name);
-        const view: PxFlowStepView = { id, name: seg.name, flow: '', segment: seg.name, inTime: seg.inTime, outTime: seg.outTime, ...(t.isDefault ? {} : { timeline: t.id }) };
+        const view: PxFlowStepView = { id, name: seg.name, flow: '', stream: '', segment: seg.name, inTime: seg.inTime, outTime: seg.outTime, ...(t.isDefault ? {} : { timeline: t.id }) };
         if (typeof seg.iterations === 'number' || seg.iterations === 'infinite') view.iterations = seg.iterations;
         if (isDirection(seg.iterationDirection)) view.iterationDirection = seg.iterationDirection;
         out.push({ id, timeline: t.index, step: view, implied: true, initial: false });
@@ -143,13 +151,43 @@ export function isPointStep(step: PxFlowStepView | undefined): boolean {
 /** A step is a PART of its timeline when it says where it begins or ends. */
 const isPartOfTimeline = (step: PxFlowStepView): boolean => step.inTime !== undefined || step.outTime !== undefined;
 
-/** A unit of `flow` (or of a timeline that plays by itself) over `steps`. */
-function unitOf(flow: string | undefined, steps: ReadonlyArray<PxPlannedStep>, timelines: ReadonlyArray<PxTimelineInfo>): PxUnit {
+/** A unit of a stream (or of a timeline that plays by itself) over `steps`. */
+function unitOf(of: { readonly flow?: string; readonly stream?: string; readonly settings: Readonly<Record<string, unknown>> }, steps: ReadonlyArray<PxPlannedStep>, timelines: ReadonlyArray<PxTimelineInfo>): PxUnit {
     const used: Array<number> = [];
     for (const s of steps) if (!used.includes(s.timeline)) used.push(s.timeline);
     const own = steps.map(s => s.timeline);
-    return { flow, steps, timelines: used, scroll: own.length > 0 && own.every(i => timelines[i].scroll),
-        driven: flow === undefined && own.length > 0 && own.every(i => timelines[i].driven) };
+    return { ...of, steps, timelines: used, scroll: own.length > 0 && own.every(i => timelines[i].scroll),
+        driven: own.length > 0 && own.every(i => timelines[i].driven) };
+}
+
+/** The settings a timeline played by itself goes by (1.54): those of the first stream with a step on it — the playing flow's
+ *  before the others' — else none. */
+function streamSettingsFor(timeline: PxTimelineInfo, animator: unknown, views: ReadonlyArray<PxFlowStepView>, timelines: ReadonlyArray<PxTimelineInfo>): Record<string, unknown> {
+    const plays = playedFlowOf(animator);
+    const on = views.filter(v => indexOfTimeline(timelines, v.timeline) === timeline.index);
+    const view = on.find(v => v.flow === plays) ?? on[0];
+    return view ? streamSettingsOf(streamOf(animator, view.flow, view.stream)) : {};
+}
+
+/** A stream of the file, as written. */
+function streamOf(animator: unknown, flow: string, stream: string): Record<string, unknown> | undefined {
+    const written = isRecord(animator) && Array.isArray(animator.flows) ? animator.flows.find(f => isRecord(f) && f.name === flow) : undefined;
+    const found: unknown = streamsOfFlow(written).find(s => s.name === stream);
+    return isRecord(found) ? found : undefined;
+}
+
+/** Whether something of the file needs the one step of its one stream — an entry that moves a flow, plays a segment, is limited to a
+ *  step or set off by one, names another flow or stream; an element shown in a step. Then it is no timeline alone. */
+function needsItsStep(doc: PxDocument, animator: unknown, flow: string, stream: string): boolean {
+    for (const entry of isRecord(animator) && Array.isArray(animator.actions) ? animator.actions : []) {
+        if (!isRecord(entry) || typeof entry.name !== 'string') continue;
+        if (isFlowAction(entry.name) || entry.name === PxTimelineAction.playSegment) return true;
+        const args = isRecord(entry.with) ? entry.with : {};
+        if ((args.flow !== undefined && args.flow !== flow) || (args.stream !== undefined && args.stream !== stream)) return true;
+        if (isRecord(entry.when) && entry.when.flowStep !== undefined) return true;
+        if (Array.isArray(entry.triggers) && entry.triggers.some(t => isRecord(t) && (t.event === PxStepEvent.started || t.event === PxStepEvent.finished))) return true;
+    }
+    return showInTargetsOf(doc).length > 0;
 }
 
 // @px-importance important
@@ -166,58 +204,49 @@ export function planUnits(doc: PxDocument, run?: PxRunLists): PxUnitPlan | undef
     const views = isRecord(animator) ? flowStepViewsOf(rawFlows, Array.isArray(animator.timelines) ? animator.timelines : []) : [];
 
     // the flows' steps — a timeline the file lacks, or a part of a scroll timeline: not read
-    const written: Array<PxPlannedStep & { flow: string }> = [];
+    const written: Array<PxPlannedStep & { flow: string; stream: string }> = [];
     for (const step of views) {
         const at = indexOfTimeline(timelines, step.timeline);
-        // …or a timeline its `currentTime` moves (1.53): no step plays it
-        if (at < 0 || (timelines[at].scroll && isPartOfTimeline(step)) || timelines[at].driven) continue;
-        written.push({ id: step.id, timeline: at, step, implied: false, initial: step.initial === true, flow: step.flow });
+        if (at < 0 || (timelines[at].scroll && isPartOfTimeline(step))) continue;
+        // a timeline its `currentTime` moves (1.53): only the whole of it, as its stream's one step (1.54) — nothing starts or ends it
+        if (timelines[at].driven && (step.segment !== undefined || views.some(v => v !== step && v.flow === step.flow && v.stream === step.stream))) continue;
+        written.push({ id: step.id, timeline: at, step, implied: false, initial: step.initial === true, flow: step.flow, stream: step.stream });
     }
-    const stepsOf = (flow: string): Array<PxPlannedStep> => written.filter(s => s.flow === flow);
-    // the flows with steps, in the file's order
-    const flowNames: Array<string> = [];
-    for (const s of written) if (!flowNames.includes(s.flow)) flowNames.push(s.flow);
 
     // what plays, in order
-    const running: Array<{ flow?: string; steps: Array<PxPlannedStep> }> = [];
+    const running: Array<{ flow?: string; stream?: string; steps: Array<PxPlannedStep> }> = [];
     const addTimeline = (t: PxTimelineInfo): void => {
         if (!running.some(u => u.flow === undefined && u.steps[0]?.timeline === t.index)) running.push({ steps: ownStepsOf(t) });
     };
+    // a flow: each of its streams that has steps, side by side, in the file's order
     const addFlow = (flow: string): void => {
-        // a flow with no steps plays nothing
-        if (flowNames.includes(flow) && !running.some(u => u.flow === flow)) running.push({ flow, steps: stepsOf(flow) });
+        for (const step of written) {
+            if (step.flow !== flow || running.some(u => u.flow === flow && u.stream === step.stream)) continue;
+            running.push({ flow, stream: step.stream, steps: written.filter(s => s.flow === flow && s.stream === step.stream) });
+        }
     };
     // names only (1.36) — the one with no name is the player's own request (`getTimeline().start()`), or the file's choice
     const addTimelineNamed = (name: string): void => { const t = timelines.find(x => x.name === name); if (t) addTimeline(t); };
-    // a story (1.47): its flows, then its timelines
-    const addStory = (name: string): void => {
-        const story = (isRecord(animator) && Array.isArray(animator.stories) ? animator.stories : []).find(s => isRecord(s) && s.name === name);
-        if (!isRecord(story)) return;
-        for (const flow of Array.isArray(story.flows) ? story.flows : []) if (typeof flow === 'string') addFlow(flow);
-        for (const t of Array.isArray(story.timelines) ? story.timelines : []) if (typeof t === 'string' && t !== '') addTimelineNamed(t);
-    };
     if (hasRunLists(run)) {
-        if (run?.story !== undefined) addStory(run.story);
-        for (const flow of run?.flows ?? []) addFlow(flow);
+        if (run?.flow !== undefined) addFlow(run.flow);
         for (const name of run?.timelines ?? []) addTimelineNamed(name);
+    } else if (writesFlow(animator)) {
+        const flow = playedFlowOf(animator);
+        if (flow !== undefined) addFlow(flow);
     } else {
-        // the file's one choice (1.47) — or, not written, the first story, flow, timeline
-        const pick = playByDefaultOf(animator);
-        const story = storyOfPlayByDefault(pick), flow = flowOfPlayByDefault(pick), timeline = timelineOfPlayByDefault(pick);
-        if (story !== undefined) addStory(story);
-        else if (flow !== undefined) addFlow(flow);
-        else if (timeline !== undefined) { const at = indexOfTimeline(timelines, timeline); if (at >= 0) addTimeline(timelines[at]); }
+        const at = indexOfTimeline(timelines, lonePlayedTimelineOf(animator));
+        if (at >= 0) addTimeline(timelines[at]);
     }
 
-    // a timeline its `currentTime` moves (1.53) always runs — whatever else plays
-    for (const t of timelines) if (t.driven) addTimeline(t);
+    // no flow written: a timeline its `currentTime` moves (1.53) always runs — whatever else plays
+    if (!writesFlow(animator)) for (const t of timelines) if (t.driven) addTimeline(t);
 
-    // a timeline is the first playing flow's: a later flow's steps on it are not read
+    // a timeline is the first stream's: a later one's steps on it are not read
     const owner = new Map<number, number>();
     const dropped: Array<{ timeline: number; flowStep: string }> = [];
     const units: Array<PxUnit> = [];
     running.forEach((u, i) => {
-        // a timeline by itself that a flow before it already plays (a story's, 1.47): that flow keeps it
+        // a timeline by itself that a stream before it already plays: that stream keeps it
         if (u.flow === undefined) {
             const t = u.steps[0]?.timeline;
             if (t !== undefined && owner.has(t)) { dropped.push({ timeline: t, flowStep: u.steps[0].id }); return; }
@@ -229,19 +258,23 @@ export function planUnits(doc: PxDocument, run?: PxRunLists): PxUnitPlan | undef
             dropped.push({ timeline: s.timeline, flowStep: s.id });
             return false;
         });
-        if (kept.length) units.push(unitOf(u.flow, kept, timelines));
+        if (!kept.length) return;
+        units.push(u.flow !== undefined && u.stream !== undefined
+            ? unitOf({ flow: u.flow, stream: u.stream, settings: streamSettingsOf(streamOf(animator, u.flow, u.stream)) }, kept, timelines)
+            : unitOf({ settings: streamSettingsFor(timelines[kept[0].timeline], animator, views, timelines) }, kept, timelines));
     });
 
     const only = units.length === 1 ? units[0] : undefined;
     // the one timeline alone plays as a single playback — unless a jump blends: that needs the switch's window; a NAMED
     // only timeline (1.40) plays through its unit, where `getTimeline(name)` finds it
-    if (!hasRunLists(run) && only && only.flow === undefined && only.steps.length === 1 && timelines[only.steps[0].timeline].isDefault
+    if (!hasRunLists(run) && only && only.steps.length === 1 && only.steps[0].step.segment === undefined && timelines[only.steps[0].timeline].isDefault
         && !timelines[only.steps[0].timeline].driven
-        && timelines[only.steps[0].timeline].id === undefined && timelines.length === 1 && !hasJumpTransition(timelines, animator)) return undefined;
+        && timelines[only.steps[0].timeline].id === undefined && timelines.length === 1 && !hasJumpTransition(timelines, animator)
+        && (only.flow === undefined || only.stream === undefined || (rawFlows.length === 1 && views.length === 1 && !needsItsStep(doc, animator, only.flow, only.stream)))) return undefined;
     return { units, timelines, droppedSteps: dropped };
 }
 
-/** Whether a jump of the file may blend — a timeline's `jumpTransition`, or a `timeline.stop` entry's `with.jumpTransition`. */
+/** Whether a jump of the file may blend — a timeline's `jumpTransition`, or a `flow.stop` entry's `with.jumpTransition`. */
 function hasJumpTransition(timelines: ReadonlyArray<PxTimelineInfo>, animator: unknown): boolean {
     if (timelines.some(t => isRecord(t.timeline.jumpTransition))) return true;
     const entries = isRecord(animator) && Array.isArray(animator.actions) ? animator.actions : [];
@@ -374,65 +407,51 @@ function ownsOf(claims: ReadonlyArray<PxAttributeClaim>, unit: number): (node: P
 export const PxUnheardReason = {
     /** A flow action whose flow does not play (or names none), or a go-to whose step its flow lacks. */
     flowNotPlaying:     'flowNotPlaying',
-    /** A playback action whose timeline no unit a clock drives plays. */
-    timelineNotPlaying: 'timelineNotPlaying',
-    /** A playback action naming one timeline of a flow over several, at a step of ANOTHER flow — a rule holds one step limit,
-     *  and it needs two (its flow on that timeline, and the other flow's step): not played. */
-    stepOfAnotherFlow:  'stepOfAnotherFlow',
+    /** A move that names no stream of a flow with several (1.54) — a flow has no steps of its own to go through. */
+    streamNotNamed:     'streamNotNamed',
 } as const;
 
 export type PxUnheardReason = typeof PxUnheardReason[keyof typeof PxUnheardReason];
 
 /** Where every entry goes (2026-12-21) — see the table at the top of the file. Every entry is somewhere: a unit (one or
  *  more), the player, or `unheard` with its reason. @internal */
-export interface PxRoutedRules<R> {
-    /** Each unit's, in the plan's order — a playback rule's `timeline` dropped (a step has one). */
+export interface PxRoutedActions<R> {
+    /** Each unit's, in the plan's order. */
     readonly byUnit: ReadonlyArray<ReadonlyArray<R>>;
     /** The player's own (`actionOwnerOf` → player): heard once, for the whole picture. */
     readonly player: ReadonlyArray<R>;
-    readonly unheard: ReadonlyArray<{ readonly rule: R; readonly reason: PxUnheardReason }>;
+    readonly unheard: ReadonlyArray<{ readonly action: R; readonly reason: PxUnheardReason }>;
 }
 
-/** Where `rules` go in `plan` — by who owns each action (`actionOwnerOf`): a timeline's to the unit that plays it (a rule
- *  naming one timeline of a unit over several — a flow — is limited to the unit's steps on it; with the step it names itself,
- *  that one: owner, 2026-12-01, "click: pause" copied for each timeline acts on the step playing, once); a flow's to its flow;
- *  the player's to the player. A step limit (`from`) is read from EVERY flow by whoever hears it. @internal */
-export function routeRules<R extends Pick<PxActionRule, 'action' | 'timeline' | 'flowStep' | 'flow' | 'from'>>(rules: ReadonlyArray<R>, plan: PxUnitPlan): PxRoutedRules<R> {
+/** Where `actions` go in `plan` — by who owns each action (`actionOwnerOf`), see the table at the top of the file. A step limit
+ *  (`from`) is read from EVERY stream by whoever hears it. @internal */
+export function routeActions<R extends Pick<PxFlatAction, 'name' | 'flowStep' | 'flow' | 'stream' | 'from'>>(actions: ReadonlyArray<R>, plan: PxUnitPlan): PxRoutedActions<R> {
     const byUnit: Array<Array<R>> = plan.units.map(() => []);
     const player: Array<R> = [];
-    const unheard: Array<{ readonly rule: R; readonly reason: PxUnheardReason }> = [];
-    for (const rule of rules) {
-        switch (actionOwnerOf(rule.action)) {
+    const unheard: Array<{ readonly action: R; readonly reason: PxUnheardReason }> = [];
+    /** The units `action` names: a flow's every stream, or the one stream. */
+    const named = (action: R): Array<number> => plan.units.flatMap((u, i) => u.flow !== undefined
+        && (action.flow === undefined || u.flow === action.flow) && (action.stream === undefined || u.stream === action.stream) ? [i] : []);
+    for (const action of actions) {
+        switch (actionOwnerOf(action.name)) {
             case PxActionOwner.player:
-                player.push(rule);
+                player.push(action);
                 break;
-            case PxActionOwner.flow: {
-                const at = plan.units.findIndex(u => u.flow !== undefined && rule.flow === u.flow
-                    && (rule.action !== PxFlowAction.goTo || (rule.flowStep !== undefined && u.steps.some(s => s.id === rule.flowStep))));
-                if (at < 0) unheard.push({ rule, reason: PxUnheardReason.flowNotPlaying });
-                else byUnit[at].push({ ...rule, timeline: undefined });
+            case PxActionOwner.move: {
+                const at = action.name === PxFlowAction.goTo
+                    ? plan.units.findIndex(u => u.flow !== undefined && u.flow === action.flow && action.flowStep !== undefined && u.steps.some(s => s.id === action.flowStep))
+                    : moverOf(action, named(action));
+                if (at === undefined) unheard.push({ action, reason: PxUnheardReason.streamNotNamed });
+                else if (at < 0) unheard.push({ action, reason: PxUnheardReason.flowNotPlaying });
+                else byUnit[at].push(action);
                 break;
             }
-            case PxActionOwner.timeline: {
-                let heard = false, elsewhere = false;
-                plan.units.forEach((unit, i) => {
-                    // none named: the whole picture — every unit a clock drives
-                    if (rule.timeline === undefined) {
-                        if (!unit.scroll) { byUnit[i].push({ ...rule, timeline: undefined }); heard = true; }
-                        return;
-                    }
-                    const timeline = indexOfTimeline(plan.timelines, rule.timeline);
-                    if (!unit.timelines.includes(timeline)) return;
-                    const onIt = unit.steps.filter(s => s.timeline === timeline).map(s => s.id);
-                    if (onIt.length === unit.steps.length) { byUnit[i].push({ ...rule, timeline: undefined }); heard = true; return; }
-                    // limited to several steps: a rule per step (one `from` each, 1.38) — only one step is current, so only one is heard
-                    const named = fromStepOf(rule);
-                    const from = named !== undefined ? onIt.filter(id => id === named) : onIt;
-                    if (!from.length) { elsewhere = true; return; }
-                    for (const id of from) byUnit[i].push({ ...rule, timeline: undefined, from: id });
-                    heard = true;
-                });
-                if (!heard) unheard.push({ rule, reason: elsewhere ? PxUnheardReason.stepOfAnotherFlow : PxUnheardReason.timelineNotPlaying });
+            case PxActionOwner.playback: {
+                // naming nothing: every unit a clock drives — a timeline that plays by itself too
+                const to = (action.flow === undefined && action.stream === undefined ? plan.units.map((_, i) => i) : named(action))
+                    .filter(i => !plan.units[i].scroll);
+                if (!to.length) unheard.push({ action, reason: PxUnheardReason.flowNotPlaying });
+                for (const i of to) byUnit[i].push(action);
                 break;
             }
         }
@@ -440,28 +459,34 @@ export function routeRules<R extends Pick<PxActionRule, 'action' | 'timeline' | 
     return { byUnit, player, unheard };
 }
 
-/** What a unit's triggers are wired from (2026-11-22): its rules, its steps, and the gate — the in-view numbers and
- *  `actions` of its first step's timeline. A one-timeline document whose triggers wire the picture. @internal */
+/** Which of `units` a next / previous moves: the one it names, or its flow's only one; -1 — its flow does not play; `undefined` —
+ *  it names none of several. */
+function moverOf(action: Pick<PxFlatAction, 'stream'>, units: ReadonlyArray<number>): number | undefined {
+    if (!units.length) return -1;
+    return units.length === 1 || action.stream !== undefined ? units[0] : undefined;
+}
+
+/** The moves of `actions` that move unit `index` — what goes on at its steps' ends (1.54: another stream's next is not its own). */
+function movesOfUnit(index: number, plan: PxUnitPlan, actions: ReadonlyArray<PxFlatAction>): ReadonlyArray<PxFlatAction> {
+    return routeActions(actions.filter(a => isFlowAction(a.name)), plan).byUnit[index] ?? [];
+}
+
+/** What a unit's triggers are wired from (2026-11-22): its actions, its steps, and its stream's settings — the gate, how it
+ *  stops. A one-timeline document whose triggers wire the picture. @internal */
 export function unitConfigOf(doc: PxDocument, unit: PxUnit, plan: PxUnitPlan): PxDocument {
     const config0 = getAnimatorConfig(doc);
     const index = plan.units.indexOf(unit);
-    const rules = index < 0 ? [] : routeRules(config0?.actionRules ?? [], plan).byUnit[index];
+    const actions = index < 0 ? [] : routeActions(config0?.flatActions ?? [], plan).byUnit[index];
     // the entries that act when their `when` becomes true (1.33) — split the same way
-    const conditions = index < 0 ? [] : routeRules(config0?.conditionRules ?? [], plan).byUnit[index];
-    const first = plan.timelines[unit.steps[0]?.timeline ?? 0]?.timeline ?? {};
-    const timeline: Record<string, unknown> = {};
-    for (const key of ['whenStopped', 'whenOutOfView', 'inViewThreshold', 'inViewDebounce']) if (first[key] !== undefined) timeline[key] = first[key];
-    const config: Record<string, unknown> = { timelines: [timeline] };
-    // the flow's steps, for the rules' go-tos (their keys are the plan's): the names alone are enough
-    if (unit.flow !== undefined) config.flows = [{ name: unit.flow, steps: unit.steps.map(s => ({ name: s.step.name, timeline: TIMELINE_NAME_UNUSED })) }];
-    if (rules.length || conditions.length) config.actions = [...rules.map(actionEntryOf), ...conditions.map(conditionEntryOf)];
+    const conditions = index < 0 ? [] : routeActions(config0?.flatConditions ?? [], plan).byUnit[index];
+    // the steps, for the actions' go-tos (their keys are the plan's): the names alone are enough
+    const config: Record<string, unknown> = { timelines: [{}],
+        flows: ownFlowOf(unit.settings, { flow: unit.flow, stream: unit.stream, steps: unit.steps.map(s => s.step.name) }) };
+    if (actions.length || conditions.length) config.actions = [...actions.map(actionEntryOf), ...conditions.map(conditionEntryOf)];
     return { type: 'svg', animator: config } as PxDocument;
 }
 
 // ── a step's document ──────────────────────────────────────────────────────────────────────
-
-/** A unit's own config names its steps' timeline by nothing it reads. */
-const TIMELINE_NAME_UNUSED = '';
 
 /** A timeline record as a step's only timeline — its name, segments and mark go (nothing refers to them inside). */
 function asOnlyTimeline(timeline: Record<string, unknown>): Record<string, unknown> {
@@ -492,7 +517,7 @@ export function stepDirectionOf(timeline: Readonly<Record<string, unknown>>, ste
 
 /** A written step's timeline: its part, its timeline's speed and ends (an action at its end is the flow's, a finish that
  *  blends the switch's: the playback holds); its repeats and direction by rule 4 (`stepIterationsOf`, `stepDirectionOf`).
- *  No delay (1.46: a segment's own until then); before anything plays, its first frame. */
+ */
 function stepTimeline(timeline: Record<string, unknown>, step: PxFlowStepView, goesOn: boolean): Record<string, unknown> {
     const out = asOnlyTimeline(timeline);
     if (typeof step.inTime === 'number') out.inTime = step.inTime;
@@ -508,8 +533,6 @@ function stepTimeline(timeline: Record<string, unknown>, step: PxFlowStepView, g
     if (typeof out.outTime === 'number' && out.outTime <= start) { out.outTime = start + HELD_FRAME_MS; out.iterations = step.iterations ?? 1; }
     // it goes on at its end (a `finished` entry, 1.29): the flow's — the playback holds
     if (goesOn) out.whenFinished = PxWhenFinished.hold;
-    delete out.delay;
-    out.whenIdle = PxWhenIdle.firstFrame;
     return out;
 }
 
@@ -583,15 +606,13 @@ function projectDefinitions(
         if (!isRecord(animation)) { out[name] = animation; continue; }
         const node = nodeOf(name);
         const projected: Record<string, unknown> = {};
-        for (const [prop, entry] of Object.entries(animation)) {
-            if (!isRecord(entry)) { projected[prop] = entry; continue; }
-            const compiled: Record<string, PxCompiledAnimation> = isCompiledAnimation(entry as PxCompiledAnimation)
-                ? { [prop]: entry as PxCompiledAnimation }
-                : compileAnimationDefinition({ [prop]: entry } as PxAnimationDefinition, node?.transform, ctx);
-            for (const [key, ch] of Object.entries(compiled)) {
-                const kept = project(ch, node, key, elementOf(name));
-                if (kept) projected[key] = kept;
-            }
+        const entries: Record<string, unknown> = {};
+        for (const [prop, entry] of Object.entries(animation)) (isRecord(entry) ? entries : projected)[prop] = entry;
+        // the whole definition at once, as a player without steps compiles it: an entry is read beside the others — a transform
+        // along an `offsetPath` is left out when its `offsetDistance` moves the element
+        for (const [key, ch] of Object.entries(compileAnimationDefinition(entries as PxAnimationDefinition, node?.transform, ctx))) {
+            const kept = project(ch, node, key, elementOf(name));
+            if (kept) projected[key] = kept;
         }
         out[name] = projected;
     }
@@ -602,12 +623,13 @@ function projectDefinitions(
 /**
  * One step's document — see the top of the file. `doc` is the plain, rendered document; `claims` from
  * {@link attributeOwnersOf} on it (the clash rule). The step's timeline is its only one: a timeline's own step plays as
- * the timeline alone does (its delay, its rest pose); a written step plays its part with its own settings. No rules: the
- * flow wires them (`unitConfigOf`). `finishHolds`: its `whenFinished: jumpToStart` blends — the switch makes that jump,
+ * the timeline alone does; a written step plays its part with its own settings. Before it starts and after a stop it shows what
+ * its stream says (`whenIdle`), and `fromRest` — it is built to be started, not gone to from another step — it waits its stream's
+ * `delay`. No actions: the unit wires them (`unitConfigOf`). `finishHolds`: its `whenFinished: jumpToStart` blends — the switch makes that jump,
  * the playback holds its end (`shouldBlendFinish`). @internal
  */
 export function stepDocumentOf(doc: PxDocument, plan: PxUnitPlan, unitIndex: number, stepIndex: number, claims: ReadonlyArray<PxAttributeClaim>,
-    finishHolds = false): PxDocument {
+    finishHolds = false, fromRest = true): PxDocument {
     const unit = plan.units[unitIndex];
     const planned = unit.steps[stepIndex];
     const t = plan.timelines[planned.timeline];
@@ -615,13 +637,15 @@ export function stepDocumentOf(doc: PxDocument, plan: PxUnitPlan, unitIndex: num
     const base: Record<string, unknown> = isRecord(animator) ? { ...animator } : {};
     delete base.timelines; delete base.flows; delete base.actions;
     // it always goes on — an end with no condition that can move; a branch on a condition alone leaves its own `whenFinished`
-    const goesOn = atEndActionsOf(planned.id, getAnimatorConfig(doc)?.actionRules)
+    const goesOn = atEndActionsOf(planned.id, movesOfUnit(unitIndex, plan, getAnimatorConfig(doc)?.flatActions ?? []))
         .some(end => end.condition === undefined && goesOnAtEnd(end, stepIndex, unit.steps.length));
     // a timeline's whole step plays as the timeline alone does; a segment of it, or a flow's step, by its own settings
     const whole = planned.implied && planned.step.segment === undefined;
     const timeline = whole ? asOnlyTimeline(t.timeline) : stepTimeline(t.timeline, planned.step, goesOn);
     if (finishHolds) timeline.whenFinished = PxWhenFinished.hold;
     base.timelines = [timeline];
+    const { delay, ...settings } = unit.settings;
+    base.flows = ownFlowOf(fromRest && delay !== undefined ? { ...settings, delay } : settings);
     const owns = ownsOf(claims, unitIndex);
     const trackId = t.isDefault ? undefined : t.id;
     // the file's only timeline with a name (1.40): its plain keyframes — or, in a file written by hand, a track naming it
@@ -663,7 +687,7 @@ const STEP_TIME_EPS = 1e-9;
  *  then it stays, finished by its own `whenFinished`. */
 function goesOnAtEnd(then: PxActionObject | undefined, stepIndex: number, count: number): boolean {
     if (then === undefined) return false;
-    const move = flowStepMoveOf(then.action);
+    const move = flowStepMoveOf(then.name);
     // past an end only the Entry step's index is unknown here — any step will do: it goes on or it stays
     return !move || flowStepIndexAfter(stepIndex, count, move, 0) !== undefined;
 }
@@ -671,17 +695,19 @@ function goesOnAtEnd(then: PxActionObject | undefined, stepIndex: number, count:
 const isStopping = (v: unknown): v is PxStopPlaybackBehavior => v === PxStopPlaybackBehavior.jumpToStart || v === PxStopPlaybackBehavior.animateToStart
     || v === PxStopPlaybackBehavior.jumpToEnd || v === PxStopPlaybackBehavior.animateToEnd || v === PxStopPlaybackBehavior.animateToEndAndBack;
 
-/** A unit's steps as its flow switch reads them: its ways on at its end (the `flowStep.finished` rules, 1.29; each with its
- *  condition, 2026-12-04) and how (each entry's `transition`), how it is stopped, what its finish shows and how its jumps
- *  are made (its timeline's — 1.46), where the flow starts (its flow's `initialStep`), whether it repeats for ever (its own
+/** A unit's steps as its flow switch reads them: its ways on at its end (the `flowStep.finished` actions, 1.29; each with its
+ *  condition, 2026-12-04) and how (each entry's `transition`), how it is stopped (its stream's), what its finish shows and how its jumps
+ *  are made (its timeline's — 1.46), where the stream starts (its `initialStep`), whether it repeats for ever (its own
  *  `iterations`, else its timeline's). A timeline's own steps, and a step on a point, go nowhere at their end. @internal */
-export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArray<PxActionRule> = []): Array<PxFlowSwitchStep> {
+export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, actions: ReadonlyArray<PxFlatAction> = []): Array<PxFlowSwitchStep> {
     const ids = unit.steps.map(s => s.id);
+    const moves = movesOfUnit(plan.units.indexOf(unit), plan, actions);
+    const stopping = isStopping(unit.settings.whenStopped) ? unit.settings.whenStopped : undefined;
     return unit.steps.map((planned): PxFlowSwitchStep => {
         const step = planned.implied && planned.step.segment === undefined ? undefined : planned.step;
         // a point is left by an event only — its `finished` entries are not read (2026-12-13, D4)
-        const ends = (planned.implied || isPointStep(planned.step) ? [] : atEndActionsOf(planned.id, rules)).flatMap((wf): Array<PxFlowStepEnd> => {
-            const move = flowStepMoveOf(wf.action);
+        const ends = (planned.implied || isPointStep(planned.step) ? [] : atEndActionsOf(planned.id, moves)).flatMap((wf): Array<PxFlowStepEnd> => {
+            const move = flowStepMoveOf(wf.name);
             const then: PxFlowStepEnd['then'] | undefined = move ? { move }
                 : wf.flowStep !== undefined && ids.includes(wf.flowStep) ? { flowStep: wf.flowStep } : undefined;
             if (then === undefined) return [];
@@ -689,7 +715,6 @@ export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArr
         });
         const timeline = plan.timelines[planned.timeline].timeline;
         const iterations = stepIterationsOf(timeline, step);
-        const stopping = isStopping(timeline.whenStopped) ? timeline.whenStopped : undefined;
         const finishing = isPictureWord(timeline.whenFinished) ? timeline.whenFinished : undefined;
         const jumpTransition: PxJumpTransition | undefined = PxJumpTransitionSchema.castOrNull(timeline.jumpTransition) ?? undefined;
         return {
@@ -705,16 +730,14 @@ export function switchStepsOf(unit: PxUnit, plan: PxUnitPlan, rules: ReadonlyArr
 }
 
 /** The names in the page's lists the file does not have (2026-11-22) — each ignored, with a warning. @internal */
-export function unknownRunNames(doc: PxDocument, run: PxRunLists | undefined): Array<{ list: 'story' | 'flows' | 'timelines'; name: string }> {
+export function unknownRunNames(doc: PxDocument, run: PxRunLists | undefined): Array<{ list: 'flow' | 'timelines'; name: string }> {
     if (!hasRunLists(run)) return [];
     const timelines = timelinesOf(doc);
     const animator = animatorOf(doc);
-    const flows = new Set<string>(), stories = new Set<string>();
+    const flows = new Set<string>();
     if (isRecord(animator)) for (const f of Array.isArray(animator.flows) ? animator.flows : []) if (isRecord(f) && typeof f.name === 'string') flows.add(f.name);
-    if (isRecord(animator)) for (const s of Array.isArray(animator.stories) ? animator.stories : []) if (isRecord(s) && typeof s.name === 'string') stories.add(s.name);
-    const out: Array<{ list: 'story' | 'flows' | 'timelines'; name: string }> = [];
-    if (run?.story !== undefined && !stories.has(run.story)) out.push({ list: 'story', name: run.story });
-    for (const name of run?.flows ?? []) if (!flows.has(name)) out.push({ list: 'flows', name });
+    const out: Array<{ list: 'flow' | 'timelines'; name: string }> = [];
+    if (run?.flow !== undefined && !flows.has(run.flow)) out.push({ list: 'flow', name: run.flow });
     for (const name of run?.timelines ?? []) if (!timelines.some(t => t.name === name)) out.push({ list: 'timelines', name });
     return out;
 }

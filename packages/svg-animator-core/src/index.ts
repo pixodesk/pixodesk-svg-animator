@@ -46,7 +46,7 @@ export { toPxDocument, isCompiledAnimation, PxDocumentSchema, PxAnimatorConfigSc
 export { PxTimelineEngine, PxCloneOmit, PxTimelineEngineSetting, PX_PLAYBACK_DEFAULTS, PX_TRANSFORM_PART_KEYS, PX_DEFAULT_ID, PX_DEFAULT_TIMELINE } from './format/PxAnimatorConstants';
 
 // Document / model types
-export type { PxDocument, PxDocumentJson, PxAnimationDefinition, PxAnimationPlayerApi, PxTimelineControls, PxEngineCallbacks, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBezierPath, PxBinding, PxDefinitions, PxElementAnimation, PxGlyph, PxGlyphFont, PxKeyframe, PxLoop, PxNode, PxPropertyAnimation, PxAnyPropertyAnimation, PxCompiledAnimation, PxCompiledKeyframe, PxCubicBezier, PxEasing, PxStepEasing, PxPathValue, PxRgba, PxScrollMomentWire, PxScrollLastMomentWire, PxHoldOnScreen, PxSvgNode, PxTimeline, PxTransformParts, PxActions, PxTriggerEventFilter, PxTriggerEventObject, PxFlowStep, PxFlow, PxActionEntry, PxActionRule, PxConditionRule, PxActionWhen, PxActionArgs, PxTimelineActionArgs, PxStopActionArgs, PxGoToActionArgs, PxFlowStepActionArgs, PxTimelineTrack, PxActionsInput, PxTransformValue, PxRunListProps } from './format/PxAnimatorTypes';
+export type { PxDocument, PxDocumentJson, PxAnimationDefinition, PxAnimationPlayerApi, PxTimelineControls, PxEngineCallbacks, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBezierPath, PxBinding, PxDefinitions, PxElementAnimation, PxGlyph, PxGlyphFont, PxKeyframe, PxLoop, PxNode, PxPropertyAnimation, PxAnyPropertyAnimation, PxCompiledAnimation, PxCompiledKeyframe, PxCubicBezier, PxEasing, PxStepEasing, PxPathValue, PxRgba, PxScrollMomentWire, PxScrollLastMomentWire, PxHoldOnScreen, PxSvgNode, PxTimeline, PxTransformParts, PxActions, PxTriggerEventFilter, PxTriggerEventObject, PxFlowStep, PxFlow, PxActionEntry, PxFlatAction, PxFlatCondition, PxActionWhen, PxActionArgs, PxFlowPlaybackActionArgs, PxStopActionArgs, PxGoToActionArgs, PxFlowStepActionArgs, PxTimelineTrack, PxActionsInput, PxTransformValue, PxRunListProps } from './format/PxAnimatorTypes';
 // VALUE exports, not `export type`: each wire enum is a const namespace AND the string type
 // derived from it under the same name (review §2.7), so a consumer gets both `PxTriggerEvent.click`
 // and `start?: PxTriggerEvent` from one import.
@@ -122,7 +122,7 @@ export {
     PxTextPathEffectSchema,
     PxTextEffectSchema,
     PxShowEffectSchema,
-    PxTimelineActionArgsSchema,
+    PxFlowPlaybackActionArgsSchema,
     PxStopActionArgsSchema,
     PxGoToActionArgsSchema,
     PxFlowStepActionArgsSchema,
@@ -132,11 +132,8 @@ export {
     PxTimelineSegmentSchema,
     PxFlowStepRefSchema,
     PxTimelineSegmentRefSchema,
-    PxStorySchema,
-    PxPlayByDefaultSchema,
-    PxPlayStoryByDefaultSchema,
-    PxPlayFlowByDefaultSchema,
-    PxPlayTimelineByDefaultSchema,
+    PxStreamSchema,
+    PxStreamSettingsSchema,
     PxPlaySegmentActionArgsSchema,
     PxVariableSetActionArgsSchema,
     PxStepTransitionSchema,
@@ -148,7 +145,7 @@ export {
 } from './format/PxAnimatorTypes';
 export { applyAnimatorConfig, mergeAnimatorConfig } from './playback/PxAnimatorConfigPatch';
 export type { PxTriggerEvents, PxTriggerEventEntry, PxActionEvent } from './format/PxAnimatorConstants';
-export type { PxFlowControls, PxFlowMoveOptions } from './playback/PxFlows';
+export type { PxFlowControls, PxFlowHandle, PxFlowMoveOptions, PxPlaybackButtons, PxStreamHandle } from './playback/PxFlows';
 export type { PxActionName } from './format/PxAnimatorConstants';
 export type { PxPlayExecutor } from './format/PxAnimatorTypes';
 export { PxPlaybackState, PxTriggerAction, PxTriggerList, PxTriggerIssueKind } from './format/PxAnimatorConstants';
@@ -175,8 +172,8 @@ export type {
     PxTimelineSegment,
     PxFlowStepRef,
     PxTimelineSegmentRef,
-    PxStory,
-    PxPlayByDefault,
+    PxStream,
+    PxStreamSettings,
     PxPlaySegmentActionArgs,
     PxVariableSetActionArgs,
     PxTimelineHandle,

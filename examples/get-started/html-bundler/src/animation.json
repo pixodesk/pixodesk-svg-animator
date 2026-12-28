@@ -2,15 +2,14 @@
   "type": "svg",
   "viewBox": "0 0 400 400",
   "animator": {
-    "timelines": [
+    "timelines": [{ "outTime": 1000, "iterations": "infinite", "iterationDirection": "alternate" }],
+    "flows": [
       {
-        "outTime": 1000,
-        "whenOutOfView": "continue",
-        "iterations": "infinite",
-        "iterationDirection": "alternate"
+        "name": "Flow1",
+        "streams": [{ "name": "Stream1", "whenOutOfView": "continue", "steps": [{ "name": "Timeline1" }] }]
       }
     ],
-    "actions": [{ "name": "timeline.start", "triggers": [{ "event": "load" }] }]
+    "actions": [{ "name": "flow.start", "triggers": [{ "event": "load" }] }]
   },
   "children": [
     {

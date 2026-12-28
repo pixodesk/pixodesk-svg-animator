@@ -20,9 +20,9 @@ const createSvgAnimationPlayer: typeof createPlayer = (options) => {
 };
 
 /** `a` moves x 0 → 30 on timeline `ta` (segments `in` 0–1000, `out` 2000–3000); `b` moves x 0 → 30 on `tb`. The flow
- *  `one` plays `ta`, the flow `two` plays `tb`; the file plays a story of both (of both timelines, with no flows) — only
- *  the first (`one`) when `parkTwo` (1.47: nothing chosen — `parked` until then). */
-function doc(options: { parkTwo?: boolean; noFlows?: boolean; actions?: PxActions } = {}): PxDocument {
+ *  `one` plays `ta`, the flow `two` plays `tb`, the flow `both` plays each in a stream of its own; the file plays the first
+ *  (`one`) — `both` with `options.both` (1.54) — or, with no flows, its first timeline. */
+function doc(options: { both?: boolean; noFlows?: boolean; actions?: PxActions } = {}): PxDocument {
     const track = (timeline: string) => ({ byTimeline: [{ timeline, keyframes: [{ time: 0, value: 0 }, { time: 3000, value: 30 }] }] });
     return {
         type: 'svg', viewBox: '0 0 100 100',
@@ -32,11 +32,11 @@ function doc(options: { parkTwo?: boolean; noFlows?: boolean; actions?: PxAction
                 { name: 'tb', engine: 'js', outTime: 3000 },
             ],
             ...(options.noFlows ? {} : { flows: [
-                { name: 'one', steps: [{ name: 'whole', timeline: 'ta' }] },
-                { name: 'two', steps: [{ name: 'only', timeline: 'tb' }] },
-            ] }),
-            ...(options.parkTwo ? {} : { playByDefault: { story: 'both' }, stories: [options.noFlows ? { name: 'both', timelines: ['ta', 'tb'] } : { name: 'both', flows: ['one', 'two'] }] }),
-            actions: options.actions ?? [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+                { name: 'one', streams: [{ name: 'Stream1', steps: [{ name: 'whole', timeline: 'ta' }] }] },
+                { name: 'two', streams: [{ name: 'Stream1', steps: [{ name: 'only', timeline: 'tb' }] }] },
+                { name: 'both', streams: [{ name: 'a', steps: [{ name: 'first', timeline: 'ta' }] }, { name: 'b', steps: [{ name: 'second', timeline: 'tb' }] }] },
+            ], ...(options.both ? { playByDefault: 'both' } : {}) }),
+            actions: options.actions ?? [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
         children: [
             { type: 'rect', id: 'a', x: 0, width: 1, height: 1, animate: { x: track('ta') } },
@@ -59,75 +59,150 @@ describe('what plays, and the play requests (1.35)', () => {
         vi.useRealTimers();
     });
 
-    it('the file plays its one choice — a flow not chosen holds nothing (1.47; `parked` until then)', () => {
-        createSvgAnimationPlayer({ document: doc({ parkTwo: true }), container: '#box' });
+    it('the file plays one flow, its first — another holds nothing; `playByDefault` names another (1.54)', () => {
+        createSvgAnimationPlayer({ document: doc(), container: '#box' });
         vi.advanceTimersByTime(1000);
         expect(xOf(0)).toBeGreaterThan(8);
         expect(xOf(1)).toBeCloseTo(0, 1);
+        document.body.innerHTML = '<div id="box"></div>';
+        createSvgAnimationPlayer({ document: doc({ both: true }), container: '#box' });
+        vi.advanceTimersByTime(1000);
+        expect(xOf(0)).toBeGreaterThan(8);
+        expect(xOf(1)).toBeGreaterThan(8);     // its streams side by side
     });
 
-    it('a rule that names a flow that does not play does nothing — the page starts it (1.47; a parked flow until then)', () => {
-        const api = createSvgAnimationPlayer({ document: doc({ parkTwo: true, actions: [
-            { name: 'timeline.start', triggers: [{ event: 'load' }] },
+    it('an action that names a flow that does not play does nothing — the page starts it', () => {
+        const api = createSvgAnimationPlayer({ document: doc({ actions: [
+            { name: 'flow.start', triggers: [{ event: 'load' }] },
             { name: 'flow.goTo', with: { flow: 'two', step: 'only' }, triggers: [{ event: 'click' }] },
         ] }), container: '#box' });
         document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         vi.advanceTimersByTime(1000);
         expect(xOf(1)).toBeCloseTo(0, 1);
-        api.playFlows(['two']);
+        api.playFlow('two');
         vi.advanceTimersByTime(1000);
         expect(xOf(1)).toBeGreaterThan(8);
     });
 
-    it('playStory: the story\'s flows play — whatever played before stops and holds nothing (1.47)', () => {
-        const d = doc({ parkTwo: true });
-        // `one` is chosen — a story in the file would otherwise be the first thing it plays
-        if (d.animator) Object.assign(d.animator, { playByDefault: { flow: 'one' }, stories: [{ name: 'second', flows: ['two'] }] });
-        const api = createSvgAnimationPlayer({ document: d, container: '#box' });
+    // 1.54: no stories — `playFlow` and the `flow` option are the four cases below
+    it.skip('playStory: the story\'s flows play — whatever played before stops and holds nothing (1.47)', () => {});
+
+    it('playFlow: that flow plays, every stream of it from its start — whatever played before stops and holds nothing (1.54)', () => {
+        const api = createSvgAnimationPlayer({ document: doc(), container: '#box' });
         vi.advanceTimersByTime(1000);
         expect(xOf(0)).toBeGreaterThan(8);
         expect(xOf(1)).toBeCloseTo(0, 1);
-        api.playStory('second');
-        vi.advanceTimersByTime(1000);
-        expect(xOf(1)).toBeGreaterThan(8);
-        expect(xOf(0)).toBeCloseTo(0, 1);
-    });
-
-    it('a story the file does not have plays nothing, with a warning (PX1507)', () => {
-        const warnings: Array<unknown> = [];
-        createSvgAnimationPlayer({ document: doc({ parkTwo: true }), container: '#box', story: 'nope', onWarning: (w) => warnings.push(w.code) });
-        vi.advanceTimersByTime(1000);
-        expect(xOf(0)).toBeCloseTo(0, 1);
-        expect(warnings).toContain(PxDiagnosticCode.runListNameUnknown);
-    });
-
-    it('the `story` option says what plays from the start — in place of the file\'s choice (1.47)', () => {
-        const d = doc({ parkTwo: true });
-        // `one` is chosen — a story in the file would otherwise be the first thing it plays
-        if (d.animator) Object.assign(d.animator, { playByDefault: { flow: 'one' }, stories: [{ name: 'second', flows: ['two'] }] });
-        createSvgAnimationPlayer({ document: d, container: '#box', story: 'second' });
-        vi.advanceTimersByTime(1000);
-        expect(xOf(1)).toBeGreaterThan(8);
-        expect(xOf(0)).toBeCloseTo(0, 1);
-    });
-
-    it('playFlows says exactly what plays: [one, two] side by side, then [two] — `one` stops', () => {
-        const api = createSvgAnimationPlayer({ document: doc({ parkTwo: true }), container: '#box' });
-        api.playFlows(['one', 'two']);
-        vi.advanceTimersByTime(1000);
-        expect(xOf(0)).toBeGreaterThan(8);
-        expect(xOf(1)).toBeGreaterThan(8);
-        api.playFlows(['two']);
+        api.playFlow('two');
         vi.advanceTimersByTime(500);
         expect(xOf(0)).toBeCloseTo(0, 1);      // `one` holds nothing: the node's own x
         expect(xOf(1)).toBeGreaterThan(3);     // `two` from its start
         expect(api.getFlow('one')?.get()).toBeUndefined();
         expect(api.getFlow('two')?.get()).toEqual('only');
+        api.playFlow('both');
+        vi.advanceTimersByTime(1000);
+        expect(xOf(0)).toBeGreaterThan(8);
+        expect(xOf(1)).toBeGreaterThan(8);
+    });
+
+    it('a flow the file does not have plays nothing, with a warning (PX1507)', () => {
+        const warnings: Array<unknown> = [];
+        createSvgAnimationPlayer({ document: doc(), container: '#box', flow: 'nope', onWarning: (w) => warnings.push(w.code) });
+        vi.advanceTimersByTime(1000);
+        expect(xOf(0)).toBeCloseTo(0, 1);
+        expect(warnings).toContain(PxDiagnosticCode.runListNameUnknown);
+    });
+
+    it('the `flow` option says what plays from the start — in place of the file\'s choice (1.54)', () => {
+        createSvgAnimationPlayer({ document: doc(), container: '#box', flow: 'two' });
+        vi.advanceTimersByTime(1000);
+        expect(xOf(1)).toBeGreaterThan(8);
+        expect(xOf(0)).toBeCloseTo(0, 1);
+    });
+
+    it('the five buttons: a flow\'s press every stream of it, a stream\'s press that one; `getFlow()` is the flow that plays (1.54)', () => {
+        const api = createSvgAnimationPlayer({ document: doc({ both: true, actions: [] }), container: '#box' });
+        vi.advanceTimersByTime(500);
+        expect([xOf(0), xOf(1)]).toEqual([0, 0]);                          // no action: nothing starts by itself
+        api.getFlow()?.start();
+        vi.advanceTimersByTime(500);
+        expect(xOf(0)).toBeGreaterThan(3);
+        expect(xOf(1)).toBeGreaterThan(3);
+        api.getFlow('both')?.getStream('b')?.pause();
+        const b = xOf(1), a = xOf(0);
+        vi.advanceTimersByTime(500);
+        expect(xOf(1)).toBe(b);
+        expect(xOf(0)).toBeGreaterThan(a);
+        api.getFlow('both')?.getStream('b')?.resume();
+        api.getFlow('both')?.getStream('a')?.stop();
+        vi.advanceTimersByTime(500);
+        expect(xOf(0)).toBeCloseTo(0, 1);
+        expect(xOf(1)).toBeGreaterThan(b);
+        api.flow.stop();
+        vi.advanceTimersByTime(100);
+        expect([xOf(0), xOf(1)]).toEqual([0, 0]);
+        expect(api.getFlow('both')?.getStreams()).toEqual(['a', 'b']);
+        expect(api.getFlow('both')?.getStream('nope')).toBeUndefined();
+        expect(api.getFlow('both')?.getStream()).toBeUndefined();          // several: which one must be said
+        expect(api.getFlow('one')?.getStream()?.getAll()).toEqual(['whole']);
+    });
+
+    it('next on a flow with several streams moves nothing, with a warning (PX1511); on its stream it does (1.54)', () => {
+        const warnings: Array<unknown> = [];
+        const api = createSvgAnimationPlayer({ document: doc({ both: true }), container: '#box', onWarning: (w) => warnings.push(w.code) });
+        api.flow.next();
+        expect(warnings).toContain(PxDiagnosticCode.streamNotNamed);
+        expect(api.flow.getStream('b')?.get()).toBe('second');
+    });
+
+    it('a stream\'s delay is waited by a start, and again by the next one — not as it goes from a step to another (1.54)', () => {
+        const d = doc();
+        const stream = d.animator?.flows?.[0]?.streams?.[0];
+        if (stream) Object.assign(stream, { delay: 400, steps: [{ name: 'in', timeline: 'ta', segment: 'in' }, { name: 'out', timeline: 'ta', segment: 'out' }] });
+        const api = createSvgAnimationPlayer({ document: d, container: '#box' });
+        vi.advanceTimersByTime(300);
+        expect(xOf(0)).toBeCloseTo(0, 1);                                  // waiting
+        vi.advanceTimersByTime(400);
+        expect(xOf(0)).toBeGreaterThan(1);
+        api.flow.goTo('out');
+        vi.advanceTimersByTime(200);
+        expect(xOf(0)).toBeGreaterThan(20.5);                              // `out` plays at once: 2000–3000
+        api.flow.start();                                                  // the step it stands at, from its start — after the delay
+        vi.advanceTimersByTime(300);
+        expect(xOf(0)).toBeLessThan(20.5);
+        vi.advanceTimersByTime(500);
+        expect(xOf(0)).toBeGreaterThan(21);
+    });
+
+    it('a start action naming no stream starts every stream of the flow, one naming a stream starts that one (1.54)', () => {
+        const click = () => document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        createSvgAnimationPlayer({ document: doc({ both: true, actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }] }), container: '#box' });
+        click();
+        vi.advanceTimersByTime(1000);
+        expect(xOf(0)).toBeGreaterThan(8);
+        expect(xOf(1)).toBeGreaterThan(8);
+        document.body.innerHTML = '<div id="box"></div>';
+        createSvgAnimationPlayer({ document: doc({ both: true, actions: [{ name: 'flow.start', with: { flow: 'both', stream: 'b' }, triggers: [{ event: 'click' }] }] }), container: '#box' });
+        click();
+        vi.advanceTimersByTime(1000);
+        expect(xOf(0)).toBe(0);
+        expect(xOf(1)).toBeGreaterThan(8);
+    });
+
+    it('a timeline no step plays stays still, whatever the actions say — until the page plays it (1.54)', () => {
+        const d = doc();
+        if (d.animator?.flows) d.animator.flows = d.animator.flows.slice(0, 1);      // only `one`, on `ta`
+        const api = createSvgAnimationPlayer({ document: d, container: '#box' });
+        vi.advanceTimersByTime(1000);
+        expect(xOf(0)).toBeGreaterThan(8);
+        expect(xOf(1)).toBe(0);
+        api.playTimelines(['tb']);
+        vi.advanceTimersByTime(1000);
+        expect(xOf(1)).toBeGreaterThan(8);
     });
 
     it('a flow\'s handle steers a flow that plays; one that does not: nothing, with a warning (PX1508)', () => {
         const warnings: Array<unknown> = [];
-        const api = createSvgAnimationPlayer({ document: doc({ parkTwo: true }), container: '#box', onWarning: (w) => warnings.push(w.code) });
+        const api = createSvgAnimationPlayer({ document: doc(), container: '#box', onWarning: (w) => warnings.push(w.code) });
         api.getFlow('two')?.next();
         expect(warnings).toContain(PxDiagnosticCode.flowNotPlaying);
         expect(api.getFlow('one')?.get()).toEqual('whole');
@@ -144,7 +219,7 @@ describe('what plays, and the play requests (1.35)', () => {
     });
 
     it('playSegment: a play request when the timeline plays in a flow; it rests at the segment\'s end; start() plays the whole', () => {
-        const api = createSvgAnimationPlayer({ document: doc({ parkTwo: true }), container: '#box' });
+        const api = createSvgAnimationPlayer({ document: doc(), container: '#box' });
         vi.advanceTimersByTime(500);
         api.getTimeline('ta')?.playSegment('out');
         expect(api.getFlow('one')?.get()).toBeUndefined();                  // the flow stopped
@@ -167,7 +242,6 @@ describe('what plays, and the play requests (1.35)', () => {
         vi.advanceTimersByTime(500);
         expect(xOf(0)).toBeGreaterThan(3);
         expect(xOf(0)).toBeLessThan(7);
-        expect(xOf(1)).toBeGreaterThan(8);                                 // `tb` plays on by itself, side by side
         api.getTimeline('ta')?.playSegment('nope');
         expect(warnings).toContain(PxDiagnosticCode.segmentNotFound);
     });
