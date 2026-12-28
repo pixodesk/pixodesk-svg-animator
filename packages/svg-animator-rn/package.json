@@ -27,8 +27,8 @@
     "src"
   ],
   "scripts": {
-    "lint": "eslint src/",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src/ test/",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p test/tsconfig.json",
     "build": "tsup",
     "dev": "tsup --watch",
     "test": "vitest run",
@@ -44,11 +44,14 @@
     "react-native-svg": ">=15"
   },
   "devDependencies": {
+    "@pixodesk/svg-animator-web": "workspace:*",
     "@types/node": "^22.0.0",
     "@types/react": "~19.1.10",
     "eslint": "^9.0.0",
     "eslint-plugin-react-hooks": "^5.2.0",
+    "jsdom": "^25.0.0",
     "react": "19.1.0",
+    "react-dom": "19.1.0",
     "react-native": "0.81.5",
     "react-native-reanimated": "~4.1.1",
     "react-native-svg": "15.12.1",

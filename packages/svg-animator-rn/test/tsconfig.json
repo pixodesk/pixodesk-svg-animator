@@ -1,0 +1,10 @@
+{
+    // The test runs both players in one page: it needs the DOM the package itself must not see.
+    "extends": "../tsconfig.json",
+    "compilerOptions": {
+        "lib": ["es2020", "dom", "dom.iterable"],
+        "noEmit": true
+    },
+    "include": ["./**/*"],
+    "exclude": []
+}

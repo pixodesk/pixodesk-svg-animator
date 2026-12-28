@@ -5,7 +5,7 @@
  *---------------------------------------------------------------------------------------*/
 
 import type { PxFlowControls, PxFlowHandle, PxRunListProps, PxStreamHandle, PxTimelineHandle } from '@pixodesk/svg-animator-core';
-import { toPxDocument, type PxDocumentJson, PxDiagnosticCode, PxDiagnosticKind, type PxAnimationPlayerHandle, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxDiagnostics, getAnimatorConfig, getDefinitions, prepareDocument, PxDocStage, PxFlowAction, PxTimelineEngine, PxWhenFinished, PxWhenIdle, PxOutOfViewBehavior, PxTriggerAction, PxTriggerEvent, PxPlaybackDirection, type PxDocument, type PxNode, type PxPlayExecutor, applyAnimatorConfig, type PxPlaybackOverrideInput, type PxVariablesOptions } from '@pixodesk/svg-animator-core';
+import { toPxDocument, type PxDocumentJson, PxDiagnosticCode, PxDiagnosticKind, type PxAnimationPlayerHandle, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxDiagnostics, getAnimatorConfig, getDefinitions, prepareDocument, PxDocStage, PxFlowAction, PxPlaybackState, PxTimelineEngine, PxWhenFinished, PxWhenIdle, PxOutOfViewBehavior, PxTriggerAction, PxTriggerEvent, PxPlaybackDirection, type PxDocument, type PxNode, type PxPlayExecutor, applyAnimatorConfig, type PxPlaybackOverrideInput, type PxVariablesOptions } from '@pixodesk/svg-animator-core';
 import { applyDeclarativeAction, clampSeekMs, composeApiExtras, resolveActions, forwardPlaybackControls, forwardFlowControls, type PxPlayTarget, showNowOf, type PxShowNow, createRunClock, isValidPlaybackRate, type PxDeclarativeProps, PxPlaybackWorld, resolveDeclarativePlayback, resolvePlaybackWorld, progressSpanMs, seekCeilingMs, type PxControlProps, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent, PxControlMode, resolveControlMode, applyPlaybackOverride, controlModeTakesOverTrigger, PxVariablesRuntime, applyVariablesProp, attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unknownRunNames, flowStepMoveOf, flowStepIndexAfter, flowNameOfUnit, isConditionTrue, type PxRunLists, type PxUnitPlan } from '@pixodesk/svg-animator-core/engine';
 import { flowStepOfKey } from '@pixodesk/svg-animator-core/internal';
 import { carryPrep, deepEquals, reportDocumentProblems, validateDeprecatedTransformChannels } from '@pixodesk/svg-animator-core/internal';
@@ -461,6 +461,8 @@ export function SvgAnimationPlayer({
     const progress = useSharedValue(0);
     const playingRef = useRef(false);
     const rateRef = useRef(1);
+    /** It stands at rest: the next start waits the whole delay — not after a pause or a seek. */
+    const delayDueRef = useRef(true);
 
     /** True when the current rate plays the timeline backwards. */
     const reversePlayback = () => rateRef.current < 0;
@@ -478,12 +480,13 @@ export function SvgAnimationPlayer({
 
     const notifyFinish = () => {
         playingRef.current = false;
-        runClock.seek(Number.isFinite(seekCeiling) ? seekCeiling : tracks.duration);
+        runClock.seek(reversePlayback() ? 0 : Number.isFinite(seekCeiling) ? seekCeiling : tracks.duration);
         runClock.stop();
         progress.value = restingPosition();
         // a step that goes on at its end (2026-11-22): the flow's — no finish is told. Its ways on, in the file's order: the first
         // whose `when.condition` holds, read off the variables now (2026-12-04: branches at a step's end); none — it stays
-        const end = switchSteps[stepIndex]?.ends.find(e => e.condition === undefined || isConditionTrue(e.condition, name => runtime.valueOf(name)));
+        // — a stop's way back to the start is no end of the step
+        const end = executor?.state() === PxPlaybackState.returning ? undefined : switchSteps[stepIndex]?.ends.find(e => e.condition === undefined || isConditionTrue(e.condition, name => runtime.valueOf(name)));
         const then = end?.then;
         // a `flow.next` / `flow.previous` past an end of the flow (1.30): it stays, finished as usual
         const to = !then ? undefined : 'flowStep' in then ? switchSteps.findIndex(s => s.id === then.flowStep)
@@ -507,44 +510,56 @@ export function SvgAnimationPlayer({
         const alternates = tracks.direction === PxPlaybackDirection.alternate || tracks.direction === PxPlaybackDirection.alternateReverse;
         const from = Math.max(0, Math.min(fromMs, dur));
 
+        // a leg that would begin at its own end begins at the other one (a play again, a run back from rest)
+        const legStart = reversedStart ? (from <= 0 ? dur : from) : (from >= dur ? 0 : from);
         const legTarget = reversedStart ? 0 : dur;
-        const legRemaining = Math.abs(legTarget - from) / speed;
+        const legRemaining = Math.abs(legTarget - legStart) / speed;
         const repeats = tracks.iterations === Infinity ? -1 : tracks.iterations;
 
+        const onEnd = (finished?: boolean) => {
+            'worklet';
+            if (finished) runOnJS(notifyFinish)();
+        };
+
         cancelAnimation(progress);
-        progress.value = reversedStart ? (from <= 0 ? dur : from) : (from >= dur ? 0 : from);
+        playingRef.current = true;
+        const waitMs = runClock.waitLeft();   // what is left of the delay — the clock keeps it, the picture waits the same
+        if (backwards && waitMs > 0) {
+            // turned backwards while the delay was still waited: it stands at its start — only the end is left to tell
+            progress.value = withTiming(from, { duration: 0 }, onEnd);
+            return;
+        }
+        progress.value = legStart;
 
         const animation = repeats === 1
-            ? withTiming(legTarget, { duration: legRemaining, easing: Easing.linear }, (finished) => {
-                'worklet';
-                if (finished) runOnJS(notifyFinish)();
-            })
-            : withRepeat(
-                withTiming(legTarget, { duration: legRemaining, easing: Easing.linear }),
-                repeats, alternates,
-                (finished) => {
-                    'worklet';
-                    if (finished) runOnJS(notifyFinish)();
-                }
-            );
+            ? withTiming(legTarget, { duration: legRemaining, easing: Easing.linear }, onEnd)
+            : withRepeat(withTiming(legTarget, { duration: legRemaining, easing: Easing.linear }), repeats, alternates, onEnd);
 
-        const waits = tracks.delay > 0 && from === 0;
-        progress.value = waits ? withDelay(tracks.delay / speed, animation) : animation;
-        if (waits) runClock.start(rate, -tracks.delay);   // the time waits with the picture: the delay is not part of it
+        progress.value = waitMs > 0 ? withDelay(waitMs / speed, animation) : animation;
+    };
 
-        playingRef.current = true;
+    /** At rest, at the start — nothing is left of a wait or of the way so far. */
+    const toRest = () => {
+        cancelAnimation(progress);
+        progress.value = 0;
+        playingRef.current = false;
+        runClock.seek(0);
+        runClock.stop();
+        delayDueRef.current = true;
     };
 
     // the engine's primitives — `composeApiExtras` builds the public `playback` on top
     const api: PxPlayTarget = {
         isPlaying: () => playingRef.current,
         play: () => {
-            // `startFrom` rewinds to the opposite end when the playhead is
-            // already resting at a boundary (mirrors WAAPI, where play() on a
-            // finished animation auto-rewinds) — the run clock rewinds with it,
-            // or the time would keep counting on from the old end.
-            if (Number.isFinite(seekCeiling) && runClock.now() >= seekCeiling) runClock.seek(0);
-            runClock.start(rateRef.current);
+            // a play at the end begins again, from rest; a run backwards from the start begins at the end (as WAAPI's `play()`)
+            const finite = Number.isFinite(seekCeiling);
+            if (!reversePlayback()) { if (finite && runClock.now() >= seekCeiling) toRest(); }
+            else if (finite && runClock.now() <= 0 && !runClock.waitLeft()) runClock.seek(seekCeiling);
+            // from rest the delay is waited first; a run backwards has none
+            const waits = delayDueRef.current && !reversePlayback() && tracks.delay > 0;
+            delayDueRef.current = false;
+            runClock.start(rateRef.current, waits ? -tracks.delay : undefined);
             startFrom(progress.value);
         },
         pause: () => {
@@ -552,13 +567,7 @@ export function SvgAnimationPlayer({
             playingRef.current = false;
             runClock.stop();
         },
-        jumpToStart: () => {
-            cancelAnimation(progress);
-            progress.value = 0;
-            playingRef.current = false;
-            runClock.seek(0);
-            runClock.stop();
-        },
+        jumpToStart: toRest,
         getPlaybackSpeed: () => rateRef.current,
         setPlaybackSpeed: (rate: number) => {
             if (!isValidPlaybackRate(rate)) {
@@ -580,6 +589,7 @@ export function SvgAnimationPlayer({
             const wasPlaying = playingRef.current;
             cancelAnimation(progress);
             playingRef.current = false;
+            delayDueRef.current = false;
             // Clamp against the SEEK ceiling, not the progress span — the old clamp capped an
             // endless timeline at one iteration.
             const clamped = clampSeekMs(t, seekCeiling);
@@ -607,7 +617,13 @@ export function SvgAnimationPlayer({
     };
     const player = composeApiExtras(api, { ...view, playbackListeners, duration: tracks.duration, iterations: tracks.iterations === Infinity ? 'infinite' : tracks.iterations }, (cb) => { requestAnimationFrame(cb); });
     executor = player.playExecutor;
-    replayStep.current = () => player.timeline.start();
+    /** A step the flow goes to plays from its start at once: only the stream's own start waits the delay. */
+    const playEntered = () => {
+        toRest();                                             // the step before stands where it ended
+        player.timeline.start();
+        if (runClock.waitLeft() > 0) api.setTotalTime(0);     // a seek drops the wait
+    };
+    replayStep.current = playEntered;
     // the flow's controls (2026-11-22): one flow; a change is a cut (no `transition` on React Native)
     if (switchSteps.length) {
         // past an end: nothing for `next` / `previous`; the Entry step for `nextOrEntry`, the last for `previousOrLast` (1.43)
@@ -632,11 +648,17 @@ export function SvgAnimationPlayer({
         const name = whole.plan?.units[0].stream;
         player.flow = { ...stream, getStream: wanted => wanted === undefined || wanted === name ? stream : undefined, getStreams: () => name !== undefined ? [name] : [] };
     }
+    // a negative delay skips ahead, at the first start only: it stands there from the beginning
+    useEffect(() => {
+        if (tracks.delay < 0) api.setTotalTime(-tracks.delay);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per instance
+    }, [instance]);
+
     // a step the flow entered plays from its start, once its tracks are in place
     useEffect(() => {
         if (!startOnEnter.current) return;
         startOnEnter.current = false;
-        player.timeline.start();
+        playEntered();
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per entered step
     }, [compiled]);
 
@@ -773,8 +795,7 @@ export function SvgAnimationPlayer({
     // both are "the animator was thrown away", so `onDestroy` fires.
     useEffect(() => {
         return () => {
-            cancelAnimation(progress);
-            playingRef.current = false;
+            toRest();   // the next document starts at its own start, its delay whole
             latest.current.onDestroy?.();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- once per instance: a variable's recompile keeps the playback running

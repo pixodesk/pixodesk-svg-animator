@@ -109,6 +109,8 @@ export function progressToTimeMs(progress: number, durationMs: number, iteration
 export interface PxRunClock {
     /** Whole-playback position right now, ms, clamped to the ceiling. */
     now(): number;
+    /** What is left of the wait before 0, ms of content time — 0 when there is none. A stop keeps it, a seek drops it. */
+    waitLeft(): number;
     /** True while time is advancing. */
     isRunning(): boolean;
     /** Start or resume at `rate`, optionally from a given whole-playback time. A time below 0 is a wait (the delay):
@@ -138,21 +140,25 @@ export function createRunClock(ceilingMs: number, nowFn: () => number = Date.now
     let running = false;   // a FLAG, not `startedAt !== 0`: a time source may legitimately
     let rate = 1;          //   read 0, and `Date.now()` never does — so the bug would hide.
 
-    const value = (): number => running
-        ? clampSeekMs(baseMs + (nowFn() - startedAt) * rate, ceilingMs)
-        : clampSeekMs(baseMs, ceilingMs);
+    /** Where it stands; below 0 the wait is still on. Played backwards a wait stands still, and none begins. */
+    const position = (): number => {
+        const at = running ? baseMs + (nowFn() - startedAt) * rate : baseMs;
+        if (at < 0) return rate < 0 ? Math.min(baseMs, 0) : at;
+        return clampSeekMs(at, ceilingMs);
+    };
 
     return {
-        now: value,
+        now: () => Math.max(position(), 0),
+        waitLeft: () => Math.max(-position(), 0),
         isRunning: () => running,
         start: (r: number, atMs?: number) => {
-            baseMs = atMs !== undefined && atMs < 0 ? atMs : clampSeekMs(atMs ?? value(), ceilingMs);
+            baseMs = atMs === undefined ? position() : atMs < 0 ? atMs : clampSeekMs(atMs, ceilingMs);
             rate = isValidPlaybackRate(r) ? r : 1;
             startedAt = nowFn();
             running = true;
         },
         stop: () => {
-            baseMs = value();
+            baseMs = position();
             startedAt = 0;
             running = false;
         },

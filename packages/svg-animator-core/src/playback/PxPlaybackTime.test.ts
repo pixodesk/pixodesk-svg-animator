@@ -247,18 +247,58 @@ describe('createRunClock — whole-playback time across iterations', () => {
         expect(clock.now()).toBe(200);
     });
 
-    it('a seek ends the wait; a stop in it rests at 0', () => {
+    it('a seek ends the wait', () => {
         const { clock, advance } = fake();
         clock.start(1, -300);
         advance(100);
+        expect(clock.waitLeft()).toBe(200);
         clock.seek(500);
+        expect(clock.waitLeft()).toBe(0);
         advance(100);
         expect(clock.now()).toBe(600);
 
         clock.start(1, -300);
+        clock.seek(0);
+        expect(clock.waitLeft()).toBe(0);
+        advance(100);
+        expect(clock.now()).toBe(100);
+    });
+
+    it('a stop keeps what is left of the wait, a new rate waits the rest at it', () => {
+        const { clock, advance } = fake();
+        clock.start(1, -300);
         advance(100);
         clock.stop();
+        advance(400);
         expect(clock.now()).toBe(0);
+        expect(clock.waitLeft()).toBe(200);
+
+        clock.start(2);
+        advance(50);
+        expect(clock.waitLeft()).toBe(100);
+        advance(150);
+        expect(clock.waitLeft()).toBe(0);
+        expect(clock.now()).toBe(200);
+    });
+
+    it('played backwards the wait stands still, and a run back past 0 starts none', () => {
+        const { clock, advance } = fake();
+        clock.start(1, -300);
+        advance(100);
+        clock.start(-1);
+        advance(500);
+        expect(clock.waitLeft()).toBe(200);
+        clock.start(1);
+        advance(250);
+        expect(clock.now()).toBe(50);
+
+        clock.start(-1);
+        advance(500);
+        expect(clock.now()).toBe(0);
+        expect(clock.waitLeft()).toBe(0);
+        clock.start(1);
+        advance(100);
+        expect(clock.now()).toBe(100);
     });
 
     it('an endless timeline keeps counting up', () => {

@@ -8,7 +8,7 @@ const NO_AS_UNKNOWN_AS = { selector: 'TSAsExpression > TSAsExpression[typeAnnota
 
 export default tseslint.config(
     {
-        files: ['src/**/*.{ts,tsx}'],
+        files: ['src/**/*.{ts,tsx}', 'test/**/*.{ts,tsx}'],
         languageOptions: {
             parser: tseslint.parser,
             parserOptions: {
@@ -47,7 +47,7 @@ export default tseslint.config(
     {
         // No `any`, source or test (first-use review §17c): give the value its real type. A fact TypeScript
         // cannot follow is stated once, by a named cast (`asBuilt`, `drivenByDocument`, the tests' `untyped`).
-        files: ['src/**/*.{ts,tsx}'],
+        files: ['src/**/*.{ts,tsx}', 'test/**/*.{ts,tsx}'],
         languageOptions: { parser: tseslint.parser },
         plugins: { '@typescript-eslint': tseslint.plugin },
         rules: { '@typescript-eslint/no-explicit-any': 'error', '@typescript-eslint/no-non-null-assertion': 'error' },

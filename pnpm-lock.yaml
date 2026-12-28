@@ -330,6 +330,9 @@ importers:
         specifier: workspace:^
         version: link:../svg-animator-core
     devDependencies:
+      '@pixodesk/svg-animator-web':
+        specifier: workspace:*
+        version: link:../svg-animator-web
       '@types/node':
         specifier: ^22.0.0
         version: 22.19.11
@@ -342,9 +345,15 @@ importers:
       eslint-plugin-react-hooks:
         specifier: ^5.2.0
         version: 5.2.0(eslint@9.39.2(jiti@2.6.1))
+      jsdom:
+        specifier: ^25.0.0
+        version: 25.0.1
       react:
         specifier: 19.1.0
         version: 19.1.0
+      react-dom:
+        specifier: 19.1.0
+        version: 19.1.0(react@19.1.0)
       react-native:
         specifier: 0.81.5
         version: 0.81.5(@babel/core@7.29.0)(@types/react@19.1.17)(react@19.1.0)
