@@ -475,6 +475,8 @@ const SvgAnimationPlayer: FC<SvgAnimationPlayerProps> = ({
     // renders the named position from scratch — a mount with `"on"` plays (a one-shot to its end), `"off"` does nothing.
     const prevPlaybackRef = useRef<{ key: number; props: PxDeclarativeProps } | null>(null);
     const position: PxDeclarativeProps = { playback };
+    // strict mode unmounts and mounts again with the refs kept: the player is a new one, nothing is applied to it yet
+    useEffect(() => () => { prevPlaybackRef.current = null; }, []);
     useEffect(() => {
         if (compMode === PxControlMode.playback) {
             const api = apiHolderRef.current;

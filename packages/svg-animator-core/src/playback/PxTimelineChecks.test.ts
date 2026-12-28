@@ -8,7 +8,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { PxDocument } from '../format/PxAnimatorTypes';
-import { PX_DEFAULT_TIMELINE } from '../format/PxAnimatorConstants';
+import { getAnimatorConfig, PX_DEFAULT_TIMELINE } from '../format/PxAnimatorConstants';
 import { PxTimelineIssueKind, timelineIssues } from './PxTimelineChecks';
 
 /** One flow `bell`: the stream `pointer` (idle · press on `grow` + `dip`) and the stream `notice` on `ring`; the scroll `reveal` and
@@ -199,5 +199,17 @@ describe('a timeline its currentTime moves (1.53)', () => {
         const own: unknown = JSON.parse(JSON.stringify({ type: 'svg', viewBox: '0 0 10 10', animator: { timelines: [{ name: 'bar', currentTime: 400 }, { name: 'spin' }],
             flows: [{ name: 'F', streams: [{ name: 'one', steps: [{ name: 'a', timeline: 'bar' }] }, { name: 'two', steps: [{ name: 'b', timeline: 'spin' }] }] }] }, children: [] }));
         expect(timelineIssues(own as PxDocument)).toEqual([]);
+    });
+});
+
+describe('iterations that end inside a pass', () => {
+    it('are rounded up in the runtime view, and reported — a timeline\'s and a segment\'s; whole ones and `infinite` are not', () => {
+        const of = (iterations: number | 'infinite'): PxDocument => ({ type: 'svg', animator: { timelines: [{ outTime: 100, iterations,
+            segments: [{ name: 'part', inTime: 0, outTime: 50, iterations: 0.5 }] }] } });
+        const found = (doc: PxDocument) => timelineIssues(doc).filter(i => i.kind === PxTimelineIssueKind.iterationsNotWhole).map(i => [i.id, i.at]);
+        expect(found(of(1.5))).toEqual([['', undefined], ['part', '']]);
+        expect(found(of(2))).toEqual([['part', '']]);
+        expect(found(of('infinite'))).toEqual([['part', '']]);
+        expect([1.5, 2, 'infinite' as const].map(n => getAnimatorConfig(of(n))?.iterations)).toEqual([2, 2, 'infinite']);
     });
 });

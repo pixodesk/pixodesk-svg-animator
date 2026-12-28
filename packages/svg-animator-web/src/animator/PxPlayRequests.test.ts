@@ -255,4 +255,20 @@ describe('what plays, and the play requests (1.35)', () => {
         expect(xOf(0)).toBeGreaterThan(22);
         expect(xOf(0)).toBeLessThan(28);
     });
+
+    it('`onDestroy` is told once, by `destroy()` — not by a change of step or a play request', () => {
+        const onDestroy = vi.fn();
+        const steps: PxDocument = { ...doc(), animator: { ...doc().animator,
+            flows: [{ name: 'one', streams: [{ name: 'Stream1', steps: [{ name: 'first', timeline: 'ta' }, { name: 'second', timeline: 'tb' }] }] }] } };
+        const api = createSvgAnimationPlayer({ document: steps, container: '#box', onDestroy });
+        vi.advanceTimersByTime(100);
+        api.flow.next();
+        vi.advanceTimersByTime(100);
+        expect(api.flow.get()).toBe('second');
+        api.playTimelines(['ta']);
+        vi.advanceTimersByTime(100);
+        expect(onDestroy).not.toHaveBeenCalled();
+        api.destroy();
+        expect(onDestroy).toHaveBeenCalledTimes(1);
+    });
 });

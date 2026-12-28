@@ -179,7 +179,8 @@ export enum PxDiagnosticCode {
      * A finding about timelines, segments, flows, their streams and steps (2026-11-20; flows 2026-11-22; streams 1.54): a
      * repeated timeline, segment, flow or stream name, a reference that names nothing (also `playByDefault`), one timeline in
      * two streams of a flow, a step on a segment of a scroll-driven timeline, an attribute two streams of a flow move, plain
-     * keyframes in a file with several timelines, a flow or a stream with no name. The file plays — the first one wins.
+     * keyframes in a file with several timelines, a flow or a stream with no name — the first one wins — or `iterations` that end
+     * inside a pass (`1.5`), rounded up. The file plays.
      * @data the finding: `{ kind, key?, id?, at?, attribute? }` (`timelineIssues`)
      */
     timelineIssue = 1116,
@@ -384,6 +385,14 @@ export enum PxDiagnosticCode {
      * @data the streams not played
      */
     rnPlaysOneFlow = 1605,
+
+    /**
+     * The file asks for something React Native cannot do, so it does not happen: an entry of `actions` on an event a touch screen
+     * does not have (`hoverIn`, `hoverOut`, `keyDown`, `keyUp`), on one element or a selector, or with a key held; a timeline the
+     * scrolling moves (it plays by the clock when started).
+     * @data what the file asks for: the entry's event, element and keys, or the timeline
+     */
+    rnNotPossible = 1606,
 
     // ── 1700 · variables ─────────────────────────────────────────────────────────────────────
 

@@ -114,8 +114,8 @@ filled in every one of them.
 ### Action triggers — the default
 
 Uses the triggers defined in the animation document (a `flow.start` entry on `load` plays once enough of it is
-on screen; `click` is a tap; `hoverIn` / `hoverOut` never fire — there is no hover on a touch
-screen), or the `actions` list you pass instead of the file's:
+on screen; `click` is a tap; a touch screen has no hover and no keys — an entry on one is reported,
+PX1606), or the `actions` list you pass instead of the file's:
 
 ```tsx
 <SvgAnimationPlayer document={animation} />
@@ -210,7 +210,7 @@ variables. See [Variables](../../docs/library/variables.md#react-native).
 
 ## Props
 
-<!-- px-check props SvgAnimationPlayerProps pkg=rn omit=onFlowStepChange -->
+<!-- px-check props SvgAnimationPlayerProps pkg=rn -->
 | Prop | Type | Description |
 |---|---|---|
 | `document` | `PxDocumentJson` | The animation document to render (required); a `.json` import passes as-is (inline only, no URL form yet) |
@@ -224,6 +224,7 @@ variables. See [Variables](../../docs/library/variables.md#react-native).
 | `timelineOptions` | `PxTimelineOptions` | per-instance override of how the document runs — its first timeline's keys — and when: a stream's settings (how a stop looks: `{ whenStopped: 'animateToStart' }`). Merged over the file; a key left out keeps the file's value. `engine` and `frameRate` are ignored here. See [Overriding from a player](../../docs/library/playback-and-triggers.md#overriding-from-a-player) |
 | `flow` | `string` | what runs: a flow of the file, by name (1.54) — React Native plays its first stream ([Streams](../../docs/library/playback-and-triggers.md#streams--what-plays-at-the-same-time), PX1605); with neither `flow` nor `timelines`, the file's `playByDefault`, else its first flow |
 | `timelines` | `Array<string>` | …or those timelines, each whole and by itself — React Native plays the first |
+| `flowSteps` | `Array<PxFlowStepRef>` | holds a step of the file — `[{ flow: 'button', step: 'done' }]`; a lever beside the control props: the file's entries for the stream rest while it is set |
 | `variables` | `Record<string, PxVariableValue>` | values for the document's variables, by name — they win over the file's defaults; a name that leaves the prop goes back to the file's value. A change compiles the document again; the playback keeps running. See [Variables](../../docs/library/variables.md#react-native) |
 | `variant` | `string \| null` | a named set of defaults from the file's `definitions.variableVariants` |
 | `onVariableChange` | `(name, value, previous) => void` | told when the file's own `variable.set` changes a variable (1.49); one the `variables` prop gives is not set — you are asked |
@@ -232,6 +233,7 @@ variables. See [Variables](../../docs/library/variables.md#react-native).
 | `onPlaybackResume` | `() => void` | The playback carried on after a freeze — `timeline.resume()`, `timeline.play()`, a `flow.resume` trigger, `playback` back to `'on'`, the visibility gate when it is seen again |
 | `onPlaybackPause` | `() => void` | The playback was frozen — `timeline.pause()`, a `flow.pause` trigger, `playback` `'paused'`, or the visibility gate's `pause` when it left the screen |
 | `onPlaybackFinish` | `() => void` | The last pass ended by playing — the state is `finished`, whatever `whenFinished` then shows. Never for a stop that goes to the end (that is `onPlaybackStop`), never for a loop without end |
+| `onFlowStepChange` | `(step, previous, flow, stream) => void` | the stream went to another step — the step's name, the one it left, the flow's name and the stream's |
 | `onDestroy` | `() => void` | Called when the player is thrown away — the component unmounted, or a new `document` replaced it |
 | `onPlaybackStop` | `() => void` | The playback was stopped — a `flow.stop` trigger, `playback` `'off'`, `timeline.stop()` or the visibility gate's `stop`; at once, or on arrival for the stops that finish the pass first. A pause, the end and a destroy each fire their own; a seek reports nothing |
 | `onError` | `(diagnostic) => void` | this instance will not play — the document could not be compiled or rendered; `fallback` shows instead. `diagnostic.error` is the Error, `diagnostic.detail.componentStack` when the error boundary caught it |
@@ -270,7 +272,7 @@ renderer never reaches JavaScript and cannot be caught — see
 |---|---|
 | `timeline.engine` | Accepted inside `timeline` but ignored. There is no Web Animations API on React Native; playback is always native-driven. |
 | `timeline.frameRate` | Ignored. The screen's own refresh rate is used. The player does not compute values frame by frame: when the document loads it works out the animated values in advance, as a list of snapshots (60 per second of animation), and each screen refresh shows the nearest one. The closest thing to a frame rate is how many snapshots per second are prepared, which the player fixes at 60. |
-| `hoverIn` / `hoverOut` | Have no touch equivalent, so they never fire. `load` and `click` (a tap) work as they do on the web, from the file or from `actions`. |
+| `hoverIn` / `hoverOut`, `keyDown` / `keyUp`, an event on one `element` | A touch screen has none of them: the entry does nothing and is reported (PX1606). `load`, `click` (a tap), `pointerDown` and `pointerUp` on the whole picture work as they do on the web, from the file or from `actions`. |
 | `className` / `style` | Not accepted — you cannot style the component itself. It fills whatever `View` you put it in, so to set its size, give that `View` a `width` and `height`. Styling *inside* the document (`style` on an element in the JSON) is supported. |
 | `onDestroy` | Never called. On the web it tells you the player was thrown away; here there is nothing to tell — when the component leaves the screen, React removes it and everything it created. To run code at that moment, use a `useEffect` cleanup function in your own component. |
 
@@ -378,12 +380,16 @@ player sees plain nodes. **All are supported:**
 | `setCurrentTime` — jump to a time, including **while playing** | ✅ | playback continues from the new point; in any other state it holds that frame, paused |
 | `playback.setSpeed` — faster, slower and **reverse** (negative) | ✅ | multiplies with `iterationDirection`; `timeline.playbackSpeed` is the initial value |
 | Trigger event `load` | ✅ | |
-| Trigger event `click` | ✅ | a tap — the animation is wrapped in a `Pressable`; listed in `flow.pause` too, a second tap pauses |
-| The gate — `whenOutOfView`, `inViewThreshold`, `inViewDebounce` | ✅ | visibility sampled by measuring against the window (React Native has no `IntersectionObserver`) |
-| Trigger events `hoverIn` / `hoverOut` | ❌ | no touch equivalent — use `click`, or drive `playback` yourself |
+| Trigger events `click`, `pointerDown`, `pointerUp` | ✅ | a tap, the finger down and up — the animation is wrapped in a `Pressable`; `click` listed in `flow.pause` too, a second tap pauses |
+| `when.flowStep`, `when.condition`, `variable.set`, entries with no trigger or on a step's start or end | ✅ | |
+| `whenIdle` | ✅ | at rest the picture as drawn, or the first frame |
+| A timeline moved by a variable (`currentTime`) | ✅ | |
+| The `flowSteps` prop, `onFlowStepChange` | ✅ | |
+| The gate — `whenOutOfView`, `inViewThreshold`, `inViewDebounce` | ✅ | visibility sampled by measuring against the window every 200 ms (React Native has no `IntersectionObserver`); an app in the background is out of view |
+| Trigger events `hoverIn` / `hoverOut`, `keyDown` / `keyUp`, an event on one `element` | ❌ | no touch equivalent, reported (PX1606) — use `click`, or drive `playback` yourself |
 | `timeline.frameRate` | n/a | reanimated runs at the display refresh rate; the player prepares 60 snapshots per second of animation |
 | `timeline.engine` (`auto` / `native` / `js`) | n/a | there is no Web Animations API on React Native — playback is always native-driven |
-| Streams after the first and what they play; the `flowSteps` prop, `onFlowStepChange` | ❌ | the first stream of the flow that plays only, its steps one after the other, at once — `playerRef.current.getTimeline()` answers `undefined`; `onFlowStepChange` is typed but not called yet |
+| Streams after the first and what they play; the blend of a `transition` or a `jumpTransition` | ❌ | the first stream of the flow that plays only, its steps one after the other with a cut — `playerRef.current.getTimeline()` answers `undefined` |
 
 ### Known limitations
 

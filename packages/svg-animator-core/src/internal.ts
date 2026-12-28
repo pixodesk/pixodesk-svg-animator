@@ -83,5 +83,17 @@ export { upTimelineAndElementWords, upTimelinesStatesAndActions, upFlowWords } f
 // The components' `state` prop (2026-11-20; `segment` 2026-11-15): the lever between a component and the player it builds.
 export { createFlowLever, createRunLever } from './playback/PxFlows';
 export type { PxFlowLever, PxFlowHolder, PxRunLever } from './playback/PxFlows';
+
+// What every platform's player does alike — a platform brings the events, the measuring and a step's playback
+export { createVisibilityGate, isGated } from './playback/PxVisibilityGate';
+export type { PxGateHost, PxVisibilityGate, PxVisibilityMeter } from './playback/PxVisibilityGate';
+export { reportTriggerProblems, stepsViewOf, wirePlayerActions, wireTriggers } from './playback/PxActionWiring';
+export type { PxActionHost, PxPlaySegmentRequest, PxStepsView } from './playback/PxActionWiring';
+export { createUnitSwitch, flowStepInfoOf, wireUnits } from './playback/PxUnitSwitch';
+export type { PxUnitAtWork, PxUnitSwitchOptions, PxUnitWiringOptions } from './playback/PxUnitSwitch';
+export { createFlowHandles } from './playback/PxFlowHandles';
+export type { PxFlowsAtWork, PxStreamAtWork } from './playback/PxFlowHandles';
+export { createDrivenPlayheads } from './playback/PxDrivenPlayheads';
+export type { PxDrivenPlayheads } from './playback/PxDrivenPlayheads';
 // the editor writes a constant `variable.set` value plain (1.49)
 export { bindingUsesFunctions } from './variables/PxFormula';

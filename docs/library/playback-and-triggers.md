@@ -213,7 +213,7 @@ gate, how a stop looks, what shows while off — is said by the stream that play
 | `playbackSpeed` | factor | `1` | the speed one pass plays at: `2` plays one pass in half the time, `0.5` in twice. Content ms stay content ms — only the speed changes. Must be positive in a file (the direction is `iterationDirection`). The handle's `timeline.setSpeed()` replaces it at runtime; `timeline.setDurationAtSpeed(ms)` asks for the same knob as a length. WHY a speed, not a duration (`playDuration` until 1.15): every player spells speed as a factor (lottie-web `setSpeed`, WAAPI `playbackRate`, GSAP `timeScale`) and a factor needs no knowledge of the content's length. WHY `playback…` (`playSpeed` until 1.21): "playback speed" is how media players say it, and the handle's family reads the same (`timeline.getDurationAtSpeed()`, `timeline.getCurrentTimeAtSpeed()`) |
 | `frameRate` | fps | uncapped | target rate for the player's frame loop only — a parameter of the engine `engine` selects, so it sits beside it. A clock timeline only: a scroll timeline draws a frame when the scroll moves |
 | `engine` | `auto` · `native` · `js` | `auto` | how the animated attributes get updated — [Engine](#engine) |
-| `iterations` | number · `"infinite"` | `1` | how many times the whole timeline repeats |
+| `iterations` | whole number · `"infinite"` | `1` | how many times the whole timeline repeats |
 | `iterationDirection` | `normal` · `reverse` · `alternate` · `alternateReverse` | `normal` | each iteration's direction; `alternate` ping-pongs on every other iteration. `reverse` applies to a single pass too — still one iteration |
 | `currentTime` | content ms · a formula | — | where the playhead stands (1.53) — [A timeline moved by a variable](#a-timeline-moved-by-a-variable) |
 | `smoothing` | ms | `0` | how long the playhead takes to catch up with a new `currentTime` (1.53); `0`: at once |
@@ -752,8 +752,8 @@ for 150 ms, plays, pauses when scrolled away, and carries on when it comes back.
 ### Where triggers work
 
 - **Every player** — web, React, Vue and React Native — honours the `actions` entries, `whenStopped` and the
-  gate, with one exception: React Native has no `hoverIn` / `hoverOut`, because there is no hover
-  on a touch screen. React Native plays one stream only — the first of the flow that plays.
+  gate, with one exception: React Native has no `hoverIn` / `hoverOut` and no key events, because a touch
+  screen has neither. React Native plays one stream only — the first of the flow that plays.
 - **Pre-rendered SVG + CSS animation + JS triggers** honours all of them too. The editor writes a
   few lines of script into the file for this; no library is involved.
 - **Pre-rendered SVG + CSS animation** (no script at all) listens for `load` and, through CSS
@@ -812,7 +812,7 @@ word (the whole picture) or a `PxTriggerEventObject`; `with` is a `PxTriggerEven
 A key event is heard on the page — the animation has no focus of its own — while the animation is in view and no text
 field has the focus. A `hoverIn` with modifier keys (`ctrlKey`, `shiftKey`, `altKey`, `metaKey`, `metaOrCtrlKey`) fires
 once the pointer is in **and** the keys are held, whichever comes second — pressing ⌘ while already hovering counts — once
-each time they come to hold together. React Native hears `click` and `pointerDown` / `pointerUp` on the whole picture only.
+each time they come to hold together. React Native hears `click` and `pointerDown` / `pointerUp` on the whole picture only; it reports an entry on anything else ([PX1606](../diagnostics.md#react-native)).
 
 ## Flows — named steps of the animation
 
@@ -1263,7 +1263,7 @@ cannot be read again, so it is kept through its wait. A loading step that ends w
 { "name": "flow.goTo", "with": { "flow": "button", "step": "done" }, "when": { "flowStep": { "flow": "button", "step": "loading" }, "condition": "=progress >= 1" } }
 ```
 
-The web player, React and Vue read it, and so does a pre-rendered SVG + JS file; React Native reads no `condition` yet.
+The web player, React and Vue read it, and so does a pre-rendered SVG + JS file, and React Native.
 
 <!-- px-check schema PxActionWhenSchema -->
 | `when` field | The entry acts only… |
@@ -1326,6 +1326,7 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | `unnamedAmongSeveral` | a timeline with no name in a file with several — with several, every timeline has a name | it plays, as the default one: plain `keyframes` and what names no timeline are its |
 | `stepOnDrivenTimeline` | a step on a timeline its `currentTime` moves (1.53) — beside other steps of its stream, or on a segment of it | not read — the variables move it, nothing ends it. The whole of it may be its stream's one step (1.54) |
 | `clockKeyNotRead` | a key of the clock (`playbackSpeed`, `iterations`, `whenFinished`, …) on a timeline its `currentTime` moves (1.53) | not read |
+| `iterationsNotWhole` | a timeline's or a segment's `iterations` that end inside a pass — `1.5` | rounded up: `2` |
 
 ### Accepted limits
 
@@ -1342,7 +1343,7 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | `getState()` naming the step | the stream's `get()` beside it |
 | `timelineOptions` changing one segment | `timelineOptions` patches the file's first timeline only; segments are the file's |
 | Exports other than the players — SVG + CSS with no script, Lottie, video | one timeline, whole |
-| React Native | one stream — the first of the flow that plays ([PX1605](../diagnostics.md#react-native)); its steps change at once (no transitions — a `transition` is not played, nor a `jumpTransition`); no `flowSteps` prop, no play requests (`playFlow` and `playTimelines` warn, `getTimeline()` gives `undefined`); a tap reads no entry's `when.flowStep` or `with.whenStopped` |
+| React Native | one stream — the first of the flow that plays ([PX1605](../diagnostics.md#react-native)); its steps change with a cut (the blend of a `transition` is not played, nor a `jumpTransition`); no play requests (`playFlow` and `playTimelines` warn, `getTimeline()` gives `undefined`) |
 
 ## Overriding from a player
 

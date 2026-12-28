@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
-const standIn = (file: string): string => fileURLToPath(new URL("./test/standIns/" + file, import.meta.url));
+const here = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
+const standIn = (file: string): string => here("./test/standIns/" + file);
 
 export default defineConfig({
     // The component beside the web player (`test/`) runs on stand-ins; nothing in `src/**/*.test.ts` imports these.
@@ -10,6 +11,11 @@ export default defineConfig({
             { find: /^react-native$/, replacement: standIn("reactNative.ts") },
             { find: /^react-native-reanimated$/, replacement: standIn("reanimated.ts") },
             { find: /^react-native-svg$/, replacement: standIn("reactNativeSvg.ts") },
+            // one React for the page: the React component beside it is built on a newer one of its own
+            { find: /^react$/, replacement: here("./node_modules/react/index.js") },
+            { find: /^react\/jsx-runtime$/, replacement: here("./node_modules/react/jsx-runtime.js") },
+            { find: /^react-dom$/, replacement: here("./node_modules/react-dom/index.js") },
+            { find: /^react-dom\/client$/, replacement: here("./node_modules/react-dom/client.js") },
         ],
     },
     test: {

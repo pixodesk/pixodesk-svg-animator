@@ -330,6 +330,9 @@ importers:
         specifier: workspace:^
         version: link:../svg-animator-core
     devDependencies:
+      '@pixodesk/svg-animator-react':
+        specifier: workspace:*
+        version: link:../svg-animator-react
       '@pixodesk/svg-animator-web':
         specifier: workspace:*
         version: link:../svg-animator-web

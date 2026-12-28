@@ -11,6 +11,7 @@
 //   - the clock is a fake one, so a scene takes no time and always reads the same
 //   - to add a case: a scene below — what is pressed, and after how many ms which state, picture and time are seen
 
+import { DRAWN_FRAME } from '../src/PxRnTracks';
 import { SvgAnimationPlayer } from '../src/SvgAnimator';
 import type { PxAnimationPlayerHandle, PxDocumentJson, PxInfer, PxStreamSettings, PxTimeTimelineSchema } from '@pixodesk/svg-animator-core';
 import { createSvgAnimationPlayer } from '@pixodesk/svg-animator-web';
@@ -27,9 +28,10 @@ const DUR = 400;
 const DELAY = 300;
 /** The web player draws once a frame and goes on to a next step a frame or two later: so much may a picture lag. */
 const TWO_FRAMES = 35;
-/** The first frame and the drawing are both "at the start" here: before a start the web player shows the drawing
- *  (`whenIdle: static`), React Native the first frame. */
+/** The box as it is drawn — no frame of the animation shows this opacity. At rest, and through the delay, the picture is `drawn`
+ *  (`whenIdle: static`). */
 const DRAWN = 0.05;
+type Picture = number | 'drawn';
 const opacityAt = (ms: number): number => 0.1 + 0.8 * ms / DUR;
 
 interface Scene {
@@ -47,16 +49,14 @@ interface Scene {
     readonly autoplay?: boolean;
     /** What a tap does, each an action of the flow. */
     readonly onTap?: ReadonlyArray<string>;
-    /** React Native does not do this yet: the scene must fail there — take the mark away once it passes. */
-    readonly openOnReactNative?: boolean;
     readonly play: (stage: Stage) => void;
 }
 
 /** What a scene does: press something, let time pass, look. */
 interface Stage {
     press(action: (player: Player) => void): void;
-    /** After `ms` more: the state, the frame shown and the time read — content ms; the time is the frame's unless it is told. */
-    after(ms: number, state: string, picture: number, time?: number): void;
+    /** After `ms` more: the state, the frame shown (content ms, or `drawn`) and the time read; the time is the frame's unless it is told. */
+    after(ms: number, state: string, picture: Picture, time?: number): void;
     step(name: string): void;
     /** A click on the picture, a tap on a phone. */
     tap(): void;
@@ -77,11 +77,11 @@ const SCENES: Array<Scene> = [
         name: 'the delay is waited by every start, the time stands at 0 meanwhile',
         play: ({ press, after }) => {
             press(p => p.timeline.start());
-            after(150, 'playing', 0);
+            after(150, 'playing', 'drawn');
             after(350, 'playing', 200);
             after(250, 'finished', DUR);
             press(p => p.timeline.start());
-            after(150, 'playing', 0);
+            after(150, 'playing', 'drawn');
             after(350, 'playing', 200);
         },
     },
@@ -90,7 +90,7 @@ const SCENES: Array<Scene> = [
         timeline: { playbackSpeed: 2 },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             after(100, 'playing', 100);
         },
     },
@@ -98,7 +98,7 @@ const SCENES: Array<Scene> = [
         name: 'a new speed waits what is left of the delay',
         play: ({ press, after }) => {
             press(p => p.timeline.start());
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             press(p => p.timeline.setSpeed(2));
             after(150, 'playing', 100);
         },
@@ -107,11 +107,11 @@ const SCENES: Array<Scene> = [
         name: 'a pause in the delay keeps what is left of it',
         play: ({ press, after }) => {
             press(p => p.timeline.start());
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             press(p => p.timeline.pause());
-            after(500, 'paused', 0);
+            after(500, 'paused', 'drawn');
             press(p => p.timeline.resume());
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             after(200, 'playing', 100);
         },
     },
@@ -119,7 +119,7 @@ const SCENES: Array<Scene> = [
         name: 'a seek ends the delay, also one to 0',
         play: ({ press, after }) => {
             press(p => p.timeline.start());
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             press(p => p.timeline.setCurrentTime(0));
             after(100, 'playing', 100);
             press(p => p.timeline.setCurrentTime(0));
@@ -134,7 +134,7 @@ const SCENES: Array<Scene> = [
             press(p => p.timeline.resume());
             after(100, 'playing', 100);
             press(p => p.timeline.start());
-            after(150, 'playing', 0);
+            after(150, 'playing', 'drawn');
             after(250, 'playing', 100);
         },
     },
@@ -143,12 +143,12 @@ const SCENES: Array<Scene> = [
         stream: back,
         play: ({ press, after }) => {
             press(p => p.timeline.start());
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             press(p => p.timeline.stop());
-            after(50, 'off', 0);
-            after(300, 'off', 0);
+            after(50, 'off', 'drawn');
+            after(300, 'off', 'drawn');
             press(p => p.timeline.start());
-            after(200, 'playing', 0);
+            after(200, 'playing', 'drawn');
             after(200, 'playing', 100);
         },
     },
@@ -158,10 +158,10 @@ const SCENES: Array<Scene> = [
         timeline: { iterations: 'infinite' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             press(p => p.timeline.stop());
-            after(50, 'off', 0);
-            after(500, 'off', 0);
+            after(50, 'off', 'drawn');
+            after(500, 'off', 'drawn');
         },
     },
     {
@@ -169,9 +169,9 @@ const SCENES: Array<Scene> = [
         stream: back,
         play: ({ press, after }) => {
             press(p => p.timeline.start());
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             press(p => { p.timeline.stop(); p.timeline.play(); });
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             after(200, 'playing', 100);
         },
     },
@@ -183,7 +183,7 @@ const SCENES: Array<Scene> = [
             press(p => p.timeline.start());
             after(100, 'playing', 200);
             press(p => p.timeline.stop());
-            after(50, 'off', 0);
+            after(50, 'off', 'drawn');
             press(p => p.timeline.start());
             after(100, 'playing', 100);
         },
@@ -192,7 +192,7 @@ const SCENES: Array<Scene> = [
         name: 'a flow that starts by itself waits the delay',
         autoplay: true,
         play: ({ after }) => {
-            after(200, 'playing', 0);
+            after(200, 'playing', 'drawn');
             after(300, 'playing', 200);
             after(300, 'finished', DUR);
         },
@@ -211,7 +211,7 @@ const SCENES: Array<Scene> = [
         autoplay: true,
         stepB: {},
         play: ({ after }) => {
-            after(200, 'playing', 0);
+            after(200, 'playing', 'drawn');
             after(300, 'playing', 200);
         },
     },
@@ -259,7 +259,6 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'taps, the component rendering again in between',
-        openOnReactNative: true,   // a render makes new buttons, which do not know that it is paused
         stream: noDelay,
         onTap: ['flow.play', 'flow.pause'],
         play: ({ tap, renderAgain, after }) => {
@@ -290,6 +289,16 @@ const SCENES: Array<Scene> = [
         },
     },
 
+    {
+        name: 'a stop that plays back, at once after the start: nothing to play back',
+        stream: { ...noDelay, ...back },
+        play: ({ press, after }) => {
+            press(p => { p.timeline.start(); p.timeline.stop(); });
+            after(50, 'off', 'drawn');
+            after(200, 'off', 'drawn');
+        },
+    },
+
     // to the ends and back
     {
         name: 'a stop that plays back, and a start after it',
@@ -299,7 +308,7 @@ const SCENES: Array<Scene> = [
             after(500, 'playing', 200);
             press(p => p.timeline.stop());
             after(100, 'returning', 100);
-            after(150, 'off', 0);
+            after(150, 'off', 'drawn');
             press(p => p.timeline.start());
             after(400, 'playing', 100);
         },
@@ -313,7 +322,7 @@ const SCENES: Array<Scene> = [
             after(300, 'playing', 300);
             after(200, 'finished', 300);
             after(200, 'finished', 100);
-            after(200, 'finished', 0);
+            after(200, 'finished', 'drawn');
         },
     },
     {
@@ -324,7 +333,7 @@ const SCENES: Array<Scene> = [
             press(p => p.timeline.start());
             after(500, 'playing', 100, 500);
             after(800, 'finished', 300, 1100);
-            after(1300, 'finished', 0);
+            after(1300, 'finished', 'drawn');
         },
     },
     {
@@ -352,7 +361,7 @@ const SCENES: Array<Scene> = [
             press(p => p.timeline.setCurrentTime(DUR));
             after(50, 'paused', DUR);
             press(p => p.timeline.resume());
-            after(150, 'playing', 0);
+            after(150, 'playing', 'drawn');
             after(250, 'playing', 100);
         },
     },
@@ -390,14 +399,14 @@ const SCENES: Array<Scene> = [
         goesOn: true,
         play: ({ press, after, step }) => {
             press(p => p.timeline.start());
-            after(100, 'playing', 0);
+            after(100, 'playing', 'drawn');
             press(p => p.timeline.stop());
-            after(450, 'off', 0);
+            after(450, 'off', 'drawn');
             step('A');
             press(p => p.timeline.start());
             after(500, 'playing', 200);
             press(p => p.timeline.stop());
-            after(300, 'off', 0);
+            after(300, 'off', 'drawn');
             step('A');
         },
     },
@@ -405,12 +414,12 @@ const SCENES: Array<Scene> = [
         name: 'the page moves to the next step ' + when + ': at once, a start there waits the delay',
         stepB: {},
         play: ({ press, after, step }) => {
-            if (ms) { press(p => p.timeline.start()); after(ms, 'playing', Math.max(ms - DELAY, 0)); }
+            if (ms) { press(p => p.timeline.start()); after(ms, 'playing', ms > DELAY ? ms - DELAY : 'drawn'); }
             press(p => p.flow?.next());
             after(100, 'playing', 100);
             step('B');
             press(p => p.timeline.start());
-            after(150, 'playing', 0);
+            after(150, 'playing', 'drawn');
             after(250, 'playing', 100);
         },
     })),
@@ -427,15 +436,15 @@ const SCENES: Array<Scene> = [
     },
 
     // a new document
-    ...[{ when: 'in the delay', ms: 100, was: 0, state: 'playing' }, { when: 'in the pass', ms: 500, was: 200, state: 'playing' }, { when: 'after the end', ms: 750, was: DUR, state: 'finished' }].map(({ when, ms, was, state }): Scene => ({
+    ...[{ when: 'in the delay', ms: 100, was: 'drawn' as const, state: 'playing' }, { when: 'in the pass', ms: 500, was: 200, state: 'playing' }, { when: 'after the end', ms: 750, was: DUR, state: 'finished' }].map(({ when, ms, was, state }): Scene => ({
         name: 'a document replaced ' + when + ' begins at its own start',
         play: ({ press, after, replaceDocument }) => {
             press(p => p.timeline.start());
             after(ms, state, was);
             replaceDocument({ outTime: 2 * DUR });
-            after(50, 'off', 0);
+            after(50, 'off', 'drawn');
             press(p => p.timeline.start());
-            after(150, 'playing', 0);
+            after(150, 'playing', 'drawn');
             after(250, 'playing', 100);
         },
     })),
@@ -637,7 +646,7 @@ function documentOf({ stream, timeline, stepB, goesOn, entry, autoplay, onTap = 
 /** A player on the page: the scene's document in it, and the frame it shows, content ms. */
 interface Mounted {
     player(): Player;
-    picture(): number;
+    picture(): Picture;
     show(document_: PxDocumentJson): void;
     renderAgain(): void;
     destroy(): void;
@@ -656,7 +665,7 @@ const mountReactNative: Mount = (container, said) => {
             if (!playerRef.current) throw new Error('no player: ' + said.join(' / '));
             return playerRef.current;
         },
-        picture: () => derivedValues[0].value,
+        picture: () => derivedValues[0].value === DRAWN_FRAME ? 'drawn' : derivedValues[0].value,
         show: document_ => { shown = document_; render(); },
         renderAgain: render,
         destroy: () => root.unmount(),
@@ -674,7 +683,7 @@ const mountWeb: Mount = (container, said) => {
         },
         picture: () => {
             const opacity = Number(container.querySelector('rect')?.getAttribute('opacity'));
-            return opacity === DRAWN ? 0 : (opacity - opacityAt(0)) / (opacityAt(DUR) - opacityAt(0)) * DUR;
+            return opacity === DRAWN ? 'drawn' : (opacity - opacityAt(0)) / (opacityAt(DUR) - opacityAt(0)) * DUR;
         },
         renderAgain: () => {},
         show: document_ => { destroy(); player = createSvgAnimationPlayer({ document: document_, container, onWarning: tell, onError: tell }); },
@@ -699,13 +708,14 @@ function playScene(scene: Scene, mount: Mount): void {
     try {
         scene.play({
             press: action => act(() => action(mounted.player())),
-            after: (ms, state, picture, time = picture) => {
+            after: (ms, state, picture, time = picture === 'drawn' ? 0 : picture) => {
                 pass(ms);
                 at += ms;
                 const seen = { state: mounted.player().timeline.getState(), picture: mounted.picture(), time: mounted.player().timeline.getTotalTime() ?? 0 };
-                const told = `at ${at} ms: ${seen.state}, picture ${Math.round(seen.picture)}, time ${Math.round(seen.time)} — expected ${state}, ${picture}, ${time}`;
+                const told = `at ${at} ms: ${seen.state}, picture ${typeof seen.picture === 'number' ? Math.round(seen.picture) : seen.picture}, time ${Math.round(seen.time)} — expected ${state}, ${picture}, ${time}`;
                 expect(seen.state, told).toBe(state);
-                expect(Math.abs(seen.picture - picture), told).toBeLessThanOrEqual(TWO_FRAMES);
+                if (typeof seen.picture === 'number' && typeof picture === 'number') expect(Math.abs(seen.picture - picture), told).toBeLessThanOrEqual(TWO_FRAMES);
+                else expect(seen.picture, told).toBe(picture);
                 expect(Math.abs(seen.time - time), told).toBeLessThanOrEqual(TWO_FRAMES);
             },
             step: name => expect(mounted.player().flow?.get()).toBe(name),
@@ -736,5 +746,5 @@ describe('the web player', () => {
 });
 
 describe('the React Native player', () => {
-    for (const scene of SCENES) (scene.openOnReactNative ? it.fails : it)(scene.name, () => playScene(scene, mountReactNative));
+    for (const scene of SCENES) it(scene.name, () => playScene(scene, mountReactNative));
 });

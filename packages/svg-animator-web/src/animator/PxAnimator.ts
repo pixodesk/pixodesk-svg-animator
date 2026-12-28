@@ -500,7 +500,9 @@ export function createSvgAnimationPlayer(options: PxAnimationPlayerOptions): PxA
         const current = built;
         if (!current || destroyed) return;
         try {
-            current.unbind();
+            // the player stays: its `onDestroy` is not told
+            muted = true;
+            try { current.unbind(); } finally { muted = false; }
             const engine = createAnimatorFromConfig(current.doc, control.mode, adapter, { ...engineCallbacks, conditionSources: conditionSourcesOf(false) },
                 current.root, followed, lists);
             const api = withContainerRemoval(engine, container, current.root);

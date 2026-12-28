@@ -184,8 +184,8 @@ or `cssVariables` builds a new one.
 `variables`, `variant` and `playerRef.current.variables` work as in React, with three differences:
 
 - no `cssVariables` — there is no stylesheet;
-- a change compiles the document again with the new values on the next frame — the playback keeps running
-  (the web writes only the bound attributes);
+- a change compiles the document again with the new values on the next frame — the playback goes on, paused stays
+  paused (the web writes only the bound attributes). A timeline moved by a variable (`currentTime`) only moves;
 - the player's own variables (`player.pointer`, `player.timeline.…`, `player.prefers.…`) are not fed yet: they
   read their defaults unless your code gives them a value.
 

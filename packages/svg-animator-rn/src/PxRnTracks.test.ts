@@ -6,7 +6,7 @@
 import { assert, describe, expect, it } from 'vitest';
 import { generateNewIds, materializeAllInTree, PxPlaybackDirection, PxTimelineEngine, type PxDocument, type PxNode } from '@pixodesk/svg-animator-core';
 import { isReversedIteration, iterationTimeOf } from '@pixodesk/svg-animator-core/engine';
-import { compileTracks, endlessRunMs, frameOfRun, sampleProps } from './PxRnTracks';
+import { compileTracks, DRAWN_FRAME, endlessRunMs, frameOfRun, REST_MS, sampleProps } from './PxRnTracks';
 import { toRnPropName } from './PxRnPropNames';
 
 function makeDoc(): PxDocument {
@@ -271,5 +271,36 @@ describe('frameOfRun — core\'s frame rule as a worklet', () => {
             expect(end).toBeGreaterThan(30 * 365 * 24 * 3600 * 1000);
             expect(frameOf(end, durationMs, PxPlaybackDirection.alternate)).toBeCloseTo(durationMs, 0);
         }
+    });
+});
+
+describe('the picture as it is drawn — at rest, `whenIdle: static`', () => {
+    const tracksOf = (node: Partial<PxNode>, animate: PxNode['animate'], native = false) =>
+        compileTracks({ type: 'svg', animator: { timelines: [{ outTime: 1000 }] }, children: [{ type: 'path', id: 'p', ...node, animate }] }, { native }).elements[0];
+    const from = (value: number | string) => ({ keyframes: [{ time: 0, value }, { time: 1000, value }] });
+    const drawnOf = (node: Partial<PxNode>, animate: PxNode['animate'], native = false) => {
+        const element = tracksOf(node, animate, native);
+        return sampleProps(element, DRAWN_FRAME, 10, 101, native);
+    };
+
+    it('an attribute the file writes, in the form the view takes; else its `style`', () => {
+        expect(drawnOf({ opacity: 0.3, strokeDasharray: '4 2' }, { opacity: from(1), strokeDasharray: from('9 9') })).toEqual({ opacity: 0.3, strokeDasharray: [4, 2] });
+        expect(drawnOf({ style: { opacity: 0.6 } }, { opacity: from(1) })).toEqual({ opacity: 0.6 });
+        expect(drawnOf({ transform: 'translate(3,4)' }, { transform: from('translate(9,9)') }, true)).toEqual({ matrix: [1, 0, 0, 1, 3, 4] });
+    });
+
+    it('one it does not write: what SVG starts from — a whole line, no movement; a colour stays its first frame', () => {
+        expect(drawnOf({}, { opacity: from(0.2), strokeDashoffset: from(50), strokeDasharray: from('10 90') })).toEqual({ opacity: 1, strokeDashoffset: 0, strokeDasharray: [1e6, 0] });
+        expect(drawnOf({}, { transform: from('translate(9,9)') }, true)).toEqual({ matrix: [1, 0, 0, 1, 0, 0] });
+        expect(drawnOf({}, { transform: from('translate(9,9)') })).toEqual({ transform: '' });
+        expect(drawnOf({}, { fill: from('#ff0000') }).fill).toEqual(tracksOf({}, { fill: from('#ff0000') }).props.fill[0]);
+    });
+
+    it('at rest only: a hair later it is the first frame — and with a first frame at rest never', () => {
+        expect(frameOfRun(REST_MS, 400, false, false, true)).toBe(DRAWN_FRAME);
+        expect(frameOfRun(REST_MS / 2, 400, false, false, true)).toBe(0);
+        expect(frameOfRun(0, 400, false, false, true)).toBe(0);
+        expect(frameOfRun(REST_MS, 400, false, false, false)).toBe(0);
+        expect(frameOfRun(REST_MS, 400, true, true, false)).toBe(400);
     });
 });

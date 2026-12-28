@@ -4,18 +4,24 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-import type { PxFlowControls, PxFlowHandle, PxRunListProps, PxStreamHandle, PxTimelineHandle } from '@pixodesk/svg-animator-core';
-import { toPxDocument, type PxDocumentJson, PxDiagnosticCode, PxDiagnosticKind, type PxAnimationPlayerHandle, type PxAnimationPlayerCallbacks, type PxPlaybackOverride, type PxDiagnostics, getAnimatorConfig, getDefinitions, prepareDocument, PxDocStage, PxFlowAction, PxPlaybackState, PxTimelineEngine, PxWhenFinished, PxWhenIdle, PxOutOfViewBehavior, PxTriggerAction, PxTriggerEvent, PxPlaybackDirection, type PxDocument, type PxNode, type PxPlayExecutor, applyAnimatorConfig, type PxPlaybackOverrideInput, type PxVariablesOptions } from '@pixodesk/svg-animator-core';
-import { applyDeclarativeAction, clampSeekMs, composeApiExtras, resolveActions, forwardPlaybackControls, forwardFlowControls, type PxPlayTarget, showNowOf, type PxShowNow, createRunClock, isReversedIteration, isValidPlaybackRate, type PxDeclarativeProps, PxPlaybackWorld, resolveDeclarativePlayback, resolvePlaybackWorld, seekCeilingMs, type PxControlProps, resolveGate, resolveTriggers, triggerActionFor, triggerListsEvent, PxControlMode, resolveControlMode, applyPlaybackOverride, controlModeTakesOverTrigger, PxVariablesRuntime, applyVariablesProp, attributeOwnersOf, planUnits, stepDocumentOf, switchStepsOf, unitConfigOf, unknownRunNames, flowStepMoveOf, flowStepIndexAfter, flowNameOfUnit, isConditionTrue, type PxRunLists, type PxUnitPlan } from '@pixodesk/svg-animator-core/engine';
-import { flowStepOfKey } from '@pixodesk/svg-animator-core/internal';
-import { carryPrep, deepEquals, reportDocumentProblems, validateDeprecatedTransformChannels } from '@pixodesk/svg-animator-core/internal';
-import { createDiagnostics, reportDocumentDiagnostics } from '@pixodesk/svg-animator-core/internal';
-import React, { createElement, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentType, type ReactElement, type ReactNode } from 'react';
-import { Dimensions, Platform, Pressable, View } from 'react-native';
+import {
+    getDefinitions, PxDiagnosticCode, PxDiagnosticKind, PxTriggerEvent, toPxDocument, type PxAnimationPlayerCallbacks, type PxAnimationPlayerHandle, type PxDiagnostics,
+    type PxDocumentJson, type PxFlowStepProps, type PxNode, type PxPlaybackOverride, type PxRunListProps, type PxTimelineHandle, type PxVariablesOptions,
+} from '@pixodesk/svg-animator-core';
+import {
+    applyDeclarativeAction, applyVariablesProp, forwardFlowControls, forwardPlaybackControls, isReversedIteration, PxControlMode, PxVariablesRuntime, resolveControlMode,
+    resolveDeclarativePlayback, type PxControlProps, type PxDeclarativeProps,
+} from '@pixodesk/svg-animator-core/engine';
+import { createDiagnostics, deepEquals } from '@pixodesk/svg-animator-core/internal';
+import React, {
+    createElement, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactElement, type ReactNode,
+} from 'react';
+import { Platform, Pressable, View } from 'react-native';
 import Animated, {
     cancelAnimation,
     useAnimatedReaction,
     Easing,
+    ReduceMotion,
     runOnJS,
     runOnUI,
     useAnimatedProps,
@@ -25,12 +31,16 @@ import Animated, {
     withTiming,
     type AnimatedProps,
     type DerivedValue,
+    type SharedValue,
 } from 'react-native-reanimated';
-import { compileTracks, endlessRunMs, frameOfRun, sampleProps, type PxCompiledTracks, type PxElementTracks } from './PxRnTracks';
-import { renderRnNode, type RenderRnNodeOptions } from './PxRnRender';
-import { RN_SVG_COMPONENTS, type RnSvgComponent, type RnSvgProps } from './PxRnTypeMap';
+import { compileDocument } from './PxRnCompile';
 import { PxRnErrorBoundary } from './PxRnErrorBoundary';
-import { openClosedTextPathTargets } from './PxRnSafety';
+import type { PxRnMotion } from './PxRnLeg';
+import { createRnPlayer } from './PxRnPlayer';
+import { renderRnNode, type RenderRnNodeOptions } from './PxRnRender';
+import { DRAWN_FRAME, frameOfRun, REST_MS, sampleProps, type PxElementTracks } from './PxRnTracks';
+import { RN_SVG_COMPONENTS, type RnSvgComponent, type RnSvgProps } from './PxRnTypeMap';
+import { screenVisibilityMeter } from './PxRnVisibility';
 
 
 // -- Public types -----------------------------------------------------------
@@ -49,7 +59,7 @@ import { openClosedTextPathTargets } from './PxRnSafety';
  * on this platform is declared here: `fallback`, which has no web counterpart.
  * @public
  */
-export type SvgAnimationPlayerProps = PxPlaybackOverride & PxControlProps & Omit<PxVariablesOptions, 'cssVariables'> & PxRunListProps & PxAnimationPlayerCallbacks & {
+export type SvgAnimationPlayerProps = PxPlaybackOverride & PxControlProps & Omit<PxVariablesOptions, 'cssVariables'> & PxFlowStepProps & PxRunListProps & PxAnimationPlayerCallbacks & {
 
     // -- Source ---------------------------------------------------------------
 
@@ -183,6 +193,7 @@ function needsJsSampling(node: PxNode, trackById: Map<string, PxElementTracks>):
  * when the QUANTISED sample index changes, capping these few elements at
  * ~30fps instead of a JS call every frame.
  */
+const DRAWN_INDEX = -1;
 function SampledSubtree({
     node, trackById, progress, stepMs, sampleCount, renderOpts,
 }: {
@@ -193,10 +204,10 @@ function SampledSubtree({
     sampleCount: number;
     renderOpts: RenderRnNodeOptions;
 }) {
-    const [idx, setIdx] = useState(0);
+    const [idx, setIdx] = useState(DRAWN_INDEX);
 
     useAnimatedReaction(
-        () => Math.floor(Math.round(progress.value / stepMs) / 2) * 2,   // half-rate
+        () => progress.value <= DRAWN_FRAME ? DRAWN_INDEX : Math.floor(Math.round(progress.value / stepMs) / 2) * 2,   // half-rate
         (next, prev) => {
             if (next !== prev) runOnJS(setIdx)(next);
         },
@@ -207,8 +218,8 @@ function SampledSubtree({
 
     return renderRnNode(node, {
         ...renderOpts,
-        // Sampled values are baked in as PLAIN props — nothing reanimated-driven.
-        decorate: (n, Component, staticProps, children, key) => {
+        // Sampled values are baked in as PLAIN props — nothing reanimated-driven; at rest the subtree is as it is drawn.
+        decorate: idx === DRAWN_INDEX ? undefined : (n, Component, staticProps, children, key) => {
             const id = n.id;
             const tracks = id ? trackById.get(id) : undefined;
             if (!tracks) return undefined;
@@ -221,89 +232,47 @@ function SampledSubtree({
 }
 
 
-
-/** Overrides that shadow the document's own `animator` config. */
-/** The override subset of the props — core's shared shape, not a local copy (review §9). */
-type ConfigOverrides = PxPlaybackOverrideInput;
-
-interface Compiled {
-    /** Materialized document, or null when compilation failed. */
-    doc: PxDocument | null;
-    tracks: PxCompiledTracks;
-    error: Error | null;
-    /** The flows of the document (2026-11-22) — React Native plays the first that runs; absent: the document as it is. */
-    plan?: PxUnitPlan;
-}
-
-/** Playable-but-empty tracks, so a failed compile still satisfies every hook
- *  below it — React forbids skipping hooks on an error path. */
-const EMPTY_TRACKS: PxCompiledTracks = {
-    duration: 1, iterations: 1, direction: PxPlaybackDirection.normal, delay: 0,
-    fill: 'forwards', resetOnFinish: false, stepMs: 1, sampleCount: 2, elements: [],
-};
-
-// @px-importance important
-/**
- * Materializes + compiles a document. Extracted from the component so the
- * whole thing sits behind one try/catch, and so it can be tested directly.
- */
-function compileDocument(doc: PxDocument, overrides: ConfigOverrides, pinPoseFill: boolean, diag: PxDiagnostics, run?: PxRunLists): Compiled {
-    // Migrate + check ONCE — the same `checked` stage and reporting as the web player's entry.
-    const onProblems = (problems: Parameters<typeof reportDocumentProblems>[0]) => reportDocumentProblems(problems, diag);
-    doc = prepareDocument(doc, { stage: PxDocStage.checked, onProblems });
-    // §6: per-key transform channels still play (old migrated files), but are named as deprecated
-    for (const w of validateDeprecatedTransformChannels(doc)) diag.warn(PxDiagnosticKind.document, PxDiagnosticCode.deprecatedTransformChannel, w);
-    // The whole-document boundary diagnostic — see the note in the web player's entry; through the channel.
-    reportDocumentDiagnostics(doc, '[SvgAnimationPlayer]', diag);
-
-    // The per-instance override, applied to the WIRE document BEFORE anything reads the
-    // config — `materializeAllInTree` samples motion paths against `duration`, so a later
-    // patch would be read by none of the pipeline. Same call, same rules, on every surface.
-    const overridden = applyPlaybackOverride(doc, overrides);
-    for (const w of overridden.warnings) diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.timelineOverrideIgnored, w);
-    doc = overridden.doc;
-
-    // §10 / D5: in the play tier's ONE-SHOT world the pose contract beats the file's rest poses — pin
-    // both sides (the first frame before, the last frame after), so the held poses are the same on
-    // every file (a `whenFinished: jumpToStart` document would otherwise revert to its static attrs).
-    if (pinPoseFill && resolvePlaybackWorld((getAnimatorConfig(doc) || {}).iterations) === PxPlaybackWorld.oneShot) {
-        doc = applyAnimatorConfig(doc, { timeline: { whenIdle: PxWhenIdle.firstFrame, whenFinished: PxWhenFinished.hold } }).doc;
-    }
-
-    // `native` = the FULLY-FLATTENED materialization: effects + loops +
-    // sampled motion paths + animated `<use>` inlined into real `<g>`
-    // clones + orphaned defs pruned. That last part is why RN must not use
-    // the `js` flavor: the frame loop keeps `<use href="#animatedTarget">`
-    // live references, which only work because the DOM propagates
-    // attribute writes through `<use>` shadow trees. react-native-svg has
-    // no such live propagation, so an animated `<use>` would render frozen.
-    // Through the shared staged pipeline: version-migrated → resolved → plain.
-    let prepared: PxDocument = prepareDocument(doc, { engine: PxTimelineEngine.native, onProblems });   // only the override's own values can still need repair
-
-    // Sidestep a react-native-svg NATIVE crash (see PxRnSafety). Guarded on
-    // the platform because the DOM renders this case correctly and the web
-    // document must stay exactly as the core pipeline produced it.
-    // It edits textPath targets only — the animator config is untouched, so the stamp carries over.
-    if (NATIVE_SVG_VIEWS) {
-        prepared = carryPrep(prepared, openClosedTextPathTargets(prepared as PxNode) as PxDocument);
-    }
-
-    prepared = prepareDocument(prepared, { engine: PxTimelineEngine.native, freshIds: true });
-    const tracks = compileTracks(prepared, { native: NATIVE_SVG_VIEWS });
-    // streams (1.54): React Native plays ONE — the first that runs; the others are named once
-    for (const unknown of unknownRunNames(prepared, run)) diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.runListNameUnknown, unknown.list, unknown.name);
-    const plan = planUnits(prepared, run);
-    if (plan && plan.units.length > 1) diag.warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, plan.units.slice(1).map(u => u.stream ?? flowNameOfUnit(plan, u)));
-    return plan && plan.units.length ? { doc: prepared, tracks, error: null, plan } : { doc: prepared, tracks, error: null };
-}
-
-/** The current step's document and tracks of a planned document's first flow (2026-11-22) — what React Native plays. */
-function compileStep(compiled: Compiled, stepIndex: number): Compiled {
-    const { plan, doc } = compiled;
-    if (!plan || !doc) return compiled;
-    const step = Math.min(Math.max(stepIndex, 0), plan.units[0].steps.length - 1);
-    const stepDoc = stepDocumentOf(doc, plan, 0, step, attributeOwnersOf(doc, plan));
-    return { doc: stepDoc, tracks: compileTracks(stepDoc, { native: NATIVE_SVG_VIEWS }), error: null, plan };
+/** Where the picture is, kept on the UI thread: ms of the WHOLE playback, moved by one linear animation. JavaScript tells it to jump or to
+ *  move on and never reads it back — a read would wait for that thread, and right after a write give the old value. */
+function useMotion(): { readonly run: SharedValue<number>; readonly motion: PxRnMotion } {
+    const run = useSharedValue(REST_MS);
+    const motion = useMemo((): PxRnMotion => {
+        /** Counts what `run` is told: only the last movement's end is an arrival. */
+        let told = 0;
+        let arrive: (() => void) | undefined;
+        const arrived = (move: number): void => {
+            if (move !== told) return;
+            const then = arrive;
+            arrive = undefined;
+            then?.();
+        };
+        return {
+            place: ms => {
+                told++;
+                run.value = ms;
+            },
+            hold: () => {
+                told++;
+                cancelAnimation(run);
+            },
+            moveTo: (target, speed, waitMs, onArrive) => {
+                const move = ++told;
+                arrive = onArrive;
+                // set up on the UI thread, which knows where the picture stands
+                runOnUI(() => {
+                    'worklet';
+                    cancelAnimation(run);     // else a timing to the same target goes on with the old one's start
+                    // played whatever the phone's Reduce Motion says, as on the web: skipped, it would jump to its last frame
+                    const animation = withTiming(target, { duration: Math.abs(target - run.value) / speed, easing: Easing.linear, reduceMotion: ReduceMotion.Never }, (finished?: boolean) => {
+                        'worklet';
+                        if (finished) runOnJS(arrived)(move);
+                    });
+                    run.value = waitMs > 0 ? withDelay(waitMs, animation, ReduceMotion.Never) : animation;
+                })();
+            },
+        };
+    }, [run]);
+    return { run, motion };
 }
 
 
@@ -319,26 +288,27 @@ function compileStep(compiled: Compiled, stepIndex: number): Compiled {
  * played back natively: a single reanimated value — the time of the whole
  * playback, moved by one linear `withTiming` on the UI thread — with per-element worklets
  * indexing the precompiled tracks. No JS-thread frame loop.
+ *
+ * The component only draws and measures; what plays, and why, is `createRnPlayer`'s — one player per document.
  * @public
  */
 export function SvgAnimationPlayer({
     document: doc, timelineOptions,
-    showAsStatic, showAtProgress, showAtTime, playback, disableActions, actions, playerRef, variables, variant, onVariableChange, flow, timelines,
-    onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onDestroy, onError, fallback, onWarning, suppressWarnings, suppressErrors,
+    showAsStatic, showAtProgress, showAtTime, playback, disableActions, actions, playerRef, variables, variant, onVariableChange, flowSteps, flow, timelines,
+    onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onFlowStepChange, onDestroy, onError, fallback, onWarning, suppressWarnings, suppressErrors,
 }: SvgAnimationPlayerProps): ReactElement | null {
-
-    // -- Compile the document (once per doc/override change) ------------------
 
     // The override props are objects: a fresh literal every render would otherwise recompile the
     // whole document (materialize + compile tracks), which is the expensive path. Key on their
     // CONTENT instead — the override is small, the document is not.
-    const overrideKey = JSON.stringify([timelineOptions ?? null, actions ?? null, flow ?? null, timelines ?? null]);
+    const overrideKey = JSON.stringify([timelineOptions ?? null, actions ?? null]);
+    const runKey = JSON.stringify([flow ?? null, timelines ?? null]);
+    const flowStepsKey = JSON.stringify(flowSteps ?? null);
 
     // A re-created `doc` with the same content keeps the compiled tracks (core `deepEquals`, as in React and Vue).
     const docRef = useRef(doc);
     if (docRef.current !== doc && !deepEquals(docRef.current, doc)) docRef.current = doc;
     const stableDoc = docRef.current;
-
 
     /**
      * The diagnostics channel, built from the CURRENT props each time (API review §5).
@@ -346,24 +316,20 @@ export function SvgAnimationPlayer({
      * be a function, so the channel would believe a handler exists and the console fallback
      * would never fire for anyone who passed nothing.
      *
-     * The handle, the worklet's finish callback and the unmount cleanup outlive the render that
-     * built them, so callbacks and diagnostics are read through `latest` — refreshed every render
-     * (as React's `callbacksRef`) — never the props they closed over.
+     * The player and the handle outlive the render that built them, so callbacks and diagnostics are read
+     * through `latest` — refreshed every render (as React's `callbacksRef`) — never the props they closed over.
      */
-    const latest = useRef({ onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onDestroy, onWarning, onError, suppressWarnings, suppressErrors });
-    latest.current = { onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onDestroy, onWarning, onError, suppressWarnings, suppressErrors };
+    const latest = useRef<PxAnimationPlayerCallbacks>({});
+    latest.current = { onReady, onPlaybackStart, onPlaybackStop, onPlaybackPause, onPlaybackResume, onPlaybackFinish, onFlowStepChange, onDestroy, onWarning, onError, suppressWarnings, suppressErrors };
     const makeDiag = (): PxDiagnostics => createDiagnostics(latest.current, '[SvgAnimationPlayer]');
 
     // ONE control-mode rule, decided in core and shared with React and Vue (API review §1/§7) —
     // resolved BEFORE compilation, because the play tier's pose contract pins `fillMode` there.
     const { mode: compMode, warnings: modeWarnings } =
         resolveControlMode({ showAsStatic, showAtProgress, showAtTime, playback, disableActions, actions });
-    /** The file's entries (or the `actions` list given) are wired — load, tap, the visibility gate — only in the
-     *  default mode; every other mode leaves them to its own driver. */
-    const triggersDrive = !controlModeTakesOverTrigger(compMode);
 
     // The variables (docs/library/variables.md): one runtime per document; a change compiles the document again with
-    // the new values on the next frame — the playback keeps running (accepted limit on React Native: a recompile,
+    // the new values on the next frame — the playback goes on (accepted limit on React Native: a recompile,
     // where the web writes only the bound attributes). The player's own variables are not provided here yet.
     const runtime = useMemo(
         () => new PxVariablesRuntime(toPxDocument(stableDoc), { variables, variant }, makeDiag()),
@@ -372,19 +338,6 @@ export function SvgAnimationPlayer({
     // the prop holds the names it gives — the file's own `variable.set` asks the app through `onVariableChange` (1.49)
     runtime.holdNames(Object.keys(variables ?? {}));
     runtime.setChangeListener(onVariableChange);
-    const [variablesVersion, setVariablesVersion] = useState(0);
-    useEffect(() => {
-        let pending = false;
-        return runtime.attach(() => {
-            if (pending) return;
-            pending = true;
-            requestAnimationFrame(() => {
-                pending = false;
-                const changes = runtime.takeChanges();
-                if (changes.names.size || changes.structural) setVariablesVersion(v => v + 1);
-            });
-        });
-    }, [runtime]);
     const appliedVariables = useRef<{ runtime: PxVariablesRuntime; values: SvgAnimationPlayerProps['variables']; variant: string | null } | null>(null);
     useEffect(() => {
         const prev = appliedVariables.current;
@@ -393,279 +346,57 @@ export function SvgAnimationPlayer({
         if (prev.variant !== (variant ?? null)) runtime.api.setVariant(variant ?? null);
         applyVariablesProp(runtime.api, prev.values, variables);
     });
-    /** One animator instance: a new document, override or mode — NOT a variable change, which only recompiles. */
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the token stands for the instance's inputs
-    const instance = useMemo(() => ({}), [stableDoc, overrideKey, compMode]);
 
-    const whole = useMemo((): Compiled => {
-        try {
-            return compileDocument(
-                runtime.resolvedDocument(false),
-                { timelineOptions, actions },
-                compMode === PxControlMode.playback,
-                makeDiag(),
-                { flow, timelines },
-            );
-        } catch (e) {
-            // A malformed document must not take the host screen down with it. This instance
-            // will not play — an ERROR, reported once, here (review §25.1).
-            const error = e instanceof Error ? e : new Error(String(e));
-            makeDiag().error(PxDiagnosticKind.internal, PxDiagnosticCode.rnCompileFailed, error);
-            return { doc: null, tracks: EMPTY_TRACKS, error };
-        }
-        // `timelineOptions` / `actions` are object props, so a fresh literal each render would recompile the whole
-        // document. Key on their CONTENT — the override is small, unlike the document.
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- `overrideKey` stands for `timelineOptions` and `actions`; `makeDiag` is rebuilt per render on purpose (above)
-    }, [runtime, overrideKey, compMode, variablesVersion]);
+    // -- The player -----------------------------------------------------------
 
-    // Flows (2026-11-22): the first flow's current step — its own document and tracks; a new document starts at its first step
-    const actionsHeard = useMemo(() => {
-        const { doc, plan } = whole;
-        // what the file's actions do to the stream that plays, as the web wires them — a step's own document names none
-        return doc ? getAnimatorConfig(plan ? unitConfigOf(doc, plan.units[0], plan) : doc)?.flatActions : undefined;
-    }, [whole]);
-    const switchSteps = useMemo(() => (whole.plan ? switchStepsOf(whole.plan.units[0], whole.plan, (whole.doc ? getAnimatorConfig(whole.doc)?.flatActions : undefined) ?? []) : []), [whole]);
-    /** The flow's Entry step — where it begins, and where `flow.nextOrEntry` goes past the last (1.43). */
-    const entryStep = Math.max(0, switchSteps.findIndex(s => s.initial));
-    const [step, setStep] = useState<{ of: Compiled; index: number } | null>(null);
-    const stepIndex = step?.of === whole ? step.index : entryStep;
-    const compiled = useMemo(() => compileStep(whole, stepIndex), [whole, stepIndex]);
-    // `show` (1.31; pointers 1.35): what holds now — the first unit's current step and the material it plays (React Native
-    // plays the first unit only)
-    const currentFlowSteps = useMemo((): PxShowNow => {
-        const plan = whole.plan;
-        const at = plan ? plan.units[0].steps[Math.min(Math.max(stepIndex, 0), plan.units[0].steps.length - 1)]?.id : undefined;
-        if (!plan || at === undefined) return { steps: new Set(), materials: new Set() };
-        return showNowOf(plan, [[at]]);
-    }, [whole, stepIndex]);
-    /** A step was entered by the flow: its playback starts once its tracks are in place. */
-    const startOnEnter = useRef(false);
-    /** The step playing, asked for again (2026-12-05): its playback from its start — set once the player is made. */
-    const replayStep = useRef<(() => void) | null>(null);
-    /** False when there is no such step. */
-    const goToStep = (index: number): boolean => {
-        if (index < 0 || index >= switchSteps.length) return false;
-        if (index === stepIndex) { replayStep.current?.(); return true; }
-        startOnEnter.current = true;
-        setStep({ of: whole, index });
-        return true;
-    };
-    /** A move of the flow by its action — past an end: nothing for `next` / `previous`; the Entry step for `nextOrEntry`, the
-     *  last for `previousOrLast` (1.43). */
-    const moveStep = (action: PxFlowAction): boolean => {
-        const move = flowStepMoveOf(action);
-        const to = move ? flowStepIndexAfter(stepIndex, switchSteps.length, move, entryStep) : undefined;
-        return to !== undefined && goToStep(to);
-    };
+    const { run, motion } = useMotion();
+    /** The component's own view — measured while the visibility gate is on. */
+    const viewRef = useRef<View | null>(null);
 
-    const tracks: PxCompiledTracks = compiled.tracks;
-    // How far a seek may go: unbounded when endless (review §3).
-    const seekCeiling = seekCeilingMs(tracks.duration, tracks.iterations);
+    /** One per document, override and mode — a render, a variable's change or another `flow` keeps it. */
+    const player = useMemo(() => createRnPlayer({
+        runtime,
+        compile: lists => compileDocument(runtime.resolvedDocument(false), {
+            overrides: { timelineOptions, actions }, mode: compMode, run: lists, native: NATIVE_SVG_VIEWS, diag: makeDiag(),
+        }),
+        run: { flow, timelines },
+        flowSteps,
+        isStatic: compMode === PxControlMode.static,
+        native: NATIVE_SVG_VIEWS,
+        motion,
+        meter: screenVisibilityMeter(() => viewRef.current),
+        callbacks: () => latest.current,
+        diag: makeDiag,
+        raf: cb => { requestAnimationFrame(cb); },
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `overrideKey` stands for `timelineOptions` and `actions`; the callbacks are read through `latest`; `flow`, `timelines` and `flowSteps` travel by the effects below
+    }), [runtime, overrideKey, compMode, motion]);
 
-    // The time as JavaScript reads it. The picture's own time (`run` below) lives on the UI thread: a read of it from here
-    // would wait for that thread, and right after a write give the old value. See `createRunClock`.
-    const runClock = useMemo(() => createRunClock(seekCeiling), [seekCeiling]);
-
-    // -- Playback state -------------------------------------------------------
-
-    // ms of the WHOLE playback, moved by one linear animation — a pause, a seek or a turn starts another from any place.
-    // Written at a jump (rest, seek, end), else it moves on from where it stands; JavaScript never reads it back.
-    const run = useSharedValue(0);
-    const { duration } = tracks;
-    const evenBack = isReversedIteration(0, tracks.direction);
-    const oddBack = isReversedIteration(1, tracks.direction);
-    /** The frame `run` shows, ms within ONE iteration — all that the elements' worklets ever see. */
-    const progress = useDerivedValue(() => frameOfRun(run.value, duration, evenBack, oddBack));
-    /** Counts the movements of `run`: only the last one's end is an end of the playback. */
-    const moveRef = useRef(0);
-    const playingRef = useRef(false);
-    const rateRef = useRef(1);
-    /** It stands at rest: the next start waits the whole delay — not after a pause or a seek. */
-    const delayDueRef = useRef(true);
-
-    /** True when the current rate plays the timeline backwards. */
-    const reversePlayback = () => rateRef.current < 0;
-
-    /** Whether the picture stays at the end it reached — else it goes back to the start (`resetOnFinish`, no forwards fill). */
-    const holdsEnd = !tracks.resetOnFinish && tracks.fill !== 'none' && tracks.fill !== 'backwards';
-
-    /** The player's one executor (D5) — attached by `composeApiExtras` below; the natural end goes to it. */
-    let executor: PxPlayExecutor | undefined;
-
-    const notifyFinish = (move: number) => {
-        if (move !== moveRef.current) return;     // the end of a movement another one has replaced meanwhile
-        playingRef.current = false;
-        const endMs = reversePlayback() ? 0 : Number.isFinite(seekCeiling) ? seekCeiling : tracks.duration;
-        runClock.seek(endMs);
-        runClock.stop();
-        placeAt(holdsEnd ? endMs : 0);
-        // a step that goes on at its end (2026-11-22): the flow's — no finish is told. Its ways on, in the file's order: the first
-        // whose `when.condition` holds, read off the variables now (2026-12-04: branches at a step's end); none — it stays
-        // — a stop's way back to the start is no end of the step
-        const end = executor?.state() === PxPlaybackState.returning ? undefined : switchSteps[stepIndex]?.ends.find(e => e.condition === undefined || isConditionTrue(e.condition, name => runtime.valueOf(name)));
-        const then = end?.then;
-        // a `flow.next` / `flow.previous` past an end of the flow (1.30): it stays, finished as usual
-        const to = !then ? undefined : 'flowStep' in then ? switchSteps.findIndex(s => s.id === then.flowStep)
-            : flowStepIndexAfter(stepIndex, switchSteps.length, then.move, entryStep);
-        if (to !== undefined) {
-            goToStep(to);
-            return;
-        }
-        executor?.onNaturalFinish();              // the executor tells `onPlaybackFinish`, then `whenFinished`
-    };
-
-    /** The picture moves on from where it stands — to the end, or back to the start. Set up on the UI thread, which knows the place. */
-    const moveOn = () => {
-        playingRef.current = true;
-        const speed = Math.abs(rateRef.current) || 1;
-        const backwards = reversePlayback();
-        const target = backwards ? 0 : Number.isFinite(seekCeiling) ? seekCeiling : endlessRunMs(tracks.duration);
-        const waitMs = backwards ? 0 : runClock.waitLeft() / speed;   // what is left of the delay — a way back has none
-        const move = ++moveRef.current;
-        runOnUI(() => {
-            'worklet';
-            cancelAnimation(run);     // else a timing to the same target goes on with the old one's start
-            const animation = withTiming(target, { duration: Math.abs(target - run.value) / speed, easing: Easing.linear }, (finished?: boolean) => {
-                'worklet';
-                if (finished) runOnJS(notifyFinish)(move);
-            });
-            run.value = waitMs > 0 ? withDelay(waitMs, animation) : animation;
-        })();
-    };
-
-    /** The picture at `ms` of the whole playback; whatever moved it is over. */
-    const placeAt = (ms: number) => {
-        moveRef.current++;
-        run.value = ms;
-    };
-
-    /** At rest, at the start — nothing is left of a wait or of the way so far. */
-    const toRest = () => {
-        placeAt(0);
-        playingRef.current = false;
-        runClock.seek(0);
-        runClock.stop();
-        delayDueRef.current = true;
-    };
-
-    // the engine's primitives — `composeApiExtras` builds the public `playback` on top
-    const api: PxPlayTarget = {
-        isPlaying: () => playingRef.current,
-        play: () => {
-            // a play at the end begins again, from rest; a run backwards from the start begins at the end (as WAAPI's `play()`)
-            const finite = Number.isFinite(seekCeiling);
-            if (!reversePlayback()) { if (finite && runClock.now() >= seekCeiling) toRest(); }
-            else if (finite && !runClock.waitLeft()) {
-                if (runClock.now() <= 0) runClock.seek(seekCeiling);
-                // the way back begins at the last frame, also where the finish did not hold it
-                if (runClock.now() >= seekCeiling) placeAt(seekCeiling);
-            }
-            // from rest the delay is waited first; a run backwards has none
-            const waits = delayDueRef.current && !reversePlayback() && tracks.delay > 0;
-            delayDueRef.current = false;
-            runClock.start(rateRef.current, waits ? -tracks.delay : undefined);
-            moveOn();
-        },
-        pause: () => {
-            moveRef.current++;
-            cancelAnimation(run);
-            playingRef.current = false;
-            runClock.stop();
-        },
-        jumpToStart: toRest,
-        getPlaybackSpeed: () => rateRef.current,
-        setPlaybackSpeed: (rate: number) => {
-            if (!isValidPlaybackRate(rate)) {
-                makeDiag().warn(PxDiagnosticKind.usage, PxDiagnosticCode.rateRejected);
-                return;
-            }
-            rateRef.current = rate;
-            if (playingRef.current) {
-                runClock.start(rate);   // resume from the current time at the new rate
-                moveOn();
-            }
-        },
-
-        // The engine's one clock: ms from the start of the WHOLE playback (review §3); the per-iteration reads are
-        // composed on top (`composeApiExtras`).
-        getTotalTime: () => runClock.now(),
-
-        setTotalTime: (t: number) => {
-            delayDueRef.current = false;
-            const at = clampSeekMs(t, seekCeiling);
-            runClock.seek(at);
-            placeAt(at);
-            // a seek while it plays goes on from there
-            if (playingRef.current) moveOn(); else runClock.stop();
-        },
-
-    };
-    // `playback` (the buttons, the seeks, the reads) — the one shared rule (review §10, D5), same composer as the web
-    // engines; the play keys come off the compiled document's runtime view; the playback events are the executor's.
-    const view = compiled.doc ? getAnimatorConfig(compiled.doc) : undefined;
-    const playbackListeners = {
-        onPlaybackStart: () => latest.current.onPlaybackStart?.(),
-        onPlaybackStop: () => latest.current.onPlaybackStop?.(),
-        onPlaybackPause: () => latest.current.onPlaybackPause?.(),
-        onPlaybackResume: () => latest.current.onPlaybackResume?.(),
-        onPlaybackFinish: () => latest.current.onPlaybackFinish?.(),
-    };
-    const player = composeApiExtras(api, { ...view, playbackListeners, duration: tracks.duration, iterations: tracks.iterations === Infinity ? 'infinite' : tracks.iterations }, (cb) => { requestAnimationFrame(cb); });
-    executor = player.playExecutor;
-    /** A step the flow goes to plays from its start at once: only the stream's own start waits the delay. */
-    const playEntered = () => {
-        toRest();                                             // the step before stands where it ended
-        player.timeline.start();
-        if (runClock.waitLeft() > 0) api.setTotalTime(0);     // a seek drops the wait
-    };
-    replayStep.current = playEntered;
-    // the flow's controls (2026-11-22): one flow; a change is a cut (no `transition` on React Native)
-    if (switchSteps.length) {
-        const moves: PxFlowControls = {
-            next: () => { moveStep(PxFlowAction.next); },
-            previous: () => { moveStep(PxFlowAction.previous); },
-            nextOrEntry: () => { moveStep(PxFlowAction.nextOrEntry); },
-            previousOrLast: () => { moveStep(PxFlowAction.previousOrLast); },
-            // the page says a step's name; the flow's steps are known by their keys (1.35)
-            goTo: name => { goToStep(switchSteps.findIndex(s => flowStepOfKey(s.id)?.step === name)); },
-            get: () => flowStepOfKey(switchSteps[stepIndex].id)?.step,
-            getAll: () => switchSteps.map(s => flowStepOfKey(s.id)?.step).filter((n): n is string => n !== undefined),
-        };
-        // the one stream it plays (1.54): the flow's buttons and moves are that stream's
-        const { start, play, stop, pause, resume } = player.timeline;
-        const stream: PxStreamHandle = { start, play, stop, pause, resume, ...moves };
-        const name = whole.plan?.units[0].stream;
-        player.flow = { ...stream, getStream: wanted => wanted === undefined || wanted === name ? stream : undefined, getStreams: () => name !== undefined ? [name] : [] };
-    }
-    // a negative delay skips ahead, at the first start only: it stands there from the beginning
+    const content = useSyncExternalStore(player.subscribe, player.getContent);
+    const { tracks } = content;
+    // in this order: what is drawn is known to the player before it starts
+    useEffect(() => { player.drawn(content); }, [player, content]);
+    /** Counts the player's starts — what a control prop has applied belongs to one (a new player, a strict-mode remount). */
+    const starts = useRef(0);
     useEffect(() => {
-        if (tracks.delay < 0) api.setTotalTime(-tracks.delay);
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per instance
-    }, [instance]);
+        starts.current++;
+        return player.attach();
+    }, [player]);
 
-    // a step the flow entered plays from its start, once its tracks are in place
+    const given = useRef({ player, runKey, flowStepsKey });
     useEffect(() => {
-        if (!startOnEnter.current) return;
-        startOnEnter.current = false;
-        playEntered();
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per entered step
-    }, [compiled]);
-
-    // `onReady` (review §14): the animator exists and the tree is rendered — once per compiled
-    // instance, asynchronously like the web player fires it.
-    useEffect(() => {
-        if (!compiled.error) queueMicrotask(() => latest.current.onReady?.());
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per instance: a variable's recompile is not a new animator
-    }, [instance]);
-
-    /** The last APPLIED declarative props, per compiled animator (§10). */
-    const prevPlaybackRef = useRef<{ instance: object; props: PxDeclarativeProps } | null>(null);
+        const before = given.current;
+        given.current = { player, runKey, flowStepsKey };
+        if (before.player !== player) return;   // made with these props
+        if (before.runKey !== runKey) player.setRun({ flow, timelines });
+        if (before.flowStepsKey !== flowStepsKey) player.holdSteps(flowSteps);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- the keys stand for the props, by value
+    }, [player, runKey, flowStepsKey]);
 
     // The ref is an ambient CAPABILITY, never a mode (§10) — but a WRITE call landing while a
     // declarative driver owns playback is the actual collision: warn (PX1503) and apply. Under `showAsStatic` a write is
     // ignored with a warning (PX1506), as on the web.
     useImperativeHandle(playerRef, () => {
-        const write = (call: string, run: () => void): void => {
+        const write = (call: string, press: () => void): void => {
             if (compMode === PxControlMode.static) {
                 makeDiag().warn(PxDiagnosticKind.usage, PxDiagnosticCode.showAsStaticIgnoresCall, call);
                 return;
@@ -673,36 +404,23 @@ export function SvgAnimationPlayer({
             if (compMode === PxControlMode.playback || compMode === PxControlMode.fixedTime) {
                 makeDiag().warn(PxDiagnosticKind.usage, PxDiagnosticCode.imperativeOverDeclarative, call);
             }
-            run();
+            press();
         };
         // ONE forwarder for every wrapper (core `forwardPlaybackControls`); a write warns first when a driver prop owns playback
         return {
-            timeline: forwardPlaybackControls(() => player.timeline, (call, run) => write(call, () => run(player.timeline))),
-            flow: forwardFlowControls(() => player.flow, (call, run) => write(call, () => run(player.flow))),
-            // React Native plays the first stream of the flow only (2026-11-20; 1.35: no play requests, no other flow or timeline to find)
-            getFlow: (name?: string): PxFlowHandle | undefined => name === undefined || name === whole.plan?.units[0]?.flow ? player.flow : undefined,
+            timeline: forwardPlaybackControls(() => player.timeline, (call, press) => write(call, () => press(player.timeline))),
+            flow: forwardFlowControls(() => player.flow, (call, press) => write(call, () => press(player.flow))),
+            getFlow: (name?: string) => player.getFlow(name),
+            // React Native plays the first stream of the flow only (2026-11-20; 1.35: no play requests, no other timeline to find)
             getTimeline: (): PxTimelineHandle | undefined => undefined,
             playFlow: (name: string) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, [name]); },
             playTimelines: (names: Array<string>) => { makeDiag().warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, names); },
             variables: runtime.api,
         };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- `api` / `makeDiag` read callbacks and diagnostics through `latest`; the rest changes only with `compiled`
-    }, [compiled, compMode, runtime]);
+         
+    }, [player, compMode, runtime]);
 
     // -- Declarative control --------------------------------------------------
-
-    // The EFFECTIVE entries and gate, read back off the COMPILED document's runtime view — so they
-    // already reflect the `timelineOptions` override and an `actions` list given, all applied before
-    // compilation. Resolved through core's one table, so a document means the same here as on the
-    // web: no `whenOutOfView` = 'pause'.
-    const trigger = resolveTriggers(actionsHeard, switchSteps.map(s => s.id));
-    const gate = resolveGate(view);
-    const whenFinished = resolveActions(view).whenFinished;
-    /** What a `load` presses — a start, a play, or nothing. */
-    const loadPress = trigger.startPlayback.includes(PxTriggerEvent.load) ? () => player.timeline.start()
-        : trigger.playPlayback.includes(PxTriggerEvent.load) ? () => player.timeline.play() : undefined;
-    /** Whether visibility governs this document. `continue` means "run wherever it is". */
-    const gated = gate.outOfView !== PxOutOfViewBehavior.continue;
 
     useEffect(() => {
         const diag = makeDiag();
@@ -710,87 +428,37 @@ export function SvgAnimationPlayer({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [modeWarnings.join('|')]);
 
+    // The `playback` prop — ONE shared rule (§10, `resolveDeclarativePlayback` in core, same as React and Vue): the lever's
+    // position — off · on · paused — and a change between two positions is one or two of the four buttons. HOW each step
+    // moves is the timeline's `actions`, performed by the executor behind the buttons. A player just started applies the
+    // position from scratch.
+    const applied = useRef<{ start: number; props: PxDeclarativeProps } | null>(null);
     useEffect(() => {
-        if (compMode === PxControlMode.fixedTime) {
-            // the frame to show — `showAtTime` ms inside the iteration, `showAtProgress` counted in iterations (1.26); the
-            // seek rule holds it, paused there
-            if (showAtTime !== undefined) player.timeline.setCurrentTime(showAtTime);
-            else player.timeline.setCurrentProgress(showAtProgress ?? 0);
-            return;
-        }
+        const position: PxDeclarativeProps = { playback };
         if (compMode === PxControlMode.playback) {
-            // ONE shared rule (§10, `resolveDeclarativePlayback` in core — same as React and
-            // Vue): the lever's position — off · on · paused — and a change between two positions is one
-            // or two of the four buttons. HOW each step moves is the timeline's `actions`, performed by the
-            // executor behind the buttons. A new `compiled` is a new animator — the carried-over props then
-            // apply from scratch (mount semantics: no animation).
-            const world = resolvePlaybackWorld(tracks.iterations === Infinity ? 'infinite' : tracks.iterations);
-            const prev = prevPlaybackRef.current?.instance === instance ? prevPlaybackRef.current.props : undefined;
-            const position: PxDeclarativeProps = { playback };
-            const { actions } = resolveDeclarativePlayback({ world, prev, next: position });
-            prevPlaybackRef.current = { instance, props: position };
-            for (const action of actions) applyDeclarativeAction(player.timeline, action);
-            return;
+            const prev = applied.current?.start === starts.current ? applied.current.props : undefined;
+            for (const action of resolveDeclarativePlayback({ world: player.world, prev, next: position }).actions) applyDeclarativeAction(player.timeline, action);
         }
-        // a listed `click` starts from its own handler below, and a GATED document starts from the
-        // visibility poll — calling timeline.start() here as well would defeat the gate.
-        if (triggersDrive && loadPress && !gated) loadPress();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [instance, compMode, playback, showAtProgress, showAtTime]);
+        applied.current = { start: starts.current, props: position };
+    }, [player, compMode, playback]);
 
-    // THE VISIBILITY GATE — permission to run, whatever started the animation, exactly as on the
-    // web (`PxVisibilityGate`). React Native has no IntersectionObserver, so visibility is sampled
-    // by measuring the view against the window box. The poll is cheap (a native measure every
-    // 200ms) and only runs while the gate is active, which a `continue` out-of-view behavior turns off.
-    const scrollRef = useRef<View | null>(null);
-    const inViewRef = useRef(false);
+    // The frame to show — `showAtTime` ms inside the iteration, `showAtProgress` counted in iterations (1.26); the
+    // seek rule holds it, paused there
     useEffect(() => {
-        if (!triggersDrive || !gated) return;
-        const threshold = gate.inViewThreshold;
-        inViewRef.current = false;
-        /** A `load` press is owed until the first entry; after that the executor undoes what leaving did. */
-        let pendingRun = loadPress;
-
-        const check = () => {
-            const node = scrollRef.current;
-            if (!node) return;
-            node.measureInWindow((_x, y, _w, h) => {
-                if (!h) return;
-                const screen = Dimensions.get('window').height;
-                const visible = Math.max(0, Math.min(y + h, screen) - Math.max(y, 0));
-                const ratio = visible / h;
-                const isIn = ratio > 0 && ratio >= threshold;
-                if (isIn === inViewRef.current) return;
-                inViewRef.current = isIn;
-                // as the web gate: leaving and returning press the executor's real buttons (1.26)
-                if (isIn) {
-                    const run = pendingRun;
-                    pendingRun = undefined;
-                    if (run) run();
-                    else player.playExecutor.returnToView();
-                } else {
-                    player.playExecutor.leaveView(gate.outOfView);   // 'continue' never reaches here — the poll does not run
-                }
-            });
-        };
-
-        check();
-        const id = setInterval(check, 200);
-        return () => clearInterval(id);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [instance, triggersDrive, gated, gate.outOfView]);
-
-    // Stop cleanly on unmount / doc swap — and say so, the way the web's destroy() does (§18):
-    // both are "the animator was thrown away", so `onDestroy` fires.
-    useEffect(() => {
-        return () => {
-            toRest();   // the next document starts at its own start, its delay whole
-            latest.current.onDestroy?.();
-        };
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- once per instance: a variable's recompile keeps the playback running
-    }, [instance]);
+        if (compMode !== PxControlMode.fixedTime) return;
+        if (showAtTime !== undefined) player.timeline.setCurrentTime(showAtTime);
+        else player.timeline.setCurrentProgress(showAtProgress ?? 0);
+    }, [player, compMode, showAtProgress, showAtTime]);
 
     // -- Render ---------------------------------------------------------------
+
+    const { duration } = tracks;
+    const evenBack = isReversedIteration(0, tracks.direction);
+    const oddBack = isReversedIteration(1, tracks.direction);
+    // `whenIdle: static` — no backwards fill: at rest, and through the delay, the picture is as drawn
+    const restsDrawn = tracks.fill === 'none' || tracks.fill === 'forwards';
+    /** The frame `run` shows, ms within ONE iteration — all that the elements' worklets ever see. */
+    const progress = useDerivedValue(() => frameOfRun(run.value, duration, evenBack, oddBack, restsDrawn));
 
     const trackById = useMemo(() => {
         const map = new Map<string, PxElementTracks>();
@@ -803,17 +471,17 @@ export function SvgAnimationPlayer({
     const root = useMemo(() => {
         warningsRef.current = [];
         renderErrorRef.current = null;
-        if (!compiled.doc) return null;
+        if (!content.doc) return null;
 
         const renderOpts: RenderRnNodeOptions = {
             warnings: warningsRef.current,
-            defs: getDefinitions(compiled.doc),
-            currentFlowSteps,
+            defs: getDefinitions(content.doc),
+            currentFlowSteps: content.show,
         };
         try {
             // `showAsStatic`: the picture as drawn — the static tree, no animated element at all
-            if (compMode === PxControlMode.static) return renderRnNode(compiled.doc as PxNode, renderOpts);
-            return renderRnNode(compiled.doc as PxNode, {
+            if (compMode === PxControlMode.static) return renderRnNode(content.doc as PxNode, renderOpts);
+            return renderRnNode(content.doc as PxNode, {
                 ...renderOpts,
                 decorate: (node, Component, staticProps, children, key) => {
                     // An animated definition subtree (gradient / its stops) cannot be
@@ -860,7 +528,7 @@ export function SvgAnimationPlayer({
             return null;
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [compiled, trackById, compMode, currentFlowSteps]);
+    }, [content, trackById, compMode]);
 
     useEffect(() => {
         const diag = makeDiag();
@@ -871,48 +539,34 @@ export function SvgAnimationPlayer({
 
     // A compile/render failure was reported where it was caught (once, as an error); here it
     // only decides what to show.
-    const failure = compiled.error ?? renderErrorRef.current;
+    const failure = content.error ?? renderErrorRef.current;
     if (failure) return fallback ? fallback(failure) : null;
 
-    // A listed `click` — the touch analogue of the web player's click event, read by the same state
-    // rule (core's `triggerActionFor`): the editor's click toggle taps to play and taps again to pause.
-    // Hover has no touch equivalent, so `hoverIn` / `hoverOut` are left to the host app.
-    let content: ReactElement | null = root;
-
-    if (triggersDrive && triggerListsEvent(trigger, PxTriggerEvent.click) && root) {
-        content = (
+    // An entry on a `click`, `pointerDown` or `pointerUp` of the whole picture is heard as a touch of it, read by the same rule as on
+    // the web (core's action rule). Hover has no touch equivalent: an entry on it is reported (PX1606).
+    let picture: ReactElement | null = root;
+    if (player.hearsTouch && picture) {
+        picture = (
             <Pressable
-                onPress={() => {
-                    // the flow's moves first, as on the web; the step they enter plays
-                    const moved = trigger.flows.filter(f => f.keys.includes(PxTriggerEvent.click))
-                        .map(f => f.flowStep !== undefined ? goToStep(switchSteps.findIndex(s => s.id === f.flowStep)) : moveStep(f.name));
-                    if (moved.includes(true)) return;
-                    switch (triggerActionFor(trigger, player.playExecutor.state(), PxTriggerEvent.click, whenFinished)) {
-                        case PxTriggerAction.startPlayback: player.timeline.start(); break;
-                        case PxTriggerAction.playPlayback: player.timeline.play(); break;
-                        case PxTriggerAction.resumePlayback: player.timeline.resume(); break;
-                        case PxTriggerAction.pausePlayback: player.timeline.pause(); break;
-                        case PxTriggerAction.stopPlayback: player.timeline.stop(); break;
-                    }
-                }}
+                onPress={() => player.touch(PxTriggerEvent.click)}
+                onPressIn={() => player.touch(PxTriggerEvent.pointerDown)}
+                onPressOut={() => player.touch(PxTriggerEvent.pointerUp)}
             >
-                {root}
+                {picture}
             </Pressable>
         );
     }
 
     // The gate measures the view, so it must survive in the native tree:
     // `collapsable={false}` keeps it there.
-    if (triggersDrive && gated && content) {
-        content = <View ref={scrollRef} collapsable={false}>{content}</View>;
-    }
+    if (player.isMeasured && picture) picture = <View ref={viewRef} collapsable={false}>{picture}</View>;
 
     // Catches what the try/catch above cannot: throws during React's own render
     // and commit of the tree — react-native-svg internals, reanimated failing
     // to attach to a component that turns out not to be a host view, and so on.
     return (
         <PxRnErrorBoundary fallback={fallback} diag={makeDiag()}>
-            {content}
+            {picture}
         </PxRnErrorBoundary>
     );
 }

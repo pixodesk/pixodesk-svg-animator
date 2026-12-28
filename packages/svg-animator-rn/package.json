@@ -44,6 +44,7 @@
     "react-native-svg": ">=15"
   },
   "devDependencies": {
+    "@pixodesk/svg-animator-react": "workspace:*",
     "@pixodesk/svg-animator-web": "workspace:*",
     "@types/node": "^22.0.0",
     "@types/react": "~19.1.10",

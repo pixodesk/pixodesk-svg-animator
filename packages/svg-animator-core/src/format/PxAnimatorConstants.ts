@@ -2174,6 +2174,10 @@ export function carryPrep<T extends PxDocument>(from: PxDocument, to: T): T {
     return to;
 }
 
+/** `iterations` that end inside a pass (1.5): no engine can end there — rounded up, and reported (`timelineIssues`). @internal */
+export const isPartOfPass = (iterations: unknown): iterations is number =>
+    typeof iterations === 'number' && Number.isFinite(iterations) && iterations > 0 && !Number.isInteger(iterations);
+
 // @px-importance important
 /** The runtime view derived from the wire form — what `prepareDocument` attaches at `resolved`. @internal */
 export function deriveRuntimeView(doc: PxDocument): PxAnimatorRuntimeConfig | undefined {
@@ -2196,7 +2200,8 @@ export function deriveRuntimeView(doc: PxDocument): PxAnimatorRuntimeConfig | un
     // Resolve the window (first-use review §4) — the ONE place, so every engine just reads
     // `duration`: an absent `outTime` means the max raw keyframe time, else the old default;
     // a `playbackSpeed` that is not a positive finite number is ignored (it would stall or reverse the playback); a `delay`
-    // that is no number — a formula the variables did not work out (1.52) — is no delay.
+    // that is no number — a formula the variables did not work out (1.52) — is no delay; the passes are whole ones.
+    if (isPartOfPass(view.iterations)) view = { ...view, iterations: Math.ceil(view.iterations) };
     const strayDelay = view.delay !== undefined && typeof view.delay !== 'number';
     if (view.duration === undefined || (view.playbackSpeed !== undefined && !isWirePlaybackSpeed(view.playbackSpeed)) || strayDelay) {
         view = { ...view };

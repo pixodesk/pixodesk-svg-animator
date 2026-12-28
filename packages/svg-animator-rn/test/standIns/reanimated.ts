@@ -124,6 +124,8 @@ export const withRepeat = (animation: Animation, passes: number, alternates: boo
     ({ ...animation, passes, alternates, onEnd });
 export const withDelay = (waitMs: number, animation: Animation): Animation => ({ ...animation, waitMs });
 export const Easing = { linear: undefined };
-export const useAnimatedProps = (): object => ({});
+export const ReduceMotion = { Never: 'never' };
+/** The updater as it is, for the drawing stand-in to read whenever it is looked at. */
+export const useAnimatedProps = (updater: () => Record<string, unknown>): { read(): Record<string, unknown> } => ({ read: updater });
 export const useAnimatedReaction = (): void => {};
 export default { createAnimatedComponent: <T>(component: T): T => component };

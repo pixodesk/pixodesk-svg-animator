@@ -5,10 +5,13 @@
  *---------------------------------------------------------------------------------------*/
 
 import { getAnimatorConfig, PxPlaybackDirection, PxTimelineEngine, type PxDocument, type PxNode } from '@pixodesk/svg-animator-core';
-import { calcAnimationValues, normalizeBindings } from '@pixodesk/svg-animator-core/engine';
+import { calcAnimationValues, normalizeBindings, toDomProps } from '@pixodesk/svg-animator-core/engine';
 import { createMotionPathSegments } from '@pixodesk/svg-animator-core/internal';
-import { PX_DEFAULT_DURATION_MS } from '@pixodesk/svg-animator-core/internal';
+import { PX_DEFAULT_DURATION_MS, sanitizeAttributeValue } from '@pixodesk/svg-animator-core/internal';
 import { toRnPropName, toRnPropValue } from './PxRnPropNames';
+
+/** A prop's value in the form a react-native-svg view takes. @internal */
+export type PxRnPropValue = string | number | Array<number>;
 
 /**
  * Sampled animation tracks for ONE element: prop name → per-sample values.
@@ -24,7 +27,9 @@ export interface PxElementTracks {
     /** Element id (after id regeneration). */
     id: string;
     /** react-native-svg prop name → one value per sample. */
-    props: Record<string, Array<string | number | Array<number>>>;
+    props: Record<string, Array<PxRnPropValue>>;
+    /** The same props as the picture is DRAWN — what shows while nothing plays (`whenIdle: static`). */
+    drawn?: Record<string, PxRnPropValue>;
 }
 
 /** @internal */
@@ -68,6 +73,41 @@ export interface CompileTracksOptions {
 
 
 
+/** What SVG starts from where the file writes no attribute — for the props that have one number for it. A `strokeDasharray` that is
+ *  not written draws a whole line: one dash longer than any (Android's dash effect takes no empty list). A colour or a path
+ *  not written has no such value (a colour is inherited): the first frame stands in. */
+const SVG_START_VALUES: Record<string, PxRnPropValue> = {
+    opacity: 1, fillOpacity: 1, strokeOpacity: 1, stopOpacity: 1, floodOpacity: 1,
+    strokeWidth: 1, strokeDashoffset: 0, strokeDasharray: [1e6, 0],
+    x: 0, y: 0, dx: 0, dy: 0, cx: 0, cy: 0, startOffset: 0,
+};
+const IDENTITY_MATRIX: ReadonlyArray<number> = [1, 0, 0, 1, 0, 0];
+
+/** The animated props of `node` as it is drawn: its own attribute, else its `style`, else what SVG starts from. */
+function drawnValuesOf(node: PxNode | undefined, props: Record<string, Array<PxRnPropValue>>, tag: string | undefined, native: boolean): Record<string, PxRnPropValue> {
+    const written = new Map<string, PxRnPropValue>();
+    const write = (attrs: Record<string, unknown>): void => {
+        const normalized = toDomProps(attrs);
+        for (const key of Object.keys(normalized)) {
+            const rnProp = toRnPropName(key);
+            if (!rnProp || written.has(rnProp) || !(rnProp in props)) continue;
+            const value = sanitizeAttributeValue(key, normalized[key]);
+            if (value !== undefined) written.set(rnProp, toRnPropValue(rnProp, String(value), tag, native));
+        }
+    };
+    if (node) {
+        const { type: _type, children: _children, style, animate: _animate, meta: _meta, effects: _effects, ...attrs } = node;
+        write(attrs);
+        if (style) write({ ...style });
+    }
+    const out: Record<string, PxRnPropValue> = {};
+    for (const rnProp of Object.keys(props)) {
+        const start = rnProp === 'transform' ? (native && tag !== 'svg' ? [...IDENTITY_MATRIX] : '') : SVG_START_VALUES[rnProp];
+        out[rnProp] = written.get(rnProp) ?? start ?? props[rnProp][0];
+    }
+    return out;
+}
+
 // @px-importance important
 /**
  * Compiles a MATERIALIZED document (run `prepareDocument(doc, { engine: 'native', freshIds: true })`
@@ -91,14 +131,12 @@ export function compileTracks(doc: PxDocument, opts?: CompileTracksOptions): PxC
     if (sampleCount > maxSamples) sampleCount = maxSamples;
     const stepMs = duration / (sampleCount - 1);
 
-    // Element tag per id — `toRnPropValue` needs it to leave the root `<Svg>`'s
-    // transform as a string (see its `tag` parameter).
-    const tagById = new Map<string, string>();
-    const indexTags = (n: PxNode): void => {
-        if (n && typeof n.id === 'string') tagById.set(n.id, String(n.type));
-        (n?.children ?? []).forEach(indexTags);
+    const nodeById = new Map<string, PxNode>();
+    const indexNodes = (n: PxNode): void => {
+        if (n && typeof n.id === 'string') nodeById.set(n.id, n);
+        (n?.children ?? []).forEach(indexNodes);
     };
-    indexTags(doc);
+    indexNodes(doc);
 
     const bindings = normalizeBindings(doc, PxTimelineEngine.js) || [];
     const segments = createMotionPathSegments();   // this compile's own: every element is sampled many times
@@ -106,7 +144,10 @@ export function compileTracks(doc: PxDocument, opts?: CompileTracksOptions): PxC
     const elements: Array<PxElementTracks> = [];
     for (const binding of bindings) {
 
-        const props: Record<string, Array<string | number | Array<number>>> = {};
+        const node = nodeById.get(binding.id);
+        // `toRnPropValue` needs the tag to leave the root `<Svg>`'s transform as a string (see its `tag` parameter)
+        const tag = node ? String(node.type) : undefined;
+        const props: Record<string, Array<PxRnPropValue>> = {};
         for (let i = 0; i < sampleCount; i++) {
             const t = i === sampleCount - 1 ? duration : i * stepMs;
             const values = calcAnimationValues(binding.channels, t, segments);
@@ -119,9 +160,9 @@ export function compileTracks(doc: PxDocument, opts?: CompileTracksOptions): PxC
                     // A prop can appear late (e.g. attrs whose first kf is
                     // beyond t=0) — backfill earlier samples with the first
                     // computed value so the array is always fully populated.
-                    for (let j = 0; j < i; j++) arr[j] = toRnPropValue(rnProp, value, tagById.get(binding.id), native);
+                    for (let j = 0; j < i; j++) arr[j] = toRnPropValue(rnProp, value, tag, native);
                 }
-                arr[i] = toRnPropValue(rnProp, value, tagById.get(binding.id), native);
+                arr[i] = toRnPropValue(rnProp, value, tag, native);
             }
         }
         // Forward-fill any holes (attr disappeared from a later sample).
@@ -132,7 +173,7 @@ export function compileTracks(doc: PxDocument, opts?: CompileTracksOptions): PxC
         }
 
         if (Object.keys(props).length > 0) {
-            elements.push({ id: binding.id, props });
+            elements.push({ id: binding.id, props, drawn: drawnValuesOf(node, props, tag, native) });
         }
     }
 
@@ -164,13 +205,21 @@ export const NATIVE_PROP_NAME: Record<string, string> = {
     transform: 'matrix',
 };
 
+/** The place of a playback that is at rest, ms: a hair before its start — what moves on from there shows the first frame. @internal */
+export const REST_MS = -0.001;
+
+/** Not a frame: the picture as it is drawn ({@link frameOfRun}). @internal */
+export const DRAWN_FRAME = -1e9;
+
 /**
  * The frame a place on the whole playback shows, ms within one iteration — core's `iterationTimeOf` as a worklet (the UI
  * thread cannot call core). `evenBack` / `oddBack`: whether the 1st, 3rd … and the 2nd, 4th … pass play backwards.
+ * `restsDrawn`: at rest ({@link REST_MS}) it is no frame but the drawing ({@link DRAWN_FRAME}) — `whenIdle: static`.
  * @internal
  */
-export function frameOfRun(runMs: number, durationMs: number, evenBack: boolean, oddBack: boolean): number {
+export function frameOfRun(runMs: number, durationMs: number, evenBack: boolean, oddBack: boolean, restsDrawn = false): number {
     'worklet';
+    if (restsDrawn && runMs <= REST_MS) return DRAWN_FRAME;
     if (!(durationMs > 0) || !(runMs > 0)) return evenBack ? durationMs : 0;
     // the end of a pass belongs to it; the hair's breadth: 3 × duration ÷ duration may come out a little above 3
     const pass = Math.max(Math.ceil(runMs / durationMs - 1e-9) - 1, 0);
@@ -189,7 +238,7 @@ export function endlessRunMs(durationMs: number): number {
 
 /**
  * Worklet-safe sample lookup: returns the per-prop values at time `tMs`
- * (already mapped into a single iteration by the caller). Kept deliberately
+ * (already mapped into a single iteration by the caller) — at {@link DRAWN_FRAME} the values as drawn. Kept deliberately
  * trivial — runs on the UI thread every frame.
  *
  * `native = true` applies {@link NATIVE_PROP_NAME} — pass it only on the
@@ -204,20 +253,21 @@ export function sampleProps(
     stepMs: number,
     sampleCount: number,
     native = false
-): Record<string, string | number | Array<number>> {
+): Record<string, PxRnPropValue> {
     'worklet';
-    const out: Record<string, string | number | Array<number>> = {};
+    const out: Record<string, PxRnPropValue> = {};
     // Defensive: this runs on the UI thread, where a throw is a hard crash
     // with no React boundary to catch it.
     if (!tracks || !tracks.props || !(stepMs > 0)) return out;
 
+    const drawn = tMs <= DRAWN_FRAME ? tracks.drawn : undefined;
     let idx = Math.round(tMs / stepMs);
     if (idx < 0) idx = 0;
     if (idx >= sampleCount) idx = sampleCount - 1;
     for (const key in tracks.props) {
         const values = tracks.props[key];
         if (!values) continue;
-        const value = values[idx];
+        const value = drawn && drawn[key] !== undefined ? drawn[key] : values[idx];
         if (value === undefined) continue;
         const name = native && key === 'transform' ? 'matrix' : key;
         out[name] = value;

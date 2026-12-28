@@ -86,7 +86,7 @@ a number when it differs — the note with that number, under the table, says ho
 | `playback` | — | — | — | ✓ | ✓ | ✓ |
 | `showAtProgress` | — | — | — | ✓ | ✓ | ✓ |
 | `showAtTime` | — | — | — | ✓ | ✓ | ✓ |
-| `flowSteps` | — | — | — | ✓ | ✓ | — |
+| `flowSteps` | — | — | — | ✓ | ✓ | 13 |
 | `flow` | ✓ | — | ✓ | ✓ | ✓ | 13 |
 | `timelines` | ✓ | — | ✓ | ✓ | ✓ | 13 |
 | **Variables** | | | | | | |
@@ -122,7 +122,7 @@ a number when it differs — the note with that number, under the table, says ho
 3. The tag is the container: the player renders into the element that carries the attribute.
 4. React Native ignores `engine` and `frameRate` inside `timelineOptions`.
 5. The whole `actions` list to use instead of the file's (a `PxActionsInput`), as everywhere; React
-   Native ignores `hoverIn` / `hoverOut`, which have no touch equivalent.
+   Native ignores and reports (PX1606) `hoverIn` / `hoverOut`, keys and an event on one element: a touch screen has none.
 6. The handle is what `createSvgAnimationPlayer` returns, a `PxAnimationPlayerApi`.
 7. `createSvgAnimationPlayersFromPage` returns the handles it created; `getSvgAnimationPlayer(element)` finds one later.
 8. The handle is the component's template ref, a `PxAnimationPlayerHandle`.
@@ -133,8 +133,9 @@ a number when it differs — the note with that number, under the table, says ho
 12. The tag has no attribute for it: the call that reads the tags takes the option for every player it creates —
     `createSvgAnimationPlayersFromPage({ variant: 'dark' })`. With `cssVariables`, a tag's own
     `style="--bg: #111827"` gives that player its value.
-13. React Native plays ONE stream — the first of the flow that plays (PX1605); its steps change at once, and it has no
-    `flowSteps` prop yet (`getTimeline()` answers `undefined`). Flows run in full on the web players, React and Vue included.
+13. React Native plays ONE stream — the first of the flow that plays (PX1605): `flowSteps` holds that stream's step,
+    `onFlowStepChange` tells its changes, and its steps change with a cut (`getTimeline()` answers `undefined`). Flows run in
+    full on the web players, React and Vue included.
 14. Vue emits it: `@variable-change="(name, value, previous) => …"` — the file's own `variable.set` (1.49).
 
 What some of the names mean:

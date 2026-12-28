@@ -36,7 +36,7 @@ import type { PxBindingSite, PxToldVariable, PxVariablesRuntime } from '@pixodes
 import {
     bindingPlaceOf, cssVarValue, domAttributeOf, isDirectWriteSite, isDirectWriteTransformPartSite, isShowOneChildPositionSite, nodeKeyOf, PX_VARIABLE_NODE_MARK,
     camelCaseToKebabWordIfNeeded, timelinesOf, transformByPartOf, transformByPartWrapperTransform, transformPartWrapperKey, transformPartWrapperKeys, TransformPart,
-    drivenPlayheadMs, drivenSmoothingMs, isTimelineCurrentTimeSite, scrollSmoothedStep, timelineIndexOfSite, type PxTimelineInfo,
+    createDrivenPlayheads, isTimelineCurrentTimeSite, type PxDrivenPlayheads,
 } from '@pixodesk/svg-animator-core/internal';
 import { webRaf } from '../shared/PxWebRaf';
 
@@ -59,15 +59,6 @@ interface PxToldTimeline {
     readonly scroll: boolean;
     /** Content ms where its window starts — keyframe times are content ms, the playhead's are the window's. */
     readonly windowStart: number;
-}
-
-/** A timeline its `currentTime` moves (1.53): where its playhead is shown, and where it goes. */
-interface PxDrivenPlayhead {
-    readonly info: PxTimelineInfo;
-    /** Its name as `host.timeline` takes it — `undefined`: the one with no name. */
-    readonly name: string | undefined;
-    shown: number;
-    target: number;
 }
 
 /** What a told variable was last told as. */
@@ -115,10 +106,8 @@ export class PxWebVariables {
     private trailingTell: ReturnType<typeof setTimeout> | undefined;
     private near = true;
     private lastPlace: [number, number] | undefined;
-    /** The timelines a `currentTime` moves (1.53), by their place in `animator.timelines`. */
-    private driven = new Map<number, PxDrivenPlayhead>();
-    private drivenLooping = false;
-    private drivenLastFrameMs = 0;
+    /** The timelines a `currentTime` moves (1.53). */
+    private readonly driven: PxDrivenPlayheads;
 
     constructor(
         readonly runtime: PxVariablesRuntime,
@@ -126,6 +115,7 @@ export class PxWebVariables {
         private readonly raf: (cb: () => void) => void = webRaf,
     ) {
         this.detachRuntime = runtime.attach(() => this.requestFrame());
+        this.driven = createDrivenPlayheads(runtime, (timeline, ms) => host.timeline?.(timeline)?.setCurrentTime(ms), raf);
         this.told = runtime.toldVariables();
         // an animated default's value is its value at the playhead, worked out when asked (1.52)
         runtime.setAnimatedReader(name => this.liveValueOf(name));
@@ -137,7 +127,7 @@ export class PxWebVariables {
         this.root = root;
         this.elements = indexMarkedElements(renderedDoc, root);
         this.timelineInfo = timelineInfoOf(renderedDoc);
-        this.driven = drivenPlayheadsOf(renderedDoc);
+        this.driven.bind(renderedDoc);
         this.setupPointer();
         this.setupPlace();
         this.setupTelling();
@@ -170,6 +160,7 @@ export class PxWebVariables {
     destroy(): void {
         this.destroyed = true;
         this.detachRuntime();
+        this.driven.dispose();
         this.detachPointer();
         this.detachPrefers();
         this.detachTelling();
@@ -344,7 +335,7 @@ export class PxWebVariables {
         if (changes.names.size === 0) return;
         // a timeline's `currentTime` (1.53): its playhead goes there — never a rebuild
         const reading = this.runtime.sitesReading(changes.names);
-        this.followCurrentTimes(reading.filter(isTimelineCurrentTimeSite));
+        this.driven.follow(reading.filter(isTimelineCurrentTimeSite));
         // a bound `showOneChild` index is read live by the player (1.42) — told below (`changed`), never a rebuild
         const sites = reading.filter(site => !isShowOneChildPositionSite(site) && !isTimelineCurrentTimeSite(site));
         if (sites.some(site => !this.canWriteDirectly(site))) {
@@ -365,52 +356,6 @@ export class PxWebVariables {
             else this.write(site, key);
         }
         this.host.changed?.();
-    }
-
-    // ── a timeline its `currentTime` moves (1.53) ────────────────────────────────────────────────
-
-    /** Each changed `currentTime`: its new place, clamped to the window — reached at once, or chased with its `smoothing`. */
-    private followCurrentTimes(sites: ReadonlyArray<PxBindingSite>): void {
-        if (!sites.length) return;
-        const read = (name: string): PxVariableValue | undefined => this.runtime.valueOf(name);
-        let chase = false;
-        for (const site of sites) {
-            const at = timelineIndexOfSite(site);
-            const playhead = at !== undefined ? this.driven.get(at) : undefined;
-            const target = playhead ? drivenPlayheadMs(playhead.info, site.binding?.evaluate(read, bindingPlaceOf(site))) : undefined;
-            if (!playhead || target === undefined || target === playhead.target) continue;
-            playhead.target = target;
-            if (drivenSmoothingMs(playhead.info) > 0) chase = true;
-            else this.showPlayhead(playhead, target);
-        }
-        if (chase) this.startDrivenLoop();
-    }
-
-    private showPlayhead(playhead: PxDrivenPlayhead, ms: number): void {
-        playhead.shown = ms;
-        this.host.timeline?.(playhead.name)?.setCurrentTime(ms);
-    }
-
-    /** One step a frame towards each target — frame-rate independent, the scroll timeline's own chase; stops once all are there. */
-    private startDrivenLoop(): void {
-        if (this.drivenLooping || this.destroyed) return;
-        this.drivenLooping = true;
-        this.drivenLastFrameMs = 0;
-        const tick = (): void => {
-            if (this.destroyed) { this.drivenLooping = false; return; }
-            const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-            const dtSec = this.drivenLastFrameMs ? Math.min(0.1, (now - this.drivenLastFrameMs) / 1000) : 1 / 60;
-            this.drivenLastFrameMs = now;
-            let moving = false;
-            for (const playhead of this.driven.values()) {
-                if (playhead.shown === playhead.target) continue;
-                this.showPlayhead(playhead, scrollSmoothedStep(playhead.shown, playhead.target, dtSec, drivenSmoothingMs(playhead.info) / 1000));
-                if (playhead.shown !== playhead.target) moving = true;
-            }
-            if (moving) this.raf(tick);
-            else this.drivenLooping = false;
-        };
-        this.raf(tick);
     }
 
     private canWriteDirectly(site: PxBindingSite): boolean {
@@ -534,20 +479,6 @@ function timelineInfoOf(doc: PxDocument): Map<string, PxToldTimeline> {
         const info: PxToldTimeline = { scroll: timeline.scroll, windowStart: timeline.windowStart };
         if (timeline.isDefault) out.set('', info);
         if (timeline.id !== undefined) out.set(timeline.id, info);
-    }
-    return out;
-}
-
-/** The timelines a `currentTime` moves (1.53), by their place in `animator.timelines` — each shown where the built
- *  document says (the units stand it there at bind). */
-function drivenPlayheadsOf(doc: PxDocument): Map<number, PxDrivenPlayhead> {
-    const out = new Map<number, PxDrivenPlayhead>();
-    const raw = doc.animator?.timelines;
-    for (const info of timelinesOf(doc)) {
-        if (!info.driven) continue;
-        const at = Array.isArray(raw) ? raw.findIndex(t => t === info.timeline) : -1;
-        const ms = drivenPlayheadMs(info) ?? 0;
-        if (at >= 0) out.set(at, { info, name: info.isDefault ? undefined : info.name, shown: ms, target: ms });
     }
     return out;
 }

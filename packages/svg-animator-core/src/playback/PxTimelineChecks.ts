@@ -25,12 +25,13 @@
 // | `streamNotNamed` | a `flow.next` / `flow.previous` … that names no stream of a flow with several — it moves nothing (1.54) |
 // | `stepOnDrivenTimeline` | a step on a timeline its `currentTime` moves (1.53), beside other steps or on a segment of it — not read: the variable moves it; the whole of it may be its stream's one step (1.54) |
 // | `clockKeyNotRead` | a key of the clock (`playbackSpeed`, `iterations`, …) on a timeline its `currentTime` moves (1.53) — not read |
+// | `iterationsNotWhole` | a timeline's or a segment's `iterations` that end inside a pass (1.5) — rounded up |
 //
 // Duplicate step names in a flow and a `flow.goTo` naming no step have their own codes (PX1115, PX1114).
 // ============================================================================
 
 import { animatorOf } from '../format/PxDocStage';
-import { PX_DEFAULT_TIMELINE, PxFlowAction, PxTimelineAction, describeFlowStepKey, flowStepKey, flowStepMoveOf } from '../format/PxAnimatorConstants';
+import { PX_DEFAULT_TIMELINE, PxFlowAction, PxTimelineAction, describeFlowStepKey, flowStepKey, flowStepMoveOf, isPartOfPass } from '../format/PxAnimatorConstants';
 import type { PxDocument } from '../format/PxAnimatorTypes';
 import { attributeOwnersOf, planUnits } from './PxUnits';
 import { timelinesOf } from './PxTimelineWindows';
@@ -50,6 +51,7 @@ export const PxTimelineIssueKind = {
     streamNotNamed:          'streamNotNamed',
     stepOnDrivenTimeline:    'stepOnDrivenTimeline',
     clockKeyNotRead:         'clockKeyNotRead',
+    iterationsNotWhole:      'iterationsNotWhole',
 } as const;
 /** @public @advanced */
 export type PxTimelineIssueKind = typeof PxTimelineIssueKind[keyof typeof PxTimelineIssueKind];
@@ -95,10 +97,12 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
         const name = nameOf(t) ?? PX_DEFAULT_TIMELINE;
         if (seenTimelines.has(name)) issues.push({ kind: PxTimelineIssueKind.idDuplicate, key: 'timelines', id: name });
         seenTimelines.add(name);
+        if (isPartOfPass(t.iterations)) issues.push({ kind: PxTimelineIssueKind.iterationsNotWhole, key: 'iterations', id: name });
         const seenSegments = new Set<string>();
         for (const seg of listOf(t.segments)) {
             const s = nameOf(seg);
             if (s === undefined) continue;
+            if (isPartOfPass(seg.iterations)) issues.push({ kind: PxTimelineIssueKind.iterationsNotWhole, key: 'iterations', id: s, at: name });
             if (seenSegments.has(s)) issues.push({ kind: PxTimelineIssueKind.idDuplicate, key: 'segments', id: s, at: name });
             seenSegments.add(s);
         }

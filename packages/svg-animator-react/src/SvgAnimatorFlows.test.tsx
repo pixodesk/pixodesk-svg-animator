@@ -6,7 +6,7 @@
 // The `flowSteps` prop (1.35; `flowStep` until then) and `onFlowStepChange` (2026-11-20; `segment` 2026-11-15) — the page holds the state; the file's state rules rest.
 
 import { act, cleanup, render } from '@testing-library/react';
-import { createRef } from 'react';
+import { createRef, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PxAnimationPlayerHandle, PxDocument } from '@pixodesk/svg-animator-core';
 import SvgAnimationPlayer from './SvgAnimator';
@@ -93,5 +93,23 @@ describe('SvgAnimationPlayer — the `flowSteps` prop (React)', () => {
         expect(container.querySelector('svg')).toBe(root);                                         // the same element
         expect(Number(container.querySelectorAll('rect')[0]?.getAttribute('opacity'))).toBeCloseTo(0.9, 2);   // let go: its own value
     });
-});
 
+    it('another `flow` is no destroy: `onDestroy` is told as the component goes', () => {
+        const onDestroy = vi.fn();
+        const twoFlows: PxDocument = { ...DOC, animator: { ...DOC.animator, flows: [...(DOC.animator?.flows ?? []), { name: 'g', streams: [{ name: 'Stream1', steps: [{ name: 'only', segment: 'loop' }] }] }] } };
+        const { rerender, unmount } = render(<SvgAnimationPlayer document={twoFlows} flow='f' onDestroy={onDestroy} />);
+        act(() => { vi.advanceTimersByTime(100); });
+        rerender(<SvgAnimationPlayer document={twoFlows} flow='g' onDestroy={onDestroy} />);
+        act(() => { vi.advanceTimersByTime(100); });
+        expect(onDestroy).not.toHaveBeenCalled();
+        unmount();
+        expect(onDestroy).toHaveBeenCalledTimes(1);
+    });
+
+    it('`playback="on"` plays in strict mode too, which mounts the component twice', () => {
+        const ref = createRef<PxAnimationPlayerHandle>();
+        render(<StrictMode><SvgAnimationPlayer document={DOC} playback='on' playerRef={ref} /></StrictMode>);
+        act(() => { vi.advanceTimersByTime(100); });
+        expect(ref.current?.timeline.getState()).toBe('playing');
+    });
+});
