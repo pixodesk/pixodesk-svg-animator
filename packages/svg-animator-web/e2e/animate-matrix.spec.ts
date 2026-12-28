@@ -49,8 +49,9 @@ async function advanceTimeIncrementally(
 function animator(engine: PxTimelineEngineSetting): PxAnimatorConfig {
     const programmatic = engine === PxTimelineEngineSetting.native;
     return {
-        timelines: [{ outTime: 1000, engine, whenFinished: 'hold', whenOutOfView: 'continue' }],
-        actions: programmatic ? [] : [{ name: 'timeline.start', triggers: [{ event: 'load' }] }],
+        timelines: [{ outTime: 1000, engine, whenFinished: 'hold' }],
+        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        actions: programmatic ? [] : [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     };
 }
 

@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-import { getAnimatorConfig, PxTimelineEngine, type PxDocument, type PxEngineCallbacks, type PxAnimatorRuntimeConfig, type PxCompiledAnimation, type PxCompiledKeyframe, PxDiagnosticCode, PxDiagnosticKind } from '@pixodesk/svg-animator-core';
+import { getAnimatorConfig, PxTimelineEngine, PxFillMode, type PxDocument, type PxEngineCallbacks, type PxAnimatorRuntimeConfig, type PxCompiledAnimation, type PxCompiledKeyframe, PxDiagnosticCode, PxDiagnosticKind } from '@pixodesk/svg-animator-core';
 import { normalizeBindings, PxValueKind, type PxRuntimeAnimation, clampSeekMs, isValidPlaybackRate, seekCeilingMs, shouldWireOwnTriggers } from '@pixodesk/svg-animator-core/engine';
 import { cssPlaybackDirection, PX_DEFAULT_ITERATIONS, mapChannelKeyframes, type PxChannelLerp } from '@pixodesk/svg-animator-core/internal';
 import { bezierToSvgPath, camelCaseToKebabWordIfNeeded, clamp, composeTransformParts, cubicBezier, kebabToCamelCaseWord, splitEasing, toRGBA, createDiagnostics } from '@pixodesk/svg-animator-core/internal';
@@ -384,6 +384,12 @@ export function createWebApiAnimator(
         }
     });
 
+    // What shows while off (`whenIdle`): a browser animation shows its `backwards` fill only once it has a time, so `firstFrame`
+    // stands at 0, paused. `static` has no time: the picture as drawn. A scroll timeline is never off.
+    const restsOnFirstFrame = !scrollTimeline && (config.fill === PxFillMode.backwards || config.fill === PxFillMode.both);
+    const showIdle = (): void => { if (restsOnFirstFrame) animations.forEach(a => { a.currentTime = 0; }); };
+    if (!(config.delay && config.delay < 0)) showIdle();   // a negative delay already stands at the frame it starts from
+
     ////////////////////////////////////////////////////////////////
 
     const api: PxEngineAnimationPlayerApi<Element> = {
@@ -406,6 +412,7 @@ export function createWebApiAnimator(
         "jumpToStart": () => {
             finishNotified = false; // re-arm finish notification
             animations.forEach(a => a.cancel());
+            showIdle();
         },
         "jumpToEnd": () => {
             for (const a of animations) {
@@ -458,7 +465,7 @@ export function createWebApiAnimator(
 
         "destroy": () => {
             unwatchRange?.();
-            api.jumpToStart();
+            animations.forEach(a => a.cancel());   // lets go of the picture — no rest pose is held
             animations.splice(0, animations.length);
             if (!removeCalled) {
                 removeCalled = true;

@@ -495,6 +495,73 @@ describe('createAdapterSvgAnimationPlayer', () => {
         });
     });
 
+    // -- The delay: waited at every start from rest (2026-12-28) ---------------
+
+    describe('the delay at every start', () => {
+        const DELAY = 160;
+
+        it('is waited again after a stop — the time reads 0 meanwhile', () => {
+            const { api, opacity } = setup({ delay: DELAY });
+            api.timeline.start();
+            vi.advanceTimersByTime(DELAY + DUR / 2);
+            expect(opacity()).toBeCloseTo(0.5, 1);
+            api.timeline.stop();
+
+            api.timeline.start();
+            vi.advanceTimersByTime(DELAY - 16);
+            expect(opacity()).toBe(0);
+            expect(api.timeline.getTotalTime()).toBe(0);
+            vi.advanceTimersByTime(16 + DUR / 2);
+            expect(opacity()).toBeCloseTo(0.5, 1);
+        });
+
+        it('is waited again on a start after the end, and on a start while it plays', () => {
+            const { api, opacity } = setup({ delay: DELAY });
+            api.timeline.start();
+            vi.advanceTimersByTime(DELAY + DUR + 32);
+            expect(opacity()).toBe(1);
+
+            api.timeline.start();
+            vi.advanceTimersByTime(DELAY - 16);
+            expect(opacity()).toBe(0);
+            vi.advanceTimersByTime(16 + DUR / 2);
+            expect(opacity()).toBeCloseTo(0.5, 1);
+
+            api.timeline.start();
+            vi.advanceTimersByTime(DELAY - 16);
+            expect(opacity()).toBe(0);
+        });
+
+        it('a clock that carries on from the very end waits it too, at the rest pose — as the native engine does', () => {
+            const { api, opacity } = setup({ delay: DELAY });
+            api.timeline.setTotalTime(DUR);
+            expect(opacity()).toBe(1);
+            api.timeline.resume();
+            vi.advanceTimersByTime(DELAY - 16);
+            expect(opacity()).toBe(0);
+        });
+
+        it('a resume does not wait it', () => {
+            const { api, opacity } = setup({ delay: DELAY });
+            api.timeline.start();
+            vi.advanceTimersByTime(DELAY + DUR / 2);
+            api.timeline.pause();
+            api.timeline.resume();
+            vi.advanceTimersByTime(DUR / 4);
+            expect(opacity()).toBeCloseTo(0.75, 1);
+        });
+
+        it('a negative one skips ahead at the first start only', () => {
+            const { api, opacity } = setup({ delay: -DUR / 2 });
+            expect(opacity()).toBeCloseTo(0.5, 5);
+            api.timeline.start();
+            vi.advanceTimersByTime(100);
+            api.timeline.stop();
+            api.timeline.start();
+            expect(opacity()).toBe(0);
+        });
+    });
+
     // -- The shared time contract (API review §3) -----------------------------
 
     describe('time contract', () => {

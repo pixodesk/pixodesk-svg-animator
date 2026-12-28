@@ -111,6 +111,9 @@ export function createAdapterSvgAnimationPlayer(
     // the Web Animations API). A negative config.delay means "seek into the
     // animation" → positive start time.
     let timeBeforeLastStartMs = -(config.delay || 0);
+    /** Where every later start from rest begins: a positive delay is waited again, a negative one skips ahead at the first start
+     *  only — as in the waapi engine. */
+    const restTimeMs = Math.min(-(config.delay || 0), 0);
     let lastStartedTs = 0; // timestamp when last started/resumed
     let playbackRate = 1;
 
@@ -353,7 +356,8 @@ export function createAdapterSvgAnimationPlayer(
         // would re-finish on the first tick and leave the animation stuck.
         if (playbackRate >= 0) {
             if (Number.isFinite(totalDuration) && timeBeforeLastStartMs >= (totalDuration as number)) {
-                timeBeforeLastStartMs = 0;
+                timeBeforeLastStartMs = restTimeMs;
+                if (restTimeMs < 0) renderIdle();   // the rest pose while the delay is waited, not the held end
             }
         } else {
             // Reverse playback starting at (or before) the start: seek to the end.
@@ -408,7 +412,7 @@ export function createAdapterSvgAnimationPlayer(
     const cancelAnim = () => {
         pauseAnim();
 
-        timeBeforeLastStartMs = 0;
+        timeBeforeLastStartMs = restTimeMs;
         lastStartedTs = 0;
         playing = false;
         finishCalled = false;
