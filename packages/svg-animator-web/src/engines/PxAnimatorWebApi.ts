@@ -258,6 +258,13 @@ export function createWebApiAnimator(
     // a range the sizes decide (1.52): its timing now; followed below, once the animations exist
     const measuredTiming = scrollTimeline?.measured?.now() ?? undefined;
 
+    // A positive `delay` is waited by the browser: the effects hold it, and `Animation.currentTime` counts it. The player's
+    // time does not (0 while it waits), so every read and seek here goes through `heldDelayMs` — what the effects hold now:
+    //   - playing forward: the delay
+    //   - playing backwards: none — the browser never reports the end of a run back through a delay
+    const delayMs = Math.max(config.delay ?? 0, 0);
+    let heldDelayMs = delayMs;
+
     const unsupportedSet = new Set<string>();
 
     // A document commonly produces many Animation objects (one per element ×
@@ -300,14 +307,13 @@ export function createWebApiAnimator(
 
 
         // Delay handling:
-        // - Positive delay (e.g., 500): Wait before starting → use delay option
+        // - Positive delay (e.g., 500): Wait before starting → use delay option (`delayMs`)
         // - Negative delay (e.g., -500): Start mid-animation → use currentTime to seek
         //   (Web Animations API doesn't reliably support negative delay values)
         // WAAPI `currentTime` spans ALL iterations, so a finite timeline clamps
         // the seek to duration × iterations (seeking to exactly the end must
         // land on the final frame, not wrap to 0); an infinite timeline wraps
         // within one iteration instead.
-        const positiveDelay = config.delay && config.delay > 0 ? config.delay : undefined;
         let seekPosition: number | undefined;
         if (config.delay && config.delay < 0 && config.duration) {
             const rawSeek = -config.delay;
@@ -318,7 +324,7 @@ export function createWebApiAnimator(
 
         const effectOptions: KeyframeEffectOptions = {
             duration: config.duration,
-            delay: positiveDelay,
+            delay: delayMs || undefined,
             // Default to 'forwards' so elements hold their final state after the
             // animation ends — consistent with Lottie and other animation runtimes.
             // Without this, seeking to the last frame reverts elements to their
@@ -392,6 +398,10 @@ export function createWebApiAnimator(
 
     ////////////////////////////////////////////////////////////////
 
+    /** Turned backwards while the delay was still waited: it stands before its start, so its end is about to be reported —
+     *  a browser `play()` would take it to the last frame first. */
+    const turnedBackInDelay = (a: Animation): boolean => a.playState === 'finished' && typeof a.currentTime === 'number' && a.currentTime < 0;
+
     const api: PxEngineAnimationPlayerApi<Element> = {
 
         "isReady": () => true,
@@ -402,7 +412,7 @@ export function createWebApiAnimator(
 
         "play": () => {
             finishNotified = false; // re-arm finish notification
-            animations.forEach(a => a.play());
+            animations.forEach(a => { if (!turnedBackInDelay(a)) a.play(); });
             callbacks?.onPlay?.();
         },
         "pause": () => {
@@ -440,12 +450,21 @@ export function createWebApiAnimator(
                 diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.rateRejected);
                 return;
             }
-            animations.forEach(a => (a.playbackRate = rate));
+            const nextDelayMs = rate > 0 ? delayMs : 0;
+            for (const a of animations) {
+                const time = a.currentTime;
+                a.playbackRate = rate;
+                if (nextDelayMs === heldDelayMs) continue;
+                a.effect?.updateTiming({ delay: nextDelayMs });
+                if (typeof time === 'number') a.currentTime = time - heldDelayMs + nextDelayMs;   // the same frame, or the same rest of the wait
+            }
+            heldDelayMs = nextDelayMs;
         },
         "getTotalTime": (): number | null => {
             const first = animations[0];
             const res = first?.currentTime ?? null;
-            if (res === null || typeof res === 'number') return res;
+            if (res === null) return res;
+            if (typeof res === 'number') return Math.max(res - heldDelayMs, 0);
             // a scroll-driven animation's time is a share (`CSSUnitValue`): its content ms from the computed timing (1.52)
             const timing = first?.effect?.getComputedTiming();
             if (!timing || typeof timing.progress !== 'number' || !config.duration) return null;
@@ -459,7 +478,7 @@ export function createWebApiAnimator(
             const seek = ceiling > 0 ? clampSeekMs(time, ceiling) : Math.max(0, time);
             finishNotified = false; // re-arm finish notification
             animations.forEach(a => {
-                a.currentTime = seek;
+                a.currentTime = seek + heldDelayMs;
             });
         },
 
