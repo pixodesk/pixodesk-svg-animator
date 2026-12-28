@@ -528,9 +528,9 @@ export function SvgAnimationPlayer({
                 }
             );
 
-        progress.value = tracks.delay > 0 && from === 0
-            ? withDelay(tracks.delay / speed, animation)
-            : animation;
+        const waits = tracks.delay > 0 && from === 0;
+        progress.value = waits ? withDelay(tracks.delay / speed, animation) : animation;
+        if (waits) runClock.start(rate, -tracks.delay);   // the time waits with the picture: the delay is not part of it
 
         playingRef.current = true;
     };

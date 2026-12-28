@@ -231,6 +231,36 @@ describe('createRunClock — whole-playback time across iterations', () => {
         expect(clock.now()).toBe(300);
     });
 
+    it('started from before 0 it waits: 0 until the wait has passed, at the rate', () => {
+        const { clock, advance } = fake();
+        clock.start(1, -300);
+        expect(clock.isRunning()).toBe(true);
+        advance(200);
+        expect(clock.now()).toBe(0);
+        advance(100 + 250);
+        expect(clock.now()).toBe(250);
+
+        clock.start(2, -300);
+        advance(150);
+        expect(clock.now()).toBe(0);
+        advance(100);
+        expect(clock.now()).toBe(200);
+    });
+
+    it('a seek ends the wait; a stop in it rests at 0', () => {
+        const { clock, advance } = fake();
+        clock.start(1, -300);
+        advance(100);
+        clock.seek(500);
+        advance(100);
+        expect(clock.now()).toBe(600);
+
+        clock.start(1, -300);
+        advance(100);
+        clock.stop();
+        expect(clock.now()).toBe(0);
+    });
+
     it('an endless timeline keeps counting up', () => {
         const { clock, advance } = fake(Infinity);
         clock.start(1);

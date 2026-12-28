@@ -111,7 +111,8 @@ export interface PxRunClock {
     now(): number;
     /** True while time is advancing. */
     isRunning(): boolean;
-    /** Start or resume at `rate`, optionally from a given whole-playback time. */
+    /** Start or resume at `rate`, optionally from a given whole-playback time. A time below 0 is a wait (the delay):
+     *  `now()` stays 0 until it has passed, at the rate too. */
     start(rate: number, atMs?: number): void;
     /** Stop advancing, freezing the current position. */
     stop(): void;
@@ -145,7 +146,7 @@ export function createRunClock(ceilingMs: number, nowFn: () => number = Date.now
         now: value,
         isRunning: () => running,
         start: (r: number, atMs?: number) => {
-            baseMs = clampSeekMs(atMs ?? value(), ceilingMs);
+            baseMs = atMs !== undefined && atMs < 0 ? atMs : clampSeekMs(atMs ?? value(), ceilingMs);
             rate = isValidPlaybackRate(r) ? r : 1;
             startedAt = nowFn();
             running = true;
