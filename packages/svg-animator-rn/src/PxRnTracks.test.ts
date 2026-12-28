@@ -4,8 +4,9 @@
  *---------------------------------------------------------------------------------------*/
 
 import { assert, describe, expect, it } from 'vitest';
-import { generateNewIds, materializeAllInTree, PxTimelineEngine, type PxDocument, type PxNode } from '@pixodesk/svg-animator-core';
-import { compileTracks, sampleProps } from './PxRnTracks';
+import { generateNewIds, materializeAllInTree, PxPlaybackDirection, PxTimelineEngine, type PxDocument, type PxNode } from '@pixodesk/svg-animator-core';
+import { isReversedIteration, iterationTimeOf } from '@pixodesk/svg-animator-core/engine';
+import { compileTracks, endlessRunMs, frameOfRun, sampleProps } from './PxRnTracks';
 import { toRnPropName } from './PxRnPropNames';
 
 function makeDoc(): PxDocument {
@@ -238,5 +239,37 @@ describe('compileTracks platform gating', () => {
         const end = sampleProps(g, tracks.duration, tracks.stepMs, tracks.sampleCount, false);
         expect(end.matrix).toBeUndefined();
         expect(String(end.transform)).toContain('translate(100');
+    });
+});
+
+describe('frameOfRun — core\'s frame rule as a worklet', () => {
+    const DIRECTIONS = [PxPlaybackDirection.normal, PxPlaybackDirection.reverse, PxPlaybackDirection.alternate, PxPlaybackDirection.alternateReverse];
+    const frameOf = (runMs: number, durationMs: number, direction: PxPlaybackDirection): number =>
+        frameOfRun(runMs, durationMs, isReversedIteration(0, direction), isReversedIteration(1, direction));
+
+    it.each(DIRECTIONS)('%s: shows the frame core names, inside every pass and at each boundary', direction => {
+        for (const durationMs of [400, 1000 / 3, 0.1, 1234.567]) {
+            for (let tenths = 0; tenths <= 70; tenths++) {
+                // a boundary in whole numbers only: elsewhere it is rounded, and the next test holds it
+                if (tenths % 10 === 0 && !Number.isInteger(durationMs)) continue;
+                const runMs = durationMs * tenths / 10;
+                const expected = iterationTimeOf(runMs, { durationMs, iterations: 7, direction });
+                expect(frameOf(runMs, durationMs, direction), direction + ' ' + runMs + ' of ' + durationMs).toBeCloseTo(expected, 6);
+            }
+        }
+    });
+
+    it('the end of a playback stays the end of its last pass, whatever the length', () => {
+        for (let durationMs = 0.1; durationMs < 200; durationMs += 0.1) {
+            for (let passes = 1; passes <= 50; passes++) expect(frameOf(durationMs * passes, durationMs, PxPlaybackDirection.normal)).toBeCloseTo(durationMs, 6);
+        }
+    });
+
+    it('an endless playback moves for longer than an app lives, to where one pass ends', () => {
+        for (const durationMs of [10, 1000 / 3, 60_000]) {
+            const end = endlessRunMs(durationMs);
+            expect(end).toBeGreaterThan(30 * 365 * 24 * 3600 * 1000);
+            expect(frameOf(end, durationMs, PxPlaybackDirection.alternate)).toBeCloseTo(durationMs, 0);
+        }
     });
 });

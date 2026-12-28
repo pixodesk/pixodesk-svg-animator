@@ -16,7 +16,9 @@
 export {
     clampSeekMs,
     createRunClock,
+    isReversedIteration,
     isValidPlaybackRate,
+    iterationTimeOf,
     progressSpanMs,
     progressToTimeMs,
     PX_RATE_REJECTED,

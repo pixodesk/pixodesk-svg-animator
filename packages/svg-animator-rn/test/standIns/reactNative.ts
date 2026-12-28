@@ -14,4 +14,6 @@ export function View({ children, ref }: { children?: ReactNode; ref?: Ref<{ meas
     useImperativeHandle(ref, () => ({ measureInWindow: tell => tell(0, 0, 100, 100) }));
     return createElement('div', null, children);
 }
-export const Pressable = View;
+/** A tap is a click on what it holds. */
+export const Pressable = ({ children, onPress }: { children?: ReactNode; onPress?: () => void }): ReactElement =>
+    createElement('div', { onClick: onPress }, children);

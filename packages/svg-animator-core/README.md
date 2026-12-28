@@ -194,7 +194,9 @@ Every player agrees on one meaning of time, and the helpers that define it are e
 `progressSpanMs` the span a `0`–`1` progress maps onto; `clampSeekMs` holds a seek inside that span,
 and `timeToProgress` / `progressToTimeMs` convert between the two. `isValidPlaybackRate` says
 whether a rate can be used, and `PX_RATE_REJECTED` is what a setter reports when it cannot.
-`createRunClock` is the clock the frame loop itself runs on. The callbacks that engine accepts are
+`iterationTimeOf` is the frame a time of the whole playback shows — repeats and directions counted — and
+`isReversedIteration` whether a pass plays backwards. `createRunClock` keeps that time for a player whose picture
+moves on another thread, as on React Native. The callbacks the frame loop accepts are
 `PxEngineCallbacks` — the playback lifecycle plus the diagnostics channel, and the shape each
 player's own callback type is built on.
 

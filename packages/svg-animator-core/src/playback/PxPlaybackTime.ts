@@ -123,13 +123,11 @@ export interface PxRunClock {
 }
 
 /**
- * A whole-playback playhead that survives repetition.
+ * The whole-playback time of a player whose picture moves on another thread.
  *
- * React Native drives playback with Reanimated's `withRepeat`, whose shared value only ever
- * holds the position WITHIN one iteration and which never reports how many iterations have
- * elapsed. Whole-playback time therefore cannot be recovered from it: under `alternate` the value
- * runs backwards rather than wrapping, which is indistinguishable from a negative rate. So the
- * time is kept on a clock of its own — the same thing the frame-loop engine does inline.
+ * React Native moves the picture on the UI thread. To read its place there JavaScript would have to wait for that
+ * thread — and right after a write it would still get the old value. So the time JavaScript reads is kept here, on a
+ * clock of its own: the same thing the frame-loop engine does inline.
  *
  * `nowFn` is injectable so this is testable without real time passing.
  * @public @advanced

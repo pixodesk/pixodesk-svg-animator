@@ -4,7 +4,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-import { getAnimatorConfig, PxTimelineEngine, type PxDocument, type PxNode } from '@pixodesk/svg-animator-core';
+import { getAnimatorConfig, PxPlaybackDirection, PxTimelineEngine, type PxDocument, type PxNode } from '@pixodesk/svg-animator-core';
 import { calcAnimationValues, normalizeBindings } from '@pixodesk/svg-animator-core/engine';
 import { createMotionPathSegments } from '@pixodesk/svg-animator-core/internal';
 import { PX_DEFAULT_DURATION_MS } from '@pixodesk/svg-animator-core/internal';
@@ -34,7 +34,7 @@ export interface PxCompiledTracks {
     /** Iteration count (Infinity for 'infinite'). */
     iterations: number;
     /** a PxPlaybackDirection */
-    direction: string;
+    direction: PxPlaybackDirection;
     /** Delay before start, ms (positive = wait). */
     delay: number;
     /** WAAPI-style fill mode (default 'forwards'). */
@@ -139,7 +139,7 @@ export function compileTracks(doc: PxDocument, opts?: CompileTracksOptions): PxC
     return {
         duration,
         iterations,
-        direction: config.direction || 'normal',
+        direction: config.direction || PxPlaybackDirection.normal,
         delay: config.delay || 0,
         fill: config.fill ?? 'forwards',
         resetOnFinish: !!config.resetOnFinish,
@@ -163,6 +163,29 @@ export function compileTracks(doc: PxDocument, opts?: CompileTracksOptions): PxC
 export const NATIVE_PROP_NAME: Record<string, string> = {
     transform: 'matrix',
 };
+
+/**
+ * The frame a place on the whole playback shows, ms within one iteration — core's `iterationTimeOf` as a worklet (the UI
+ * thread cannot call core). `evenBack` / `oddBack`: whether the 1st, 3rd … and the 2nd, 4th … pass play backwards.
+ * @internal
+ */
+export function frameOfRun(runMs: number, durationMs: number, evenBack: boolean, oddBack: boolean): number {
+    'worklet';
+    if (!(durationMs > 0) || !(runMs > 0)) return evenBack ? durationMs : 0;
+    // the end of a pass belongs to it; the hair's breadth: 3 × duration ÷ duration may come out a little above 3
+    const pass = Math.max(Math.ceil(runMs / durationMs - 1e-9) - 1, 0);
+    const local = Math.min(Math.max(runMs - pass * durationMs, 0), durationMs);
+    return (pass % 2 === 0 ? evenBack : oddBack) ? durationMs - local : local;
+}
+
+/** Longer than an app lives (30 years), ms. */
+const NEVER_MS = 1e12;
+
+/** How far an endless playback moves: the end of an odd pass — where one pass ends, for a phone that skips the movement
+ *  (reduced motion). @internal */
+export function endlessRunMs(durationMs: number): number {
+    return (2 * Math.ceil(NEVER_MS / 2 / durationMs) + 1) * durationMs;
+}
 
 /**
  * Worklet-safe sample lookup: returns the per-prop values at time `tMs`

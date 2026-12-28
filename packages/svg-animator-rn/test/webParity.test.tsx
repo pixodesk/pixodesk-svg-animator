@@ -17,7 +17,7 @@ import { createSvgAnimationPlayer } from '@pixodesk/svg-animator-web';
 import { act, createElement, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sharedValues } from './standIns/reanimated';
+import { derivedValues, reset } from './standIns/reanimated';
 
 type Timeline = Partial<PxInfer<typeof PxTimeTimelineSchema>>;
 type Player = Pick<PxAnimationPlayerHandle, 'timeline' | 'flow'>;
@@ -41,8 +41,12 @@ interface Scene {
     readonly stepB?: Timeline;
     /** Step `A` goes on to `B` at its end. */
     readonly goesOn?: boolean;
+    /** The step the flow begins at; the first when it says none. */
+    readonly entry?: string;
     /** The flow starts by itself. */
     readonly autoplay?: boolean;
+    /** What a tap does, each an action of the flow. */
+    readonly onTap?: ReadonlyArray<string>;
     /** React Native does not do this yet: the scene must fail there — take the mark away once it passes. */
     readonly openOnReactNative?: boolean;
     readonly play: (stage: Stage) => void;
@@ -54,6 +58,10 @@ interface Stage {
     /** After `ms` more: the state, the frame shown and the time read — content ms; the time is the frame's unless it is told. */
     after(ms: number, state: string, picture: number, time?: number): void;
     step(name: string): void;
+    /** A click on the picture, a tap on a phone. */
+    tap(): void;
+    /** The component renders again with the same props — nothing on the web player, which is no component. */
+    renderAgain(): void;
     /** The same scene in a new document. */
     replaceDocument(timeline: Timeline): void;
 }
@@ -200,12 +208,85 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a flow of two steps starts by itself',
-        openOnReactNative: true,   // the file's actions are not heard once its flow has steps to tell apart
         autoplay: true,
         stepB: {},
         play: ({ after }) => {
             after(200, 'playing', 0);
             after(300, 'playing', 200);
+        },
+    },
+
+    {
+        name: 'a flow starts at its Entry step',
+        autoplay: true,
+        stepB: {},
+        entry: 'B',
+        stream: noDelay,
+        play: ({ after, step }) => {
+            step('B');
+            after(100, 'playing', 100);
+            step('B');
+        },
+    },
+
+    // taps
+    {
+        name: 'a tap plays, the next one pauses, the next one plays on',
+        stream: noDelay,
+        onTap: ['flow.play', 'flow.pause'],
+        play: ({ tap, after }) => {
+            tap();
+            after(100, 'playing', 100);
+            tap();
+            after(100, 'paused', 100);
+            tap();
+            after(100, 'playing', 200);
+        },
+    },
+    {
+        name: 'the same in a flow of two steps',
+        stream: noDelay,
+        stepB: {},
+        onTap: ['flow.play', 'flow.pause'],
+        play: ({ tap, after }) => {
+            tap();
+            after(100, 'playing', 100);
+            tap();
+            after(100, 'paused', 100);
+            tap();
+            after(100, 'playing', 200);
+        },
+    },
+    {
+        name: 'taps, the component rendering again in between',
+        openOnReactNative: true,   // a render makes new buttons, which do not know that it is paused
+        stream: noDelay,
+        onTap: ['flow.play', 'flow.pause'],
+        play: ({ tap, renderAgain, after }) => {
+            tap();
+            renderAgain();
+            after(100, 'playing', 100);
+            tap();
+            renderAgain();
+            after(100, 'paused', 100);
+            tap();
+            after(100, 'playing', 200);
+        },
+    },
+    {
+        name: 'a tap moves to the next step, and no further than the last',
+        stream: noDelay,
+        stepB: {},
+        onTap: ['flow.next'],
+        play: ({ press, tap, after, step }) => {
+            press(p => p.timeline.start());
+            after(200, 'playing', 200);
+            tap();
+            after(100, 'playing', 100);
+            step('B');
+            tap();
+            after(100, 'playing', 200);
+            step('B');
         },
     },
 
@@ -374,7 +455,6 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a resume in the second pass: the third is whole',
-        openOnReactNative: true,
         stream: noDelay,
         timeline: { iterations: 3 },
         play: ({ press, after }) => {
@@ -388,7 +468,6 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a seek into a pass of an endless timeline: the next ones are whole',
-        openOnReactNative: true,
         stream: noDelay,
         timeline: { iterations: 'infinite' },
         play: ({ press, after }) => {
@@ -401,7 +480,6 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'there and back rests where it ends: at the first frame',
-        openOnReactNative: true,
         stream: noDelay,
         timeline: { iterations: 2, iterationDirection: 'alternate' },
         play: ({ press, after }) => {
@@ -412,8 +490,104 @@ const SCENES: Array<Scene> = [
         },
     },
     {
+        name: 'a resume in the pass back of there and back',
+        stream: noDelay,
+        timeline: { iterations: 4, iterationDirection: 'alternate' },
+        play: ({ press, after }) => {
+            press(p => p.timeline.start());
+            after(500, 'playing', 300, 500);
+            press(p => p.timeline.pause());
+            after(100, 'paused', 300, 500);
+            press(p => p.timeline.resume());
+            after(200, 'playing', 100, 700);
+            after(200, 'playing', 100, 900);
+            after(200, 'playing', 300, 1100);
+        },
+    },
+    {
+        name: 'there and back, the back first',
+        stream: noDelay,
+        timeline: { iterations: 2, iterationDirection: 'alternateReverse' },
+        play: ({ press, after }) => {
+            press(p => p.timeline.start());
+            after(100, 'playing', 300, 100);
+            after(400, 'playing', 100, 500);
+            after(350, 'finished', DUR, 2 * DUR);
+        },
+    },
+    {
+        name: 'a reversed pass rests at the first frame, and a start plays it again',
+        stream: noDelay,
+        timeline: { iterationDirection: 'reverse' },
+        play: ({ press, after }) => {
+            press(p => p.timeline.start());
+            after(100, 'playing', 300, 100);
+            after(350, 'finished', 0, DUR);
+            press(p => p.timeline.start());
+            after(100, 'playing', 300, 100);
+        },
+    },
+    {
+        name: 'a reversed pass turned round goes back to where it began',
+        stream: noDelay,
+        timeline: { iterationDirection: 'reverse' },
+        play: ({ press, after }) => {
+            press(p => p.timeline.start());
+            after(200, 'playing', 200, 200);
+            press(p => p.timeline.setSpeed(-1));
+            after(100, 'playing', 300, 100);
+        },
+    },
+    {
+        name: 'a new speed in the second of three passes',
+        stream: noDelay,
+        timeline: { iterations: 3 },
+        play: ({ press, after }) => {
+            press(p => p.timeline.start());
+            after(500, 'playing', 100, 500);
+            press(p => p.timeline.setSpeed(2));
+            after(100, 'playing', 300, 700);
+            after(100, 'playing', 100, 900);
+            after(200, 'finished', DUR, 3 * DUR);
+        },
+    },
+    {
+        name: 'an endless timeline turned round plays back to its start',
+        stream: noDelay,
+        timeline: { iterations: 'infinite' },
+        play: ({ press, after }) => {
+            press(p => p.timeline.start());
+            after(500, 'playing', 100, 500);
+            press(p => p.timeline.setSpeed(-1));
+            after(200, 'playing', 300, 300);
+            after(350, 'finished', 0);
+        },
+    },
+    {
+        name: 'a seek to the end while it plays is the end',
+        stream: noDelay,
+        play: ({ press, after }) => {
+            press(p => p.timeline.start());
+            after(100, 'playing', 100);
+            press(p => p.timeline.setCurrentTime(DUR));
+            after(50, 'finished', DUR);
+        },
+    },
+    {
+        name: 'a pause, the component renders again, a resume',
+        stream: noDelay,
+        play: ({ press, renderAgain, after }) => {
+            press(p => p.timeline.start());
+            after(100, 'playing', 100);
+            press(p => p.timeline.pause());
+            renderAgain();
+            after(100, 'paused', 100);
+            press(p => p.timeline.resume());
+            after(100, 'playing', 200);
+        },
+    },
+    {
         name: 'a seek in a reversed pass shows its frame',
-        openOnReactNative: true,
         stream: noDelay,
         timeline: { iterationDirection: 'reverse' },
         play: ({ press, after }) => {
@@ -423,7 +597,12 @@ const SCENES: Array<Scene> = [
     },
 ];
 
-function documentOf({ stream, timeline, stepB, goesOn, autoplay }: Scene, changed: Timeline = {}): PxDocumentJson {
+function documentOf({ stream, timeline, stepB, goesOn, entry, autoplay, onTap = [] }: Scene, changed: Timeline = {}): PxDocumentJson {
+    const actions = [
+        ...(autoplay ? [{ name: 'flow.start', triggers: [{ event: 'load' }] }] : []),
+        ...onTap.map(name => ({ name, with: { flow: 'flow' }, triggers: [{ event: 'click' }] })),
+        ...(goesOn ? [{ name: 'flow.next', with: { flow: 'flow' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'flow', step: 'A' } } }] : []),
+    ];
     const first: Timeline = { outTime: DUR, ...timeline, ...changed };
     const second: Timeline = { outTime: DUR, ...stepB };
     const keyframesOf = ({ outTime = DUR }: Timeline) => [{ time: 0, value: opacityAt(0) }, { time: outTime, value: opacityAt(outTime) }];
@@ -436,12 +615,11 @@ function documentOf({ stream, timeline, stepB, goesOn, autoplay }: Scene, change
             flows: [{
                 name: 'flow',
                 streams: [{
-                    delay: DELAY, whenOutOfView: 'continue', ...stream, name: 'stream',
+                    delay: DELAY, whenOutOfView: 'continue', ...stream, name: 'stream', ...(entry ? { initialStep: entry } : {}),
                     steps: stepB ? [{ name: 'A', timeline: 'a' }, { name: 'B', timeline: 'b' }] : [{ name: 'A' }],
                 }],
             }],
-            ...(autoplay ? { actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }] } : {}),
-            ...(goesOn ? { actions: [{ name: 'flow.next', with: { flow: 'flow' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'flow', step: 'A' } } }] } : {}),
+            ...(actions.length ? { actions } : {}),
         },
         children: [{
             type: 'rect', id: 'box', width: 10, height: 10, opacity: DRAWN,
@@ -461,22 +639,26 @@ interface Mounted {
     player(): Player;
     picture(): number;
     show(document_: PxDocumentJson): void;
+    renderAgain(): void;
     destroy(): void;
 }
 type Mount = (container: Element, said: Array<string>) => Mounted;
 
 const mountReactNative: Mount = (container, said) => {
-    sharedValues.length = 0;
+    reset();
     const playerRef = createRef<PxAnimationPlayerHandle>();
     const root = createRoot(container);
     const tell = (d: { message: string }): void => { said.push(d.message); };
+    let shown: PxDocumentJson | undefined;
+    const render = (): void => { if (shown) root.render(createElement(SvgAnimationPlayer, { document: shown, playerRef, onWarning: tell, onError: tell })); };
     return {
         player: () => {
             if (!playerRef.current) throw new Error('no player: ' + said.join(' / '));
             return playerRef.current;
         },
-        picture: () => sharedValues[0].value,
-        show: document_ => root.render(createElement(SvgAnimationPlayer, { document: document_, playerRef, onWarning: tell, onError: tell })),
+        picture: () => derivedValues[0].value,
+        show: document_ => { shown = document_; render(); },
+        renderAgain: render,
         destroy: () => root.unmount(),
     };
 };
@@ -494,6 +676,7 @@ const mountWeb: Mount = (container, said) => {
             const opacity = Number(container.querySelector('rect')?.getAttribute('opacity'));
             return opacity === DRAWN ? 0 : (opacity - opacityAt(0)) / (opacityAt(DUR) - opacityAt(0)) * DUR;
         },
+        renderAgain: () => {},
         show: document_ => { destroy(); player = createSvgAnimationPlayer({ document: document_, container, onWarning: tell, onError: tell }); },
         destroy,
     };
@@ -504,6 +687,8 @@ const SLICE_MS = 10;
 const pass = (ms: number): void => {
     for (let left = ms; left > 0; left -= SLICE_MS) act(() => { vi.advanceTimersByTime(Math.min(SLICE_MS, left)); });
 };
+
+const innermost = (e: Element): Element => e.firstElementChild ? innermost(e.firstElementChild) : e;
 
 function playScene(scene: Scene, mount: Mount): void {
     const said: Array<string> = [];
@@ -524,6 +709,8 @@ function playScene(scene: Scene, mount: Mount): void {
                 expect(Math.abs(seen.time - time), told).toBeLessThanOrEqual(TWO_FRAMES);
             },
             step: name => expect(mounted.player().flow?.get()).toBe(name),
+            tap: () => act(() => { innermost(container).dispatchEvent(new MouseEvent('click', { bubbles: true })); }),
+            renderAgain: () => act(() => mounted.renderAgain()),
             replaceDocument: timeline => act(() => mounted.show(documentOf(scene, timeline))),
         });
         expect(said).toEqual([]);

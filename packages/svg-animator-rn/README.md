@@ -284,8 +284,8 @@ animation runs.
    `<use>` inlining), then a track compiler densely samples every animated
    property with `calcAnimationValues` — the same function the web frame-loop engine
    renders with, so values match the web player exactly.
-2. **Per frame:** one reanimated progress value, driven by
-   `withTiming`/`withRepeat` on the UI thread, and a tiny worklet per animated
+2. **Per frame:** one reanimated value — the time of the whole playback, moved by
+   one linear `withTiming` on the UI thread — and a tiny worklet per animated
    element that indexes its precompiled track.
 
 This is why sampling appears so often below: where `react-native-svg` cannot
