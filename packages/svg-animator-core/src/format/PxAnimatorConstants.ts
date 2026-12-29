@@ -199,8 +199,9 @@ export type PxTimelineAction = typeof PxTimelineAction[keyof typeof PxTimelineAc
 // A step's `name` is unique only in its flow; inside the player a step is known by its KEY — the flow's name and the
 // step's together, unique in the file. Never written to a file, never shown: the page and the file say `{ flow, step }`.
 
-/** What no name a person types holds — the key's separator. */
-const KEY_SEPARATOR = '\u001f';
+/** What no name a person types holds — the key's separator. A character XML allows: the player's script is also written
+ *  inside SVG files, and a file with any other control character does not open. */
+const KEY_SEPARATOR = '\n';
 
 /** The key of step `step` of flow `flow`. @internal */
 export function flowStepKey(flow: string, step: string): string {

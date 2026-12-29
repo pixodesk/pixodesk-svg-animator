@@ -24,6 +24,11 @@
 //
 // The UMD still ships; it is advertised through `unpkg` / `jsdelivr`, which is what CDNs read and
 // what no bundler resolves through.
+//
+// THE UMD INSIDE AN SVG FILE
+// A pre-rendered SVG carries the UMD in its own `<script>`, in a CDATA section. An SVG file is XML: a control character
+// XML forbids, or the characters that close the section, and the browser shows an error in place of the picture. A
+// minifier writes a string's control character as it is, so the source looks fine — only the built file tells.
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -37,6 +42,9 @@ const RESOLUTION_FIELDS = ['main', 'module', 'browser', 'types'];
 
 /** Fields that exist to point a CDN at the `<script>` build. These SHOULD be the UMD. */
 const CDN_FIELDS = ['unpkg', 'jsdelivr'];
+
+/** What an XML file cannot hold, and what ends a CDATA section early. */
+const NOT_IN_AN_SVG = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]|\]\]>/;
 
 const isUmd = value => typeof value === 'string' && /\.umd(\.min)?\.js$/.test(value);
 
@@ -82,6 +90,17 @@ for (const name of readdirSync(PACKAGES_DIR)) {
             problems.push(`${where}: "${field}": "${pkg[field]}" — a CDN field should point at the UMD build.`);
         }
     }
+
+    const dist = join(PACKAGES_DIR, name, 'dist');
+    for (const file of existsSync(dist) ? readdirSync(dist).filter(isUmd) : []) {
+        const found = NOT_IN_AN_SVG.exec(readFileSync(join(dist, file), 'utf8'));
+        if (found) {
+            problems.push(
+                `packages/${name}/dist/${file}: ${JSON.stringify(found[0])} at ${found.index} — an SVG file that carries this script does not open.\n` +
+                `    Take the character out of the source string it comes from.`
+            );
+        }
+    }
 }
 
 if (problems.length) {
@@ -90,4 +109,4 @@ if (problems.length) {
     process.exit(1);
 }
 
-console.log('Package entry check passed — no package resolves to a UMD build.');
+console.log('Package entry check passed — no package resolves to a UMD build, and every UMD build can be written into an SVG file.');
