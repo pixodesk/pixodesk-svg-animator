@@ -645,28 +645,28 @@ describe('a keyframe\'s value may be a formula (1.51) — an animated colour fol
 
 describe('1.52 — the page and its variables', () => {
 
-    it('a clock timeline\'s playback speed and a stream\'s delay (1.54) may be a formula: found, written into their places, never written to an element', () => {
+    it('a clock timeline\'s playback speed and a flow\'s delay (1.54) may be a formula: found, written into their places, never written to an element', () => {
         const doc: PxDocument = untyped({
             type: 'svg', viewBox: '0 0 10 10',
             animator: { timelines: [
                 { outTime: 1000, playbackSpeed: '=speed' },
                 { name: 'trip', type: 'scroll', outTime: 1000, playbackSpeed: '=nope' },
-            ], flows: [{ name: 'F', streams: [{ name: 'S', delay: '=random(-1000, 0)', steps: [{ name: 'a' }] }] }], definitions: { variables: { speed: { type: 'number', defaultValue: 2 } } } },
+            ], flows: [{ name: 'F', delay: '=random(-1000, 0)', streams: [{ name: 'S', steps: [{ name: 'a' }] }] }], definitions: { variables: { speed: { type: 'number', defaultValue: 2 } } } },
             children: [{ type: 'rect', width: 10, height: 10 }],
         });
         const sites = collectBindingSites(doc).filter(isTimelineSettingSite);
-        expect(sites.map(s => s.keyPath.join('.'))).toEqual(['animator.timelines.0.playbackSpeed', 'animator.flows.0.streams.0.delay']);
+        expect(sites.map(s => s.keyPath.join('.'))).toEqual(['animator.timelines.0.playbackSpeed', 'animator.flows.0.delay']);
         expect(sites.every(site => !isDirectWriteSite(site, doc))).toBe(true);
         const resolved = resolveVariableBindings(doc, sites, { read: name => (name === 'speed' ? 2 : name === PxPredefinedVariable.random ? 0.5 : undefined) });
         expect(resolved.animator?.timelines?.[0]).toMatchObject({ playbackSpeed: 2 });
-        expect(typeof resolved.animator?.flows?.[0]?.streams?.[0]?.delay).toBe('number');
-        expect(doc.animator?.flows?.[0]?.streams?.[0]?.delay).toBe('=random(-1000, 0)');
+        expect(typeof resolved.animator?.flows?.[0]?.delay).toBe('number');
+        expect(doc.animator?.flows?.[0]?.delay).toBe('=random(-1000, 0)');
         // the clock's formulas validate as their values; a scroll timeline has no speed, formula or not
         expect(validateDocument(doc).errors).toEqual(['root.animator.timelines[1].playbackSpeed: unexpected extra key']);
     });
 
     it('a timeline\'s formula may not read what changes on every frame', () => {
-        const doc = { type: 'svg', viewBox: '0 0 10 10', animator: { timelines: [{ outTime: 1000 }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', delay: '=player.pointer[0]', steps: [{ name: 'Timeline1' }] }] }] }, children: [] };
+        const doc = { type: 'svg', viewBox: '0 0 10 10', animator: { timelines: [{ outTime: 1000 }], flows: [{ name: 'Flow1', delay: '=player.pointer[0]', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] }, children: [] };
         expect(validateDocument(doc).errors.join('\n')).toMatch(/cannot read "player\.pointer"/);
     });
 

@@ -17,7 +17,7 @@ function doc(): PxDocument {
     const json: unknown = JSON.parse(JSON.stringify({
         type: 'svg', viewBox: '0 0 400 200',
         animator: {
-            timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
+            timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }], flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
             definitions: {
                 variables: {
                     bg: { type: 'color', defaultValue: '#2a7fff' },
@@ -168,7 +168,7 @@ describe('variables on the web player', () => {
         const json: unknown = JSON.parse(JSON.stringify({
             type: 'svg', viewBox: '0 0 400 200',
             animator: {
-                timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
+                timelines: [{ engine: 'js', outTime: 1000, iterations: 'infinite' }], flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
                 definitions: { variables: { angle: { type: 'number', defaultValue: 10 }, pivot: { type: 'vector', defaultValue: [5, 6] } } },
             },
             children: [{
@@ -215,7 +215,7 @@ describe('the page and its variables (1.52)', () => {
         const json: unknown = JSON.parse(JSON.stringify({
             type: 'svg', viewBox: '0 0 100 100',
             animator: {
-                timelines: [{ engine: 'js', outTime: 1000 }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
+                timelines: [{ engine: 'js', outTime: 1000 }], flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
                 definitions: { variables: {
                     level: { type: 'number', tellPage: true, defaultValue: { keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] } },
                     lit: { type: 'boolean', tellPage: 'everyFrame', defaultValue: { keyframes: [{ time: 0, value: false }, { time: 499, value: false }, { time: 500, value: true }] } },

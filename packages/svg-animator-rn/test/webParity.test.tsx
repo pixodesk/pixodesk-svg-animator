@@ -13,7 +13,7 @@
 
 import { DRAWN_FRAME } from '../src/PxRnTracks';
 import { SvgAnimationPlayer } from '../src/SvgAnimator';
-import type { PxAnimationPlayerHandle, PxDocumentJson, PxInfer, PxStreamSettings, PxTimeTimelineSchema } from '@pixodesk/svg-animator-core';
+import type { PxAnimationPlayerHandle, PxDocumentJson, PxInfer, PxFlowSettings, PxTimeTimelineSchema } from '@pixodesk/svg-animator-core';
 import { createSvgAnimationPlayer } from '@pixodesk/svg-animator-web';
 import { act, createElement, createRef } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -36,8 +36,8 @@ const opacityAt = (ms: number): number => 0.1 + 0.8 * ms / DUR;
 
 interface Scene {
     readonly name: string;
-    /** The stream's settings; its `delay` is {@link DELAY} unless it says one. */
-    readonly stream?: Partial<PxStreamSettings>;
+    /** The flow's settings; its `delay` is {@link DELAY} unless it says one. */
+    readonly settings?: Partial<PxFlowSettings>;
     readonly timeline?: Timeline;
     /** A second step `B`, on this timeline. */
     readonly stepB?: Timeline;
@@ -140,7 +140,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a stop that plays back, in the delay: nothing to play back, the next start waits it all',
-        stream: back,
+        settings: back,
         play: ({ press, after }) => {
             press(p => p.timeline.start());
             after(100, 'playing', 'drawn');
@@ -154,7 +154,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'the same on an endless timeline',
-        stream: back,
+        settings: back,
         timeline: { iterations: 'infinite' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -166,7 +166,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a play right after that stop goes on waiting',
-        stream: back,
+        settings: back,
         play: ({ press, after }) => {
             press(p => p.timeline.start());
             after(100, 'playing', 'drawn');
@@ -177,7 +177,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a negative delay skips ahead, at the first start only',
-        stream: { delay: -100 },
+        settings: { delay: -100 },
         play: ({ press, after }) => {
             after(50, 'off', 100);
             press(p => p.timeline.start());
@@ -200,7 +200,7 @@ const SCENES: Array<Scene> = [
     {
         name: 'a flow that starts by itself skips a negative delay',
         autoplay: true,
-        stream: { delay: -100 },
+        settings: { delay: -100 },
         play: ({ after }) => {
             after(100, 'playing', 200);
             after(300, 'finished', DUR);
@@ -221,7 +221,7 @@ const SCENES: Array<Scene> = [
         autoplay: true,
         stepB: {},
         entry: 'B',
-        stream: noDelay,
+        settings: noDelay,
         play: ({ after, step }) => {
             step('B');
             after(100, 'playing', 100);
@@ -232,7 +232,7 @@ const SCENES: Array<Scene> = [
     // taps
     {
         name: 'a tap plays, the next one pauses, the next one plays on',
-        stream: noDelay,
+        settings: noDelay,
         onTap: ['flow.play', 'flow.pause'],
         play: ({ tap, after }) => {
             tap();
@@ -245,7 +245,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'the same in a flow of two steps',
-        stream: noDelay,
+        settings: noDelay,
         stepB: {},
         onTap: ['flow.play', 'flow.pause'],
         play: ({ tap, after }) => {
@@ -259,7 +259,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'taps, the component rendering again in between',
-        stream: noDelay,
+        settings: noDelay,
         onTap: ['flow.play', 'flow.pause'],
         play: ({ tap, renderAgain, after }) => {
             tap();
@@ -274,7 +274,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a tap moves to the next step, and no further than the last',
-        stream: noDelay,
+        settings: noDelay,
         stepB: {},
         onTap: ['flow.next'],
         play: ({ press, tap, after, step }) => {
@@ -291,7 +291,7 @@ const SCENES: Array<Scene> = [
 
     {
         name: 'a stop that plays back, at once after the start: nothing to play back',
-        stream: { ...noDelay, ...back },
+        settings: { ...noDelay, ...back },
         play: ({ press, after }) => {
             press(p => { p.timeline.start(); p.timeline.stop(); });
             after(50, 'off', 'drawn');
@@ -302,7 +302,7 @@ const SCENES: Array<Scene> = [
     // to the ends and back
     {
         name: 'a stop that plays back, and a start after it',
-        stream: back,
+        settings: back,
         play: ({ press, after }) => {
             press(p => p.timeline.start());
             after(500, 'playing', 200);
@@ -315,7 +315,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a finish that plays back',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { whenFinished: 'animateToStart' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -327,7 +327,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'three passes and a finish that plays back through them',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterations: 3, whenFinished: 'animateToStart' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -367,7 +367,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a stop that plays on to the end of the pass',
-        stream: { whenStopped: 'animateToEnd' },
+        settings: { whenStopped: 'animateToEnd' },
         timeline: { iterations: 'infinite' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -394,7 +394,7 @@ const SCENES: Array<Scene> = [
     })),
     {
         name: 'a stop that plays back is no end of the step: the flow stays',
-        stream: back,
+        settings: back,
         stepB: {},
         goesOn: true,
         play: ({ press, after, step }) => {
@@ -452,7 +452,7 @@ const SCENES: Array<Scene> = [
     // several passes
     {
         name: 'three passes',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterations: 3 },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -464,7 +464,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a resume in the second pass: the third is whole',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterations: 3 },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -477,7 +477,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a seek into a pass of an endless timeline: the next ones are whole',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterations: 'infinite' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -489,7 +489,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'there and back rests where it ends: at the first frame',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterations: 2, iterationDirection: 'alternate' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -500,7 +500,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a resume in the pass back of there and back',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterations: 4, iterationDirection: 'alternate' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -515,7 +515,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'there and back, the back first',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterations: 2, iterationDirection: 'alternateReverse' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -526,7 +526,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a reversed pass rests at the first frame, and a start plays it again',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterationDirection: 'reverse' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -538,7 +538,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a reversed pass turned round goes back to where it began',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterationDirection: 'reverse' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -549,7 +549,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a new speed in the second of three passes',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterations: 3 },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -562,7 +562,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'an endless timeline turned round plays back to its start',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterations: 'infinite' },
         play: ({ press, after }) => {
             press(p => p.timeline.start());
@@ -574,7 +574,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a seek to the end while it plays is the end',
-        stream: noDelay,
+        settings: noDelay,
         play: ({ press, after }) => {
             press(p => p.timeline.start());
             after(100, 'playing', 100);
@@ -584,7 +584,7 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a pause, the component renders again, a resume',
-        stream: noDelay,
+        settings: noDelay,
         play: ({ press, renderAgain, after }) => {
             press(p => p.timeline.start());
             after(100, 'playing', 100);
@@ -597,16 +597,47 @@ const SCENES: Array<Scene> = [
     },
     {
         name: 'a seek in a reversed pass shows its frame',
-        stream: noDelay,
+        settings: noDelay,
         timeline: { iterationDirection: 'reverse' },
         play: ({ press, after }) => {
             press(p => p.timeline.setCurrentTime(100));
             after(50, 'paused', 100, 300);
         },
     },
+    // a flow of several steps (1.54)
+    {
+        name: 'a stop at the second step: the flow is back at the first, at rest, at once; a start plays from there',
+        settings: { ...noDelay, ...back },
+        stepB: {},
+        goesOn: true,
+        play: ({ press, after, step }) => {
+            press(p => p.timeline.start());
+            after(500, 'playing', 100);
+            step('B');
+            press(p => p.timeline.stop());
+            step('A');
+            after(50, 'off', 'drawn', 0);
+            press(p => p.timeline.start());
+            after(100, 'playing', 100);
+            step('A');
+        },
+    },
+    {
+        name: 'a start at the second step plays from the first',
+        settings: noDelay,
+        stepB: {},
+        goesOn: true,
+        play: ({ press, after, step }) => {
+            press(p => p.timeline.start());
+            after(500, 'playing', 100);
+            press(p => p.timeline.start());
+            step('A');
+            after(100, 'playing', 100);
+        },
+    },
 ];
 
-function documentOf({ stream, timeline, stepB, goesOn, entry, autoplay, onTap = [] }: Scene, changed: Timeline = {}): PxDocumentJson {
+function documentOf({ settings, timeline, stepB, goesOn, entry, autoplay, onTap = [] }: Scene, changed: Timeline = {}): PxDocumentJson {
     const actions = [
         ...(autoplay ? [{ name: 'flow.start', triggers: [{ event: 'load' }] }] : []),
         ...onTap.map(name => ({ name, with: { flow: 'flow' }, triggers: [{ event: 'click' }] })),
@@ -623,8 +654,11 @@ function documentOf({ stream, timeline, stepB, goesOn, entry, autoplay, onTap = 
             timelines: stepB ? [{ ...first, name: 'a', engine: 'js' }, { ...second, name: 'b', engine: 'js' }] : [{ ...first, engine: 'js' }],
             flows: [{
                 name: 'flow',
+                delay: DELAY,
+                whenOutOfView: 'continue',
+                ...settings,
                 streams: [{
-                    delay: DELAY, whenOutOfView: 'continue', ...stream, name: 'stream', ...(entry ? { initialStep: entry } : {}),
+                    name: 'stream', ...(entry ? { initialStep: entry } : {}),
                     steps: stepB ? [{ name: 'A', timeline: 'a' }, { name: 'B', timeline: 'b' }] : [{ name: 'A' }],
                 }],
             }],

@@ -26,7 +26,7 @@ const bouncingBall: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
         timelines: [{ outTime: 1400, iterations: 'infinite' }],
-        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }],
         actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
@@ -167,7 +167,7 @@ const textAlongPath: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
         timelines: [{ outTime: TEXT_DURATION, iterations: 'infinite' }],
-        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }],
         actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
@@ -195,7 +195,7 @@ const strokeTrim: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
         timelines: [{ outTime: 2600, iterations: 'infinite' }],
-        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }],
         actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
@@ -245,7 +245,7 @@ const repeater: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
         timelines: [{ outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate' }],
-        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }],
         actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
@@ -289,7 +289,7 @@ const gradient: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
         timelines: [{ outTime: 3000, iterations: 'infinite', iterationDirection: 'alternate' }],
-        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }],
         actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
@@ -330,7 +330,7 @@ const morph: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
         timelines: [{ outTime: 2400, iterations: 'infinite', iterationDirection: 'alternate' }],
-        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }],
         actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [

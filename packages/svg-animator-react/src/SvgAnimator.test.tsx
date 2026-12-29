@@ -1119,7 +1119,7 @@ function getEffectsOnlyJson(): PxDocument {
     return {
         type: "svg", fill: "none", preserveAspectRatio: "xMaxYMax ", viewBox: "0 0 500 500",
         animator: {
-            timelines: [{ outTime: 1000, iterations: "infinite", iterationDirection: "normal" }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }],
+            timelines: [{ outTime: 1000, iterations: "infinite", iterationDirection: "normal" }], flows: [{ name: 'Flow1', whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150, streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }],
         },
         children: [
             {
@@ -1179,7 +1179,7 @@ function getMaskedLoadJson(): PxDocument {
     return {
         type: "svg", fill: "none", preserveAspectRatio: "xMaxYMax ", viewBox: "0 0 500 500",
         animator: {
-            timelines: [{ outTime: 1000, iterations: "infinite", iterationDirection: "normal" }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
+            timelines: [{ outTime: 1000, iterations: "infinite", iterationDirection: "normal" }], flows: [{ name: 'Flow1', whenOutOfView: 'pause', inViewThreshold: 0.5, inViewDebounce: 150, streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
         children: [
             {

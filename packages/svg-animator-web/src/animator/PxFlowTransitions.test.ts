@@ -237,16 +237,16 @@ describe('a change between flow steps — the connector\'s `transition` (2026-12
         expect(contentMs()).toBeLessThan(1000);
     });
 
-    it('a stop while a change plays: the change settles in the next step, stopped (B2)', () => {
+    it('a stop while a change plays: the change is dropped — the flow is back at its first step, at rest (1.54)', () => {
         const api = createSvgAnimationPlayer({ document: flowDoc(), container: '#box' });
         vi.advanceTimersByTime(500);
         api.flow.goTo('b', { transition: { duration: 400 } });
         vi.advanceTimersByTime(100);
         api.timeline.stop();
         vi.advanceTimersByTime(50);
-        expect(api.flow.get()).toEqual('b');
+        expect(api.flow.get()).toEqual('a');
         expect(api.timeline.getState()).toBe('off');
-        expect([shown('onlyA'), shown('onlyB')]).toEqual([false, true]);   // the window is gone: B alone, at rest
+        expect([shown('onlyA'), shown('onlyB')]).toEqual([true, false]);   // the window is gone: A alone, at rest
     });
 
     it('elements shown only in some steps follow the steps on screen: both in a window (R2)', () => {
@@ -363,7 +363,7 @@ function jumpDoc(jumpTransition: PxJumpTransition, o: { whenStopped?: 'jumpToSta
     return {
         type: 'svg', viewBox: '0 0 10 10',
         animator: {
-            timelines: [{ engine: 'js', outTime: 3000, jumpTransition, ...(o.whenFinished ? { whenFinished: o.whenFinished } : {}) }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenIdle: 'firstFrame', whenStopped: o.whenStopped ?? 'jumpToStart', steps: [{ name: 'Timeline1' }] }] }],
+            timelines: [{ engine: 'js', outTime: 3000, jumpTransition, ...(o.whenFinished ? { whenFinished: o.whenFinished } : {}) }], flows: [{ name: 'Flow1', whenIdle: 'firstFrame', whenStopped: o.whenStopped ?? 'jumpToStart', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }],
             actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         },
         children: [{ type: 'rect', id: 'r', width: 10, height: 10, animate: OPACITY }],
@@ -445,11 +445,11 @@ describe('a jump that blends — a timeline\'s `jumpTransition` (2026-12-02)', (
         expect(api.timeline.getState()).toBe('finished');
     });
 
-    it('a stop entry\'s own `with.jumpTransition` — a click blends back to the start', () => {
-        const d = jumpDoc({});
+    it('a stop blends back to the start by the timeline\'s `jumpTransition` (1.54; a stop entry\'s own until then) — on a click', () => {
+        const d = jumpDoc({ duration: 400 });
         const animator = d.animator;
         if (!animator || !Array.isArray(animator.actions)) throw new Error('no actions');
-        animator.actions.push({ name: 'flow.stop', with: { jumpTransition: { duration: 400 } }, triggers: [{ event: 'click' }] });
+        animator.actions.push({ name: 'flow.stop', triggers: [{ event: 'click' }] });
         const api = createSvgAnimationPlayer({ document: d, container: '#box' });
         vi.advanceTimersByTime(1500);
         document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));

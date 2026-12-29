@@ -5,7 +5,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createAdapterSvgAnimationPlayer, createDomAdapter, type PxPlatformAdapter } from './PxAnimatorFrameLoop';
-import type { PxDocument, PxEngineCallbacks, PxInfer, PxTimeTimelineSchema, PxStreamSettings } from '@pixodesk/svg-animator-core';
+import type { PxDocument, PxEngineCallbacks, PxInfer, PxTimeTimelineSchema, PxFlowSettings } from '@pixodesk/svg-animator-core';
 
 /** The time-driven member of the wire `timeline` — what every override below patches. */
 type PxTimeTimeline = PxInfer<typeof PxTimeTimelineSchema>;
@@ -24,14 +24,14 @@ const DUR = 320;
  * knob. `frameRate` used to be the one exception, routed back out to `animator`; since it moved
  * into the timeline (2026-09-09) there is no exception left to carve out.
  */
-function makeDoc({ delay, whenIdle, ...timeline }: PxTimeTimeline & Pick<PxStreamSettings, 'delay' | 'whenIdle'> = {}): PxDocument {
+function makeDoc({ delay, whenIdle, ...timeline }: PxTimeTimeline & Pick<PxFlowSettings, 'delay' | 'whenIdle'> = {}): PxDocument {
     return {
         type: 'svg',
         viewBox: '0 0 100 100',
         animator: {
             timelines: [{ engine: 'js', outTime: DUR, ...timeline }],
-            // when it plays is a stream's (1.54)
-            ...(delay !== undefined || whenIdle !== undefined ? { flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', ...(delay !== undefined ? { delay } : {}), ...(whenIdle !== undefined ? { whenIdle } : {}), steps: [{ name: 'Timeline1' }] }] }] } : {}),
+            // when it plays is a flow's (1.54)
+            ...(delay !== undefined || whenIdle !== undefined ? { flows: [{ name: 'Flow1', ...(delay !== undefined ? { delay } : {}), ...(whenIdle !== undefined ? { whenIdle } : {}), streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] } : {}),
         },
         children: [
             {

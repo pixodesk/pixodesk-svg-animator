@@ -428,11 +428,11 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(contentMs()).toBeGreaterThanOrEqual(2000);
     });
 
-    it('a stop\'s own `with.whenStopped` (1.29 `behavior`) — the picture travels back instead of jumping', () => {
-        const api = createSvgAnimationPlayer({
-            document: doc({}, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.stop', with: { whenStopped: 'animateToStart' }, triggers: [{ event: 'click' }] }]),
-            container: '#box',
-        });
+    it('a flow of one timeline is stopped as its `whenStopped` says (1.54; a stop entry\'s own until then) — the picture travels back instead of jumping', () => {
+        const d = doc({ only: {} }, [{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.stop', triggers: [{ event: 'click' }] }]);
+        const flow = d.animator?.flows?.[0];
+        if (flow) flow.whenStopped = 'animateToStart';
+        const api = createSvgAnimationPlayer({ document: d, container: '#box' });
         vi.advanceTimersByTime(1000);
         click();
         vi.advanceTimersByTime(32);
@@ -443,25 +443,26 @@ describe('states — named parts of a timeline (2026-11-20; segments 2026-11-15)
         expect(api.timeline.getState()).toBe('off');
     });
 
-    it('`whenIdle`, what shows while off: the first frame of the step the stream stands at, or the drawing', () => {
+    it('`whenIdle`, what shows while off: the first frame of the first step — a stop goes back there (1.54) — or the drawing', () => {
         const drawn = 0.9;
         const make = (whenIdle: PxWhenIdle) => {
             const d = doc({ first: { inTime: 0, outTime: 1000 }, second: { inTime: 1500, outTime: 3000 } }, []);
-            const stream = d.animator?.flows?.[0]?.streams?.[0];
-            if (stream) stream.whenIdle = whenIdle;
+            const flow = d.animator?.flows?.[0];
+            if (flow) flow.whenIdle = whenIdle;
             const rect = d.children?.[0];
             if (rect) rect.opacity = drawn;
             return createSvgAnimationPlayer({ document: d, container: '#box' });
         };
-        for (const [whenIdle, atFirst, atSecond] of [[PxWhenIdle.firstFrame, 0, 1500], [PxWhenIdle.static, drawn * 3000, drawn * 3000]] as const) {
+        for (const [whenIdle, atRest] of [[PxWhenIdle.firstFrame, 0], [PxWhenIdle.static, drawn * 3000]] as const) {
             const api = make(whenIdle);
-            expect(contentMs()).toBeCloseTo(atFirst, 0);
+            expect(contentMs()).toBeCloseTo(atRest, 0);
             api.flow.goTo('second');
             vi.advanceTimersByTime(300);
             expect(contentMs()).toBeGreaterThan(1500);
             expect(contentMs()).toBeLessThan(2000);
             api.timeline.stop();
-            expect(contentMs()).toBeCloseTo(atSecond, 0);
+            expect(contentMs()).toBeCloseTo(atRest, 0);
+            expect(api.flow.get()).toBe('first');
             api.destroy();
         }
     });

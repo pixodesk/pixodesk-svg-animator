@@ -45,7 +45,7 @@ function bell(): PxDocument {
                 { name: 'flow.goTo', with: { flow: 'bell', step: 'hover' }, triggers: [{ event: 'hoverIn' }] },
                 { name: 'flow.goTo', with: { flow: 'bell', step: 'ringing' }, triggers: [{ event: 'click' }] },
                 { name: 'flow.next', with: { flow: 'bell', stream: 'notice' }, triggers: [{ event: 'keyDown' }] },
-                { name: 'flow.pause', with: { flow: 'bell', stream: 'notice' }, triggers: [{ event: 'hoverOut' }] },
+                { name: 'flow.pause', with: { flow: 'bell' }, triggers: [{ event: 'hoverOut' }] },
                 // 1.29: "at its end, go to hover" is an entry of the list
                 { name: 'flow.goTo', with: { flow: 'bell', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'bell', step: 'press' } } },
             ],
@@ -232,7 +232,7 @@ describe('transform parts written apart (`effects.transformBy`, 2026-12-21)', ()
 });
 
 describe('a step\'s document', () => {
-    it('a stream\'s step of a whole timeline: the timeline as it is, its tracks only, no actions — the unit wires them; its stream\'s settings are its own (1.54)', () => {
+    it('a stream\'s step of a whole timeline: the timeline as it is, its tracks only, no actions — the unit wires them; its flow\'s settings (1.54)', () => {
         const doc = plain(bell());
         const plan = planOf(doc);
         const shine = stepDocumentOf(doc, plan, 0, 0, attributeOwnersOf(doc, plan));
@@ -242,16 +242,16 @@ describe('a step\'s document', () => {
         expect(shine.animator?.actions).toBeUndefined();
         expect(Object.keys(nodeById(shine, 'shine')?.animate ?? {})).toEqual(['x']);
         expect(nodeById(shine, 'bg')?.animate).toBeUndefined();
-        expect(unitConfigOf(doc, plan.units[0], plan).animator?.actions).toEqual([{ name: 'flow.start', triggers: [{ event: 'load' }] }]);
+        expect(unitConfigOf(doc, plan.units[0], plan).animator?.actions).toEqual([{ name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.pause', with: { flow: 'bell' }, triggers: [{ event: 'hoverOut' }] }]);
     });
 
-    it('two streams side by side: each step\'s document carries its own stream\'s delay and When idle (1.54)', () => {
+    it('two streams side by side: each step\'s document carries its flow\'s delay and When idle (1.54)', () => {
         const doc: PxDocument = {
             type: 'svg', viewBox: '0 0 10 10',
             animator: {
                 timelines: [{ name: 'ta', outTime: 1000 }, { name: 'tb', outTime: 1000 }],
-                flows: [{ name: 'f', streams: [
-                    { name: 'a', delay: 200, whenIdle: 'firstFrame', steps: [{ name: 'one', timeline: 'ta' }] },
+                flows: [{ name: 'f', delay: 200, whenIdle: 'firstFrame', streams: [
+                    { name: 'a', steps: [{ name: 'one', timeline: 'ta' }] },
                     { name: 'b', steps: [{ name: 'two', timeline: 'tb' }] },
                 ] }],
             },
@@ -262,12 +262,12 @@ describe('a step\'s document', () => {
             const config = getAnimatorConfig(stepDocumentOf(doc, plan, unit, 0, attributeOwnersOf(doc, plan)));
             return [config?.delay, config?.whenIdle];
         };
-        expect([said(0), said(1)]).toEqual([[200, 'firstFrame'], [undefined, undefined]]);
+        expect([said(0), said(1)]).toEqual([[200, 'firstFrame'], [200, 'firstFrame']]);
     });
 
     // RULE 4 (2026-12-05): a segment takes HOW its timeline plays (speed, ends), not HOW OFTEN — its loop, direction and delay are
-    // its own, else once, forward, none; a step of the whole timeline repeats as its timeline does. The delay is the stream's (1.54)
-    it('rule 4: a segment\'s step repeats only as it says; a whole-timeline step as its timeline; the stream\'s delay is waited by a start, not on the way from step to step', () => {
+    // its own, else once, forward, none; a step of the whole timeline repeats as its timeline does. The delay is the flow's (1.54)
+    it('rule 4: a segment\'s step repeats only as it says; a whole-timeline step as its timeline; the flow\'s delay is waited by a start, not on the way from step to step', () => {
         const doc: PxDocument = {
             type: 'svg', viewBox: '0 0 10 10',
             animator: {
@@ -279,7 +279,7 @@ describe('a step\'s document', () => {
                         { name: 'own', inTime: 1000, outTime: 2000, iterations: 3, iterationDirection: 'reverse' },
                     ],
                 }],
-                flows: [{ name: 'f', streams: [{ name: 'Stream1', delay: 300, steps: [{ name: 'bare', segment: 'bare' }, { name: 'own', segment: 'own' }, { name: 'whole' }] }] }],
+                flows: [{ name: 'f', delay: 300, streams: [{ name: 'Stream1', steps: [{ name: 'bare', segment: 'bare' }, { name: 'own', segment: 'own' }, { name: 'whole' }] }] }],
             },
             children: [],
         };
@@ -313,6 +313,7 @@ describe('a step\'s document', () => {
         // 1.29: the press's "at its end, go to hover" is the flow's entry too
         expect(unitConfigOf(doc, plan.units[1], plan).animator?.actions).toEqual([
             { name: 'flow.start', triggers: [{ event: 'load' }] }, { name: 'flow.goTo', with: { flow: 'bell', step: 'hover' }, triggers: [{ event: 'hoverIn' }] },
+            { name: 'flow.pause', with: { flow: 'bell' }, triggers: [{ event: 'hoverOut' }] },
             { name: 'flow.goTo', with: { flow: 'bell', step: 'hover' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: { flow: 'bell', step: 'press' } } },
         ]);
     });
@@ -361,14 +362,14 @@ describe('a step\'s document', () => {
         expect(keyframesOf(stepDocumentOf(machines, plan, 0, 0, attributeOwnersOf(machines, plan)), 'r', 'x')).toEqual([[0, 0], [500, 50]]);
     });
 
-    it('the actions go to their unit: a named stream\'s `next` and pause, a start naming nothing to all; a scroll stream hears none', () => {
+    it('the actions go to their unit: a named stream\'s `next`, a start and a pause to every stream of the flow; a scroll stream hears none', () => {
         const doc = plain(bell());
         const plan = planOf(doc);
         expect(unitConfigOf(doc, plan.units[2], plan).animator?.actions).toEqual([
             { name: 'flow.start', triggers: [{ event: 'load' }] },
             { name: 'flow.goTo', with: { flow: 'bell', step: 'ringing' }, triggers: [{ event: 'click' }] },
             { name: 'flow.next', with: { flow: 'bell', stream: 'notice' }, triggers: [{ event: 'keyDown' }] },
-            { name: 'flow.pause', with: { flow: 'bell', stream: 'notice' }, triggers: [{ event: 'hoverOut' }] },
+            { name: 'flow.pause', with: { flow: 'bell' }, triggers: [{ event: 'hoverOut' }] },
         ]);
         expect(unitConfigOf(doc, plan.units[3], plan).animator?.actions).toBeUndefined();   // scroll: no list
         expect(stepDocumentOf(doc, plan, 3, 0, attributeOwnersOf(doc, plan)).animator?.timelines?.[0]).toMatchObject({ type: 'scroll', outTime: 1000 });
@@ -390,14 +391,14 @@ describe('a step\'s document', () => {
 
     it('a lone stream with one step on the file\'s one timeline is that timeline alone — its settings the timeline\'s; not once something needs the step (1.54)', () => {
         const of = (extra: Record<string, unknown>, timeline: Record<string, unknown> = {}): PxDocument => plain(JSON.parse(JSON.stringify({ type: 'svg', animator: {
-            timelines: [{ outTime: 1000, ...timeline }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', delay: 200, whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }], ...extra }, children: [] })));
-        const alone = of({ actions: [{ name: 'flow.start', with: { flow: 'Flow1', stream: 'Stream1' }, triggers: [{ event: 'load' }] }] });
+            timelines: [{ outTime: 1000, ...timeline }], flows: [{ name: 'Flow1', delay: 200, whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], ...extra }, children: [] })));
+        const alone = of({ actions: [{ name: 'flow.start', with: { flow: 'Flow1' }, triggers: [{ event: 'load' }] }] });
         expect(planUnits(alone)).toBeUndefined();
         expect(getAnimatorConfig(alone)).toMatchObject({ delay: 200, whenOutOfView: 'continue', duration: 1000 });
         const needs = (entry: Record<string, unknown>): number | undefined => planUnits(of({ actions: [entry] }))?.units.length;
         expect(needs({ name: 'flow.goTo', with: { flow: 'Flow1', step: 'Timeline1' }, triggers: [{ event: 'click' }] })).toBe(1);
         expect(needs({ name: 'flow.start', triggers: [{ event: 'flowStep.finished' }] })).toBe(1);
-        expect(needs({ name: 'flow.start', with: { flow: 'Flow1', stream: 'Other' }, triggers: [{ event: 'load' }] })).toBe(1);
+        expect(needs({ name: 'flow.start', with: { flow: 'Other' }, triggers: [{ event: 'load' }] })).toBe(1);
         expect(needs({ name: 'flow.pause', triggers: [{ event: 'click' }], when: { flowStep: { flow: 'Flow1', step: 'Timeline1' } } })).toBe(1);
         expect(planUnits(of({}, { jumpTransition: { duration: 100 } }))?.units.length).toBe(1);
     });

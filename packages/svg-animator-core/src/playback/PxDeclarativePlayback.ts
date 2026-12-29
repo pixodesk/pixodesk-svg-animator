@@ -599,6 +599,11 @@ export function forwardFlowControls(
 ): PxFlowHandle {
     return {
         ...forwardStreamControls(target, write),
+        "start": () => write(PxPlaybackWrite.flowStart, flow => flow.start()),
+        "play": () => write(PxPlaybackWrite.flowPlay, flow => flow.play()),
+        "stop": () => write(PxPlaybackWrite.flowStop, flow => flow.stop()),
+        "pause": () => write(PxPlaybackWrite.flowPause, flow => flow.pause()),
+        "resume": () => write(PxPlaybackWrite.flowResume, flow => flow.resume()),
         "getStream": (name) => {
             const live = target();
             if (live && !live.getStream(name)) return undefined;
@@ -608,14 +613,9 @@ export function forwardFlowControls(
     };
 }
 
-/** The part a stream and a flow share — the five buttons and the moves. */
+/** The part a stream and a flow share — the moves. */
 function forwardStreamControls(target: () => PxStreamHandle | undefined, write: (call: PxPlaybackWrite, run: (state: PxStreamHandle) => void) => void): PxStreamHandle {
     return {
-        "start": () => write(PxPlaybackWrite.flowStart, st => st.start()),
-        "play": () => write(PxPlaybackWrite.flowPlay, st => st.play()),
-        "stop": () => write(PxPlaybackWrite.flowStop, st => st.stop()),
-        "pause": () => write(PxPlaybackWrite.flowPause, st => st.pause()),
-        "resume": () => write(PxPlaybackWrite.flowResume, st => st.resume()),
         "next": (options) => write(PxPlaybackWrite.flowNext, st => st.next(options)),
         "previous": (options) => write(PxPlaybackWrite.flowPrevious, st => st.previous(options)),
         "nextOrEntry": (options) => write(PxPlaybackWrite.flowNextOrEntry, st => st.nextOrEntry(options)),

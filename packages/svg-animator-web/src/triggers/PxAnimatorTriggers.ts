@@ -9,7 +9,7 @@
 
 import { PxDiagnosticCode, PxDiagnosticKind, PxTriggerEvent, type PxAnimatorRuntimeConfig, type PxDiagnostics, type PxPlaybackListeners } from '@pixodesk/svg-animator-core';
 import { duplicateFlowStepIds, ensurePlayExecutor, flowStepReferenceIssues, type PxConditionSources, type PxTriggerEventSpec } from '@pixodesk/svg-animator-core/engine';
-import { describeFlowStepKey, reportTriggerProblems, stepsViewOf, wirePlayerActions, wireTriggers, type PxActionHost } from '@pixodesk/svg-animator-core/internal';
+import { describeFlowStepKey, reportTriggerProblems, stepsViewOf, wireMoves, wirePlayerActions, wireTriggers, type PxActionHost } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxEngineAnimationPlayerApi } from '../shared/PxAnimatorWebTypes';
 import { webRaf } from '../shared/PxWebRaf';
@@ -74,8 +74,9 @@ export function setupEngineTriggers(
     const host = pageActionHost(root, report);
     // the player's own entries first — on one element and one event their listeners come first (the moves read the new values)
     const detachPlayers = wirePlayerActions(host, config, sources, steps, undefined);
-    const detachOwn = wireTriggers(host, executor, api.flowRuntime, config, sources, steps);
-    return () => { detachOwn(); detachPlayers(); };
+    const detachOwn = wireTriggers(host, executor, config, { sources, steps });
+    const detachMoves = api.flowRuntime ? wireMoves(host, api.flowRuntime, config, steps, sources) : undefined;
+    return () => { detachMoves?.(); detachOwn(); detachPlayers(); };
 }
 
 /** How a page hears a player's entries, and how it measures — what core's action rule is wired with. @internal */

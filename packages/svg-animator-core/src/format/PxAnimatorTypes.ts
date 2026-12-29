@@ -660,8 +660,8 @@ export type PxElementAnimation = PxInfer<typeof PxElementAnimationSchema>;
  * references. The state rule, over stopped · playing · paused: `start` acts when stopped, `pause` when playing,
  * `resume` when paused, `stop` when playing or paused — so `click` in `start` and `pause` toggles through all
  * three. Each list names only the events that make sense for it ({@link allowedTriggerEvents}); `resume` is
- * DERIVED when the file does not name it ({@link derivedResume}). HOW a stop looks is the timeline's `whenStopped`
- * (or an entry's own `behavior`): the entries say only WHEN.
+ * DERIVED when the file does not name it ({@link derivedResume}). HOW a stop looks is the flow's `whenStopped`
+ * setting: the entries say only WHEN.
  *
  * WHY THESE NAMES (outside reviews, 2026-10/11; the playback, 2026-11-10):
  * `actions` (`actionTriggers` until 1.29) — one list for everything that happens on an event: each entry names a BUTTON
@@ -703,7 +703,7 @@ export interface _PxActionEntry {
 export interface PxActionArgs {
     'flow.start': PxFlowPlaybackActionArgs;
     'flow.play': PxFlowPlaybackActionArgs;
-    'flow.stop': PxStopActionArgs;
+    'flow.stop': PxFlowPlaybackActionArgs;
     'flow.pause': PxFlowPlaybackActionArgs;
     'flow.resume': PxFlowPlaybackActionArgs;
     'timeline.playSegment': PxPlaySegmentActionArgs;
@@ -724,20 +724,17 @@ export interface PxVariableSetActionArgs {
     value: PxVariableValue;
 }
 
-/** `with` of `flow.start` · `flow.play` · `flow.pause` · `flow.resume` (1.54; `timeline.start` … until then, naming a
- *  timeline) — what it names says which call it is:
+/** `with` of `flow.start` · `flow.play` · `flow.stop` · `flow.pause` · `flow.resume` (1.54; `timeline.start` … until then, naming a
+ *  timeline) — a flow has ONE playback: every stream of it does what the action says. No action starts or stops one stream alone.
  *
  *  | names | the call |
  *  |---|---|
- *  | nothing | `player.getFlow().start()` — the flow that plays, every stream of it |
- *  | `flow` | `player.getFlow(flow).start()` — every stream of that flow |
- *  | `flow` and `stream` | `player.getFlow(flow).getStream(stream).start()` — that stream |
+ *  | nothing | `player.getFlow().start()` — the flow that plays |
+ *  | `flow` | `player.getFlow(flow).start()` — that flow |
  *  @public */
 export interface PxFlowPlaybackActionArgs {
     /** The flow — a `name` of `animator.flows`. None: the flow that plays. */
     flow?: string;
-    /** One stream of it — a `name` of that flow's `streams`. None: every stream. */
-    stream?: string;
 }
 
 /** `with` of `timeline.playSegment` (1.35) — plays one segment of a timeline: a play request, so what played before stops
@@ -747,14 +744,6 @@ export interface PxPlaySegmentActionArgs {
     timeline?: string;
     /** The segment — a `name` of that timeline's `segments`. */
     segment: string;
-}
-
-/** `with` of `flow.stop`. @public */
-export interface PxStopActionArgs extends PxFlowPlaybackActionArgs {
-    /** How this stop looks — none: the stream's own `whenStopped`. */
-    whenStopped?: PxStopPlaybackBehavior;
-    /** How this stop's jump is made (`jumpToStart` / `jumpToEnd`) — none: the timeline's own `jumpTransition`. */
-    jumpTransition?: PxJumpTransition;
 }
 
 /** `with` of `flow.goTo`. @public */
@@ -838,8 +827,7 @@ const _ck_PxActionWhen: KeysMatch<PxActionWhen, _PxActionWhen> = true;
 
 /**
  * One action as the engines read it — an entry of `actions` laid flat, one action per trigger ({@link flatActionsOf}): the
- * action, its event and where it is heard, what it acts on, `from` (the entry's `when.flowStep`), `behavior` (a stop's
- * `whenStopped`) and the `condition`. NOT a wire shape: the file says {@link _PxActionEntry}.
+ * action, its event and where it is heard, what it acts on, `from` (the entry's `when.flowStep`) and the `condition`. NOT a wire shape: the file says {@link _PxActionEntry}.
  * @public @advanced
  */
 export interface _PxFlatAction {
@@ -852,7 +840,7 @@ export interface _PxFlatAction {
     flowStep?: string;
     /** The flow it acts on — none (a playback action): the flow that plays. */
     flow?: string;
-    /** The stream it acts on (1.54) — none: every stream (a playback action); a move: the flow's only one. */
+    /** A move's stream (1.54) — none: the flow's only one. */
     stream?: string;
     /** The event that does it — a page event, or `flowStep.finished`. */
     event: PxActionEvent;
@@ -864,12 +852,8 @@ export interface _PxFlatAction {
     with?: _PxTriggerEventFilter;
     /** Only while a flow is at this step — its KEY (`flowStepKey`). None: at any step. */
     from?: string;
-    /** A stop's manner, for this action alone — its `with.whenStopped`. */
-    behavior?: PxStopPlaybackBehavior;
     /** A flow action's hand-over between the two steps — its `with.transition`. */
     transition?: PxStepTransition;
-    /** A stop's jump transition, for this action alone — its `with.jumpTransition`. */
-    jumpTransition?: PxJumpTransition;
     /** A formula on variables that must be true when the event comes. */
     condition?: string;
     /** `variable.set`'s variable (1.49). */
@@ -895,16 +879,12 @@ export interface _PxFlatCondition {
     flowStep?: string;
     /** The flow it acts on — none (a playback action): the flow that plays. */
     flow?: string;
-    /** The stream it acts on (1.54) — none: every stream (a playback action); a move: the flow's only one. */
+    /** A move's stream (1.54) — none: the flow's only one. */
     stream?: string;
     /** Only while a flow is at this step — its key; none: at any step. */
     from?: string;
-    /** A stop's manner, for this action alone — its `with.whenStopped`. */
-    behavior?: PxStopPlaybackBehavior;
     /** A flow action's hand-over between the two steps — its `with.transition`. */
     transition?: PxStepTransition;
-    /** A stop's jump transition, for this action alone — its `with.jumpTransition`. */
-    jumpTransition?: PxJumpTransition;
     /** The formula on variables — `=name` or `=…`; it acts when this turns true. */
     condition: string;
     /** `variable.set`'s variable and value (1.49). */
@@ -979,9 +959,6 @@ export const PxTriggerEventObjectSchema = implementsInterface<_PxTriggerEventObj
 /** @public */
 export type PxTriggerEventObject = PxInfer<typeof PxTriggerEventObjectSchema>;
 
-/** A stop's manners — what its `whenStopped` may say. */
-const STOP_BEHAVIORS = [PxStopPlaybackBehavior.jumpToStart, PxStopPlaybackBehavior.animateToStart, PxStopPlaybackBehavior.jumpToEnd,
-    PxStopPlaybackBehavior.animateToEnd, PxStopPlaybackBehavior.animateToEndAndBack] as const;
 /**
  * How the previous step (the one left) hands over to the next step (the one entered) — `transition` on a connector: the
  * `with` of `flow.goTo` and the four stepping actions, or a page call's argument (2026-12-02). Written there only; none:
@@ -1052,14 +1029,6 @@ const _ck_PxJumpTransition: KeysMatch<PxJumpTransition, _PxJumpTransition> = tru
 /** @public @advanced */
 export const PxFlowPlaybackActionArgsSchema = implementsInterface<PxFlowPlaybackActionArgs>()(px.object({
     flow: px.string().optional(),
-    stream: px.string().optional(),
-}));
-/** @public @advanced */
-export const PxStopActionArgsSchema = implementsInterface<PxStopActionArgs>()(px.object({
-    flow: px.string().optional(),
-    stream: px.string().optional(),
-    whenStopped: px.enum(STOP_BEHAVIORS).optional(),
-    jumpTransition: PxJumpTransitionSchema.optional(),
 }));
 /** @public @advanced */
 export const PxGoToActionArgsSchema = implementsInterface<PxGoToActionArgs>()(px.object({
@@ -1105,7 +1074,7 @@ const playbackEventsOf = (list: PxTriggerList): ReadonlyArray<PxActionEvent> => 
 export const PxActionEntrySchema = implementsInterface<_PxActionEntry>()(px.closedDiscriminatedUnion('name', [
     entrySchemaOf(PxTriggerList.startPlayback, PxFlowPlaybackActionArgsSchema, playbackEventsOf(PxTriggerList.startPlayback)),
     entrySchemaOf(PxTriggerList.playPlayback, PxFlowPlaybackActionArgsSchema, playbackEventsOf(PxTriggerList.playPlayback)),
-    entrySchemaOf(PxTriggerList.stopPlayback, PxStopActionArgsSchema, playbackEventsOf(PxTriggerList.stopPlayback)),
+    entrySchemaOf(PxTriggerList.stopPlayback, PxFlowPlaybackActionArgsSchema, playbackEventsOf(PxTriggerList.stopPlayback)),
     entrySchemaOf(PxTriggerList.pausePlayback, PxFlowPlaybackActionArgsSchema, playbackEventsOf(PxTriggerList.pausePlayback)),
     entrySchemaOf(PxTriggerList.resumePlayback, PxFlowPlaybackActionArgsSchema, playbackEventsOf(PxTriggerList.resumePlayback)),
     entrySchemaOf(PxTimelineAction.playSegment, PxPlaySegmentActionArgsSchema, PX_ACTION_EVENTS),
@@ -1452,10 +1421,10 @@ export interface PxFlowStepView extends Partial<Pick<_PxTimeTimeline, 'inTime' |
     initial?: boolean;
 }
 
-/** WHEN a stream plays, and what shows while it does not (1.54 — a timeline's keys until then): the settings of a stream
- *  that are not its steps. The page's `timelineOptions` take them too, for every stream. @public */
-export interface _PxStreamSettings {
-    /** Wait before it starts, ms. Negative skips ahead. Waited whenever the stream starts from rest — every `flow.start`, a
+/** WHEN a flow plays, and what shows while it does not (1.54 — a timeline's keys until then): the settings of its one playback —
+ *  every stream of it starts, stops, pauses and leaves the screen together. The page's `timelineOptions` take them too. @public */
+export interface _PxFlowSettings {
+    /** Wait before it starts, ms. Negative skips ahead. Waited whenever the flow starts from rest — every `flow.start`, a
      *  `flow.play` from rest — never on a resume from a pause, nor as it goes from a step to another. */
     delay?: number;
     /** What is shown while IDLE — before the first play, back at the start after a jump or an animate there: `static` (default) = the SVG as it
@@ -1464,8 +1433,8 @@ export interface _PxStreamSettings {
     whenIdle?: PxWhenIdle;
     /** Where a stop takes the picture, and how (1.29; `actions["flow.stop"]` until then): `jumpToStart` (default),
      *  `animateToStart` (the `returning` state), `jumpToEnd`, `animateToEnd` (after the current pass; both rest `finished`,
-     *  then `whenFinished` applies), `animateToEndAndBack`. A `flow.stop` entry may say its own (`with.whenStopped`). The
-     *  stream stays at its step. */
+     *  then `whenFinished` applies), `animateToEndAndBack`. For a flow of ONE timeline — one stream with one step; a flow of more
+     *  goes back to its first steps at once, whatever this says. */
     whenStopped?: PxStopPlaybackBehavior;
     /** None of it on screen — the visibility gate's closing edge (1.29; `actions.outOfView` until then): `pause`
      *  (default), `continue`, `stop`. Back in view, the gate undoes what it did (resumes, or starts again). */
@@ -1477,8 +1446,8 @@ export interface _PxStreamSettings {
     inViewDebounce?: number;
 }
 
-/** The settings' schemas, one place — a stream's, and the page's `timelineOptions`'. @internal */
-const STREAM_SETTING_SCHEMAS = {
+/** The settings' schemas, one place — a flow's, and the page's `timelineOptions`'. @internal */
+const FLOW_SETTING_SCHEMAS = {
     delay: px.number(0).optional(),
     whenIdle: px.enum([PxWhenIdle.static, PxWhenIdle.firstFrame] as const, PX_PLAYBACK_DEFAULTS.whenIdle).optional(),
     whenStopped: PxStopPlaybackPresetSchema.optional(),
@@ -1488,18 +1457,18 @@ const STREAM_SETTING_SCHEMAS = {
 };
 
 /** @public @advanced */
-export const PxStreamSettingsSchema = implementsInterface<_PxStreamSettings>()(px.object(STREAM_SETTING_SCHEMAS));
+export const PxFlowSettingsSchema = implementsInterface<_PxFlowSettings>()(px.object(FLOW_SETTING_SCHEMAS));
 /** @public */
-export type PxStreamSettings = PxInfer<typeof PxStreamSettingsSchema>;
-const _ck_PxStreamSettings: KeysMatch<PxStreamSettings, _PxStreamSettings> = true;
+export type PxFlowSettings = PxInfer<typeof PxFlowSettingsSchema>;
+const _ck_PxFlowSettings: KeysMatch<PxFlowSettings, _PxFlowSettings> = true;
 
 /**
  * A STREAM (1.54) — steps that take turns: exactly one is current. The streams of a flow play at the same time, each with
- * its own current step, and do not move each other's steps. A connector (`flow.goTo`, `flow.next` …) always means "one of":
+ * its own current step, and do not move each other's steps. When they play is the flow's ({@link _PxFlowSettings}). A connector (`flow.goTo`, `flow.next` …) always means "one of":
  * at the same time is said only by a flow having several streams.
  * @public
  */
-export interface _PxStream extends _PxStreamSettings {
+export interface _PxStream {
     /** What an action and the page call it (`player.getFlow(f).getStream(name)`) — and what the editor shows. Unique in its flow. */
     name: string;
     /** The step it starts at — a `name` of its `steps`. None: its first step. WHY on the parent: the start is said once — as
@@ -1512,7 +1481,6 @@ export interface _PxStream extends _PxStreamSettings {
 /** @public @advanced */
 export const PxStreamSchema = implementsInterface<_PxStream>()(px.object({
     name: px.string(),
-    ...STREAM_SETTING_SCHEMAS,
     initialStep: px.string().optional(),
     steps: px.array(PxFlowStepSchema).optional(),
 }));
@@ -1521,11 +1489,12 @@ export type PxStream = PxInfer<typeof PxStreamSchema>;
 const _ck_PxStream: KeysMatch<PxStream, _PxStream> = true;
 
 /**
- * A FLOW (2026-11-22; 1.54: it holds streams) — one complete behaviour of the file: its streams, played at the same time. One
- * flow of a file plays: the one `playByDefault` names, else the first. A file with no flow plays its first timeline.
+ * A FLOW (2026-11-22; 1.54: it holds streams) — one complete behaviour of the file: its streams, played at the same time, and
+ * when they play. A start plays every stream from its first step; a stop takes every stream back there; a paused flow does not
+ * move its streams until it carries on. One flow of a file plays: the one `playByDefault` names, else the first. A file with no flow plays its first timeline.
  * @public
  */
-export interface _PxFlow {
+export interface _PxFlow extends _PxFlowSettings {
     /** What an action and the page call it (`player.getFlow(name)`) — and what the editor shows. Unique in the list. */
     name: string;
     /** What plays, at the same time — each a chain of steps. */
@@ -1535,6 +1504,7 @@ export interface _PxFlow {
 /** @public @advanced */
 export const PxFlowSchema = implementsInterface<_PxFlow>()(px.object({
     name: px.string(),
+    ...FLOW_SETTING_SCHEMAS,
     streams: px.array(PxStreamSchema).optional(),
 }));
 /** @public */
@@ -1770,11 +1740,11 @@ export interface _PxAnimatorConfig {
     flatActions?: Array<PxFlatAction>;
     /** RUNTIME VIEW ONLY — the entries with no triggers that act when their `when` becomes true (`flatConditionsOf`, 1.33). */
     flatConditions?: Array<PxFlatCondition>;
-    /** RUNTIME VIEW — the playing stream's `whenStopped` (its flow's first stream's), carried through (the executor reads it). */
+    /** RUNTIME VIEW — the playing flow's `whenStopped`, carried through (the executor reads it). */
     whenStopped?: PxStopPlaybackBehavior;
     /** RUNTIME VIEW — the default timeline's `jumpTransition`, carried through: how its jumps are made. */
     jumpTransition?: PxJumpTransition;
-    /** RUNTIME VIEW — the playing stream's `whenOutOfView`, carried through (the gate reads it). */
+    /** RUNTIME VIEW — the playing flow's `whenOutOfView`, carried through (the gate reads it). */
     whenOutOfView?: PxOutOfViewBehavior;
     /** The wire's rest pose, carried through so a WRITER round-trips it; the engines read `fill`. */
     whenIdle?: PxWhenIdle;
@@ -3455,7 +3425,7 @@ export interface PxTimelineControls {
      *  a picture on its way back to the start (`returning`, or a `whenFinished: 'animateToStart'` return) turns around and
      *  plays forward from where it is (`onPlaybackStart`); otherwise it starts from the start (`onPlaybackStart`). */
     play(): void;
-    /** Ends the playback per its stream's `whenStopped`: `jumpToStart` (default) or `animateToStart` (the `returning`
+    /** Ends the playback per its flow's `whenStopped` (a flow of several steps or streams: back at its first steps, at once): `jumpToStart` (default) or `animateToStart` (the `returning`
      *  state) back to the rest pose → `off`; `jumpToEnd` / `animateToEnd` to the end of the current pass → `finished`,
      *  then `whenFinished` applies; `animateToEndAndBack` on to the end of the pass, then backwards to the rest pose →
      *  `off`. Clears a freeze. Reports `onPlaybackStop` — on arrival for the stops that finish the pass first. A no-op
@@ -3607,10 +3577,9 @@ export interface PxPlayExecutor {
     startPlayback(): void;
     /** Start or carry on: resume a pause, turn a return around, start otherwise; nothing while playing. */
     playPlayback(): void;
-    /** The configured stop (`timeline.whenStopped`), or `behavior` — an entry's own manner (1.29); nothing to stop when
-     *  off or returning. `jumpTransition`: an entry's own (2026-12-02) — read where a jump can blend (a unit's switch); a
-     *  single playback jumps at once. */
-    stopPlayback(behavior?: PxStopPlaybackBehavior, jumpTransition?: PxJumpTransition): void;
+    /** The configured stop (the flow's `whenStopped`), or `behavior` — another manner, the player's own need (a flow of several steps
+     *  jumps); nothing to stop when off or returning. */
+    stopPlayback(behavior?: PxStopPlaybackBehavior): void;
     /** Freeze where it is (only while playing). */
     pausePlayback(): void;
     /** Continue from the paused position (only while paused). */

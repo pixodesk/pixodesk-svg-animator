@@ -15,7 +15,7 @@ import { untyped } from '../effects/effectTestKit';
 // root `frameRate` is the flat runtime spelling: not in the wire type, still carried by the merge
 const timeBase = untyped<PxAnimatorConfig>({
     frameRate: 60,
-    timelines: [{ outTime: 1000, iterations: 2, iterationDirection: 'normal' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenIdle: 'firstFrame', whenOutOfView: 'pause', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
+    timelines: [{ outTime: 1000, iterations: 2, iterationDirection: 'normal' }], flows: [{ name: 'Flow1', whenIdle: 'firstFrame', whenOutOfView: 'pause', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
 });
 
 const scrollBase: PxAnimatorConfig = {
@@ -57,7 +57,7 @@ function animatorOf(doc: PxDocument): PxAnimatorConfig {
 
 /** What the file says of when it plays (1.54): the settings of its first stream — not its name, not its steps. */
 function streamSettings(config: PxAnimatorConfig | undefined): Record<string, unknown> {
-    const { name: _name, steps: _steps, ...settings } = config?.flows?.[0]?.streams?.[0] ?? { name: '' };
+    const { name: _name, streams: _streams, ...settings } = config?.flows?.[0] ?? { name: '' };
     return settings;
 }
 
@@ -218,7 +218,7 @@ describe('mergeAnimatorConfig — guards', () => {
 describe('applyPlaybackOverride — `timeline` merges, an `actions` block replaces the triggers (component-api plan D4)', () => {
     const file = (): PxDocument => ({
         type: 'svg',
-        animator: { timelines: [{ outTime: 1000, iterations: 2 }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', delay: 50, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.stop', triggers: [{ event: 'hoverOut' }] }] },
+        animator: { timelines: [{ outTime: 1000, iterations: 2 }], flows: [{ name: 'Flow1', delay: 50, streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.stop', triggers: [{ event: 'hoverOut' }] }] },
         children: [{ type: 'rect' }],
     });
     const fileTrigger = [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.stop', triggers: [{ event: 'hoverOut' }] }];
@@ -255,23 +255,23 @@ describe('applyPlaybackOverride — `timeline` merges, an `actions` block replac
     // 1.54: the file keeps the stop's manner and the out-of-view word on its streams, the page says them in the same `timelineOptions`:
     // every stream takes them, of every flow — so whatever the page plays (`flow`, `playFlow`) follows them; a file with no flow gets the one it reads as
     // merges them like any key (the `actions` block they lived in was a replacement until then)
-    it('the when-settings go to every stream of every flow — a file with no flow gets the one it reads as (1.54)', () => {
+    it('the when-settings go to every flow — a file with no flow gets the one it reads as (1.54)', () => {
         const two: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'a', outTime: 10 }, { name: 'b', outTime: 10 }], flows: [
-            { name: 'F', streams: [{ name: 'one', delay: 5, steps: [{ name: 'x', timeline: 'a' }] }, { name: 'two', steps: [{ name: 'y', timeline: 'b' }] }] },
+            { name: 'F', delay: 5, streams: [{ name: 'one', steps: [{ name: 'x', timeline: 'a' }] }, { name: 'two', steps: [{ name: 'y', timeline: 'b' }] }] },
             { name: 'G', streams: [{ name: 'one', steps: [{ name: 'z', timeline: 'a' }] }] }] } };
         const out = animatorOf(applyPlaybackOverride(two, { timelineOptions: { delay: 90 } }).doc);
-        expect(out.flows?.map(f => f.streams?.map(s => s.delay))).toEqual([[90, 90], [90]]);
+        expect(out.flows?.map(f => f.delay)).toEqual([90, 90]);
         const none: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'a', outTime: 10 }, { name: 'bar', currentTime: 3 }] } };
-        expect(animatorOf(applyPlaybackOverride(none, { timelineOptions: { delay: 90 } }).doc).flows).toEqual([{ name: 'Flow1', streams: [
-            { name: 'Stream1', delay: 90, steps: [{ name: 'a', timeline: 'a' }] }, { name: 'Stream2', steps: [{ name: 'bar', timeline: 'bar' }] }] }]);
+        expect(animatorOf(applyPlaybackOverride(none, { timelineOptions: { delay: 90 } }).doc).flows).toEqual([{ name: 'Flow1', delay: 90, streams: [
+            { name: 'Stream1', steps: [{ name: 'a', timeline: 'a' }] }, { name: 'Stream2', steps: [{ name: 'bar', timeline: 'bar' }] }] }]);
     });
 
     it('`whenStopped` / `whenOutOfView` are timeline options (1.29) — merged: a key left out keeps the file\'s', () => {
-        const d: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, whenFinished: 'jumpToStart' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenStopped: 'animateToStart', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }] } };
+        const d: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, whenFinished: 'jumpToStart' }], flows: [{ name: 'Flow1', whenStopped: 'animateToStart', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] } };
         expect(streamSettings(animatorOf(applyPlaybackOverride(d, { timelineOptions: { whenStopped: 'animateToEnd' } }).doc)))
             .toEqual({ whenStopped: 'animateToEnd', whenOutOfView: 'continue' });
         expect(timelineOf(applyPlaybackOverride(d, { timelineOptions: { whenStopped: 'animateToEnd' } }).doc)).toEqual({ outTime: 1000, whenFinished: 'jumpToStart' });
-        const words: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, whenFinished: 'hold' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenStopped: 'jumpToStart', steps: [{ name: 'Timeline1' }] }] }] } };
+        const words: PxDocument = { type: 'svg', animator: { timelines: [{ outTime: 1000, whenFinished: 'hold' }], flows: [{ name: 'Flow1', whenStopped: 'jumpToStart', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] } };
         expect(streamSettings(animatorOf(applyPlaybackOverride(words, { timelineOptions: { whenOutOfView: 'stop' } }).doc)))
             .toEqual({ whenStopped: 'jumpToStart', whenOutOfView: 'stop' });
         // `whenFinished` is a timeline key: it travels with `timelineOptions`
@@ -380,7 +380,7 @@ describe('applyAnimatorConfig — document level', () => {
 describe('applyPlaybackOverride — `actions` and `actions` REPLACE the file\'s blocks; withControlMode (2026-11-13)', () => {
     const hoverFile = (): PxDocument => ({
         type: 'svg',
-        animator: { timelines: [{ outTime: 1000 }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenStopped: 'animateToStart', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }] },
+        animator: { timelines: [{ outTime: 1000 }], flows: [{ name: 'Flow1', whenStopped: 'animateToStart', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'hoverIn' }] }, { name: 'flow.pause', triggers: [{ event: 'hoverOut' }] }] },
     });
     const timelineOf = (d: PxDocument): Record<string, unknown> => {
         const timeline: unknown = animatorOf(d).timelines?.[0];

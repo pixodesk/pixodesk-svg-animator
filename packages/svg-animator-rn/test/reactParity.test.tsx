@@ -62,7 +62,7 @@ type Json = Record<string, unknown>;
 
 const timeline = (more: Json = {}): Json => ({ outTime: DUR, engine: 'js', ...more });
 /** A flow of one stream: no delay, played wherever it is — unless it says so. */
-const flow = (stream: Json, name = 'flow'): Json => ({ name, streams: [{ name: 'stream', delay: 0, whenOutOfView: 'continue', ...stream }] });
+const flow = ({ steps, ...settings }: Json, name = 'flow'): Json => ({ name, delay: 0, whenOutOfView: 'continue', ...settings, streams: [{ name: 'stream', steps }] });
 const on = (event: string, name: string, more: Json = {}): Json => ({ name, with: { flow: 'flow' }, triggers: [{ event }], ...more });
 const atStepA = { flowStep: { flow: 'flow', step: 'A' } };
 const autoplay = on('load', 'flow.start');
@@ -74,11 +74,11 @@ const animatorOf = (json: Json): Animator => {
     const document_: PxDocumentJson = JSON.parse(JSON.stringify({ type: 'svg', animator: json }));
     return document_.animator ?? {};
 };
-const one = (stream: Json = {}, time: Json = {}, more: Json = {}): Animator => animatorOf({ timelines: [timeline(time)], flows: [flow({ steps: [{ name: 'A' }], ...stream })], ...more });
+const one = (settings: Json = {}, time: Json = {}, more: Json = {}): Animator => animatorOf({ timelines: [timeline(time)], flows: [flow({ steps: [{ name: 'A' }], ...settings })], ...more });
 /** Two steps, A and B, each on its own timeline. */
-const two = (stream: Json = {}, more: Json = {}, timeB: Json = {}): Animator => animatorOf({
+const two = (settings: Json = {}, more: Json = {}, timeB: Json = {}): Animator => animatorOf({
     timelines: [timeline({ name: 'a' }), timeline({ name: 'b', ...timeB })],
-    flows: [flow({ steps: [{ name: 'A', timeline: 'a' }, { name: 'B', timeline: 'b' }], ...stream })], ...more,
+    flows: [flow({ steps: [{ name: 'A', timeline: 'a' }, { name: 'B', timeline: 'b' }], ...settings })], ...more,
 });
 const twoFlows = (): Animator => animatorOf({
     timelines: [timeline({ name: 'a' }), timeline({ name: 'b', outTime: 2 * DUR })],
@@ -173,7 +173,7 @@ const SITUATIONS: Record<string, Array<Situation>> = {
         { name: 'a tap while a condition holds', animator: one({}, {}, { ...variableN(0), actions: [on('click', 'flow.start', { when: { condition: '=n >= 1' } })] }), play: s => { s.tap(); s.after(100); s.press(setN(1)); s.tap(); s.after(100); } },
         { name: 'no trigger: when its condition turns true', animator: one({}, {}, { ...variableN(0), actions: [{ name: 'flow.start', with: { flow: 'flow' }, when: { condition: '=n >= 1' } }] }), play: s => { s.after(50); s.press(setN(1)); s.after(100); } },
         { name: 'pointerDown and pointerUp', animator: one({}, {}, { actions: [on('pointerDown', 'flow.start'), on('pointerUp', 'flow.stop')] }), play: s => { s.tap(); s.after(100); } },
-        { name: 'a stop on a tap with its own manner', animator: one({}, { outTime: 800 }, { actions: [on('load', 'flow.start'), on('click', 'flow.stop', { with: { flow: 'flow', whenStopped: 'animateToStart' } })] }), play: s => { s.wait(300); s.tap(); s.after(100); } },
+        { name: 'a stop on a tap that plays back', animator: one(back, { outTime: 800 }, { actions: [on('load', 'flow.start'), on('click', 'flow.stop')] }), play: s => { s.wait(300); s.tap(); s.after(100); } },
         { name: 'as a step starts', animator: two({}, { actions: [on('flowStep.started', 'flow.pause', { when: { flowStep: { flow: 'flow', step: 'B' } } })] }), play: s => { s.press(start); s.wait(100); s.press(next); s.after(100); } },
         { name: 'the actions prop in their place', animator: one({}, {}, { actions: [autoplay] }), props: { actions: [] }, play: s => s.after(100) },
         { name: 'disableActions', animator: one({}, {}, { actions: [autoplay] }), props: { disableActions: true }, play: s => s.after(100) },

@@ -16,7 +16,8 @@
           "flows": [
             {
               "name": "Flow1",
-              "streams": [{ "name": "Stream1", "whenOutOfView": "continue", "steps": [{ "name": "Timeline1" }] }]
+              "whenOutOfView": "continue",
+              "streams": [{ "name": "Stream1", "steps": [{ "name": "Timeline1" }] }]
             }
           ],
           "actions": [{ "name": "flow.start", "triggers": [{ "event": "load" }] }]

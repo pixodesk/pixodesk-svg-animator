@@ -245,7 +245,7 @@ Vue, React Native and `bind`), one time contract over two clocks: **plain names 
 the iteration, `total…` names span the whole playback, `…AtSpeed` names the same values at the current speed —
 content time ÷ the speed**; a seek clamps; a speed of `0` is rejected ([Two clocks](./playback-and-triggers.md#two-clocks)).
 An entry of a file's `actions` is one of these calls, written down: `"flow.start"` is `player.getFlow().start()`, with
-`"with": { "flow": "aquarium", "stream": "fish" }` it is `player.getFlow('aquarium').getStream('fish').start()`, and
+`"with": { "flow": "aquarium" }` it is `player.getFlow('aquarium').start()`, and
 `"flow.goTo"` with `{ "flow": "aquarium", "step": "jump" }` is `player.getFlow('aquarium').goTo('jump')` —
 [all of them, side by side](./playback-and-triggers.md#the-players-functions--and-the-same-calls-in-a-file).
 `player.timeline.start()` and its four siblings press the same buttons on everything that plays (until 1.25 the methods sat flat on
@@ -287,7 +287,7 @@ interface PxTimelineControls {
                                            //   playing; paused resumes (onPlaybackResume); a picture on its
                                            //   way back to the start turns around and plays forward from where
                                            //   it is (onPlaybackStart); otherwise starts from the start
-    stop(): void;                          // the built-in stop, per the stream's `whenStopped`
+    stop(): void;                          // the built-in stop, per the flow's `whenStopped`
                                            //   (jumpToStart · animateToStart · jumpToEnd · animateToEnd ·
                                            //   animateToEndAndBack) — what a `flow.stop` trigger does;
                                            //   reports onPlaybackStop (on arrival for the stops that finish the pass)
@@ -342,11 +342,11 @@ interface PxTimelineControls {
     getTotalTimeAtSpeed(): number | null;  // the playhead on the whole playback at the current speed: getTotalTime() / |speed|
 }
 
-// The five buttons — a stream's: the playback of its current step; a flow's: every stream of it does it (1.54)
+// The five buttons of a flow — every stream of it does it; an event or a call is answered once, for the whole flow (1.54)
 interface PxPlaybackButtons {
-    start(): void;                         // from the start, always — the stream's `delay` is waited again
+    start(): void;                         // from the first steps, always — the flow's `delay` is waited again
     play(): void;                          // start, or carry on after a pause; nothing while playing
-    stop(): void;                          // as the stream's `whenStopped` says — the stream stays at its step
+    stop(): void;                          // a flow of one timeline: as its `whenStopped` says; else every stream is back at its first step
     pause(): void;                         // freeze
     resume(): void;                        // carry on from there
 }
@@ -364,8 +364,8 @@ interface PxFlowHandle extends PxPlaybackButtons, PxFlowControls {
     getStreams(): Array<string>;           // its streams' names, in order
 }
 
-// One stream of a flow — `player.getFlow(f).getStream(name)` (1.54): its buttons and its moves
-interface PxStreamHandle extends PxPlaybackButtons, PxFlowControls {}
+// One stream of a flow — `player.getFlow(f).getStream(name)` (1.54): its moves. It has no buttons: the flow plays as a whole
+interface PxStreamHandle extends PxFlowControls {}
 
 // The moves — how a stream goes from step to step
 interface PxFlowControls {
@@ -395,11 +395,9 @@ interface PxTimelineHandle extends PxTimelineControls {
                                            //   stops). start() plays the whole timeline again — nothing is kept
 }
 
-// The file's arguments of these calls — an entry's `with`: of a playback action (PxFlowPlaybackActionArgs — a stop's
-// PxStopActionArgs adds `whenStopped` and `jumpTransition`), of a go-to, of a next or a previous
+// The file's arguments of these calls — an entry's `with`: of a playback action, of a go-to, of a next or a previous
 interface PxFlowPlaybackActionArgs {
     flow?: string;                         // none: the flow that plays — getFlow()
-    stream?: string;                       // none: every stream of it
 }
 interface PxGoToActionArgs {
     flow: string;                          // the flow — a name of `animator.flows`
@@ -512,7 +510,7 @@ With several streams, name the one you mean — `aquarium.json` has a flow `aqua
 ```js
 const aquarium = player.getFlow('aquarium');
 aquarium?.start();                       // both streams, from the start
-aquarium?.getStream('sea')?.pause();     // the sea stands still, the fish swims on
+aquarium?.pause();                       // both stand still; `resume()` carries both on
 aquarium?.goTo('jump');                  // a step's name is unique in the flow: the fish jumps
 aquarium?.getStream('fish')?.next();     // `aquarium.next()` would do nothing — next of which stream? (PX1511)
 aquarium?.getStreams();                  // ['fish', 'sea']
@@ -624,7 +622,7 @@ start / stop click toggle). Each list names only the events
 it can use; the player warns about any other event, a `flow.resume` list that differs from the
 derivation and two lists colliding on one event (PX1109 – PX1111 on
 [the codes page](../diagnostics.md#what-the-document-says)). HOW a stop looks is the
-stream's `whenStopped`. A `load` listing starts it as soon as enough of it is on screen
+flow's `whenStopped`. A `load` listing starts it as soon as enough of it is on screen
 (`inViewThreshold`), and with the default out-of-view behavior `pause` it pauses while scrolled out
 of view — a real pause: `timeline.getState()` reads `paused` and `onPlaybackPause` / `onPlaybackResume` report it.
 An absent list and an empty one (`[]`) both name nothing: nothing happens until you
@@ -876,7 +874,7 @@ there and `bindSvgAnimationPlayer` the member `bind`; ESM and CJS consumers impo
 | `PxDiagnosticsConfig`, `PxDiagnostic`, `PxDiagnosticKind` | ● the diagnostics every player shares — re-exported for the React and Vue components; spelled out in [the API at a glance](./README.md#the-api-at-a-glance) |
 | `PxTimelineEngineSetting`, `PxFillMode`, `PxPlaybackDirection`, `PxTriggerEvent`, `PxTriggerEvents`, `PxActionEvent`, `PxStopPlaybackBehavior`, `PxWhenFinished`, `PxOutOfViewBehavior`, `PxWhenIdle` | ● named wire values — one const per wire enum, with the string type derived from it under the same name (`PxTriggerEvent.click` and `event: PxTriggerEvent` come from one import). `PxTimelineEngineSetting` is what `timeline.engine` accepts (`auto` · `native` · `js`); `PxTimelineEngine` is the resolved engine (`native` · `js`), the argument of `materializeAllInTree`, never an option. `PxFillMode` is the engines' CSS-style fill mode derived from `whenIdle` + `whenFinished`, not a wire key |
 | `PxDocument`, `PxNode`, `PxSvgNode`, `PxAnimatorConfig`, `PxActions`, `PxActionEntry`, `PxBinding`, `PxDefinitions` | ● wire types — the shapes in [the JSON format](../format/README.md#schema-at-a-glance) |
-| `PxAnimationPlayerOptions`, `PxPageAnimationPlayerOptions`, `PxAnimationPlayerApi`, `PxTimelineControls`, `PxAnimationPlayerCallbacks`, `PxEngineCallbacks`, `PxPlaybackOverride`, `PxCommonControlProps`, `PxTimelineOptions`, `PxTimelineTiming`, `PxPlatformAdapter` (`/engine`) | ● companion types of the calls above. `PxCommonControlProps` is the three control options (`showAsStatic`, `disableActions`, `actions`); `PxTimelineTiming` is the timeline's keys and a stream's settings; `PxTimelineOptions` (the `timelineOptions` option) is its recursive partial, `PxActionsInput` (the `actions` option) the whole list of entries |
+| `PxAnimationPlayerOptions`, `PxPageAnimationPlayerOptions`, `PxAnimationPlayerApi`, `PxTimelineControls`, `PxAnimationPlayerCallbacks`, `PxEngineCallbacks`, `PxPlaybackOverride`, `PxCommonControlProps`, `PxTimelineOptions`, `PxTimelineTiming`, `PxPlatformAdapter` (`/engine`) | ● companion types of the calls above. `PxCommonControlProps` is the three control options (`showAsStatic`, `disableActions`, `actions`); `PxTimelineTiming` is the timeline's keys and a flow's settings; `PxTimelineOptions` (the `timelineOptions` option) is its recursive partial, `PxActionsInput` (the `actions` option) the whole list of entries |
 | `PxPlaybackOverrideInput`, `PxPlayExecutor` | ○ the override as `applyPlaybackOverride` reads it (`timelineOptions` + `actions`), and the player's one executor of the built-in actions — [Playback settings & triggers → For player authors](./playback-and-triggers.md#for-player-authors--the-same-rules-exported) |
 
 **Core only**: `prepareDocument` / `nestAnimatorTimeline`, the engine rules

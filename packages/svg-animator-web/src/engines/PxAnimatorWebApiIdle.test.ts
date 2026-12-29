@@ -42,13 +42,13 @@ class StubAnimation {
 const shown = (): Array<string> => created.map(a =>
     a.playState === 'idle' ? 'drawing' : a.playState === 'paused' && a.currentTime === 0 ? 'first' : `${a.playState} ${a.currentTime}`);
 
-function player(stream: Record<string, unknown>, timeline: Record<string, unknown> = {}) {
+function player(flow: Record<string, unknown>, timeline: Record<string, unknown> = {}) {
     const document_: PxDocumentJson = {
         type: 'svg',
         viewBox: '0 0 100 100',
         animator: {
             timelines: [{ name: 't', engine: 'native', outTime: DUR, ...timeline }],
-            flows: [{ name: 'f', streams: [{ name: 's', ...stream, steps: [{ name: 'a', timeline: 't' }] }] }],
+            flows: [{ name: 'f', ...flow, streams: [{ name: 's', steps: [{ name: 'a', timeline: 't' }] }] }],
         },
         children: [{
             type: 'rect', id: 'r1', opacity: 0.5,
@@ -95,9 +95,9 @@ describe('WAAPI engine — what shows while off (`whenIdle`)', () => {
     });
 
     it('static, written or not: no animation holds anything', () => {
-        for (const stream of [{ whenIdle: 'static' }, {}]) {
+        for (const flow of [{ whenIdle: 'static' }, {}]) {
             created.length = 0;
-            const api = player(stream);
+            const api = player(flow);
             expect(shown()).toEqual(['drawing']);
             api.timeline.start();
             api.timeline.stop();

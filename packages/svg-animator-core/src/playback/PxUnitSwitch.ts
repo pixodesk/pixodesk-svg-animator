@@ -12,8 +12,9 @@
 import type { PxAnimationPlayerCallbacks, PxAnimatorRuntimeConfig, PxConditionSources, PxDocument } from '../format/PxAnimatorTypes';
 import { flowStepOfKey, getAnimatorConfig } from '../format/PxAnimatorConstants';
 import { isConditionTrue } from '../variables/PxFormula';
-import { reportTriggerProblems, stepsViewOf, wirePlayerActions, wireTriggers, type PxActionHost, type PxPlaySegmentRequest } from './PxActionWiring';
+import { reportTriggerProblems, stepsViewOf, wireMoves, wirePlayerActions, wireTriggers, type PxActionHost, type PxPlaySegmentRequest } from './PxActionWiring';
 import type { PxDiagnostics } from './PxDiagnostics';
+import type { PxFlowPlayback } from './PxFlowPlayback';
 import { createFlowSwitch, type PxFlowStepInfo, type PxFlowStepPlayer, type PxFlowSwitch, type PxFlowSwitchOptions } from './PxFlowSwitch';
 import { flowNameOfUnit } from './PxShowIn';
 import { switchStepsOf, unitConfigOf, type PxUnit, type PxUnitPlan } from './PxUnits';
@@ -101,6 +102,8 @@ export function createUnitSwitch<P extends PxFlowStepPlayer>(o: PxUnitSwitchOpti
 export interface PxUnitWiringOptions<P extends PxFlowStepPlayer = PxFlowStepPlayer> {
     readonly doc: PxDocument;
     readonly plan: PxUnitPlan;
+    /** The playbacks over the units (`flowPlaybacksOf`) — a flow's is one for all its streams (1.54). */
+    readonly playbacks: ReadonlyArray<{ readonly playback: PxFlowPlayback; readonly units: ReadonlyArray<PxUnitAtWork<P>> }>;
     /** Where a unit's events are heard — none: nothing drawn to hear them on. */
     hostOf(unit: PxUnitAtWork<P>): PxActionHost | undefined;
     readonly report: PxDiagnostics;
@@ -108,33 +111,44 @@ export interface PxUnitWiringOptions<P extends PxFlowStepPlayer = PxFlowStepPlay
     readonly playSegment: PxPlaySegmentRequest;
 }
 
-/** Wires the actions of every unit, once: the player's own entries first (2026-12-21), then each unit's over its switch (the
- *  current step's playback). A step limit is read from every flow that plays, whoever hears the entry. Returns the undo. @internal */
+/** Wires the actions, once: the player's own entries first (2026-12-21), then each playback's — a flow's is one — and after it the
+ *  connectors of its streams, so an event that pauses or stops the flow moves none of them (1.54). A step limit is read from every flow that plays, whoever hears the entry. Returns the undo. @internal */
 export function wireUnits<P extends PxFlowStepPlayer>(units: ReadonlyArray<PxUnitAtWork<P>>, o: PxUnitWiringOptions<P>): () => void {
     // where every flow is — what a step limit reads, whoever hears the entry (2026-12-21); a step's moments — a FLOW's steps only
     // (2026-12-22: a timeline playing by itself has steps no entry names; any of its moments was heard as "any step's" until then)
     const flowUnits = units.filter(u => u.unit.flow !== undefined);
     const every = (of: ReadonlyArray<PxUnitAtWork<P>>, subscribe: (u: PxUnitAtWork<P>) => () => void): (() => void) => { const undo = of.map(subscribe); return () => undo.forEach(u => u()); };
-    // a step's start while the units are wired (a `load` start fires as its unit is wired) is told once every unit listens
+    // a step's start is told once every unit listens (a `load` start fires as its unit is wired), and once every stream of its flow has
+    // started — what it does to another stream stands
     const started = tellAll<[string]>();
     let wiring = true;
-    const startedWhileWiring: Array<string> = [];
-    const undo = [every(flowUnits, u => u.onStepStarted(flowStep => { if (wiring) startedWhileWiring.push(flowStep); else started.tell(flowStep); }))];
+    const startedMeanwhile: Array<string> = [];
+    const tellStarted = (): void => {
+        if (wiring || o.playbacks.some(({ playback }) => playback.isStarting())) return;
+        for (const flowStep of startedMeanwhile.splice(0)) started.tell(flowStep);
+    };
+    const undo = [every(flowUnits, u => u.onStepStarted(flowStep => { startedMeanwhile.push(flowStep); tellStarted(); }))];
+    for (const { playback } of o.playbacks) undo.push(playback.onCarryOn(tellStarted));
     const steps = stepsViewOf(() => flowUnits.flatMap(u => u.flowSwitch.controls.get()),
         listener => every(units, u => u.onStepChange(listener)), listener => every(flowUnits, u => u.onStepFinished(listener)), started.on);
 
     const first = units.length ? o.hostOf(units[0]) : undefined;
     const config = getAnimatorConfig(o.doc);
     if (first && config) undo.push(wirePlayerActions(first, config, o.sources, steps, o.playSegment));
-    for (const u of units) {
-        // the scrolling, or a variable, moves it: no trigger is heard
-        const host = u.unit.scroll || u.unit.driven ? undefined : o.hostOf(u);
+    // the scrolling, or a variable, moves the units no playback drives: no trigger is heard there
+    for (const { playback, units: driven } of o.playbacks) {
+        const host = driven.length ? o.hostOf(driven[0]) : undefined;
         if (!host) continue;
-        const own = getAnimatorConfig(unitConfigOf(o.doc, u.unit, o.plan)) ?? {};
+        // the playback actions name a flow, never a stream: those of its first stream are the flow's
+        const own = getAnimatorConfig(unitConfigOf(o.doc, driven[0].unit, o.plan)) ?? {};
         reportTriggerProblems(own, o.report);
-        undo.push(wireTriggers(host, u.flowSwitch.executor, u.unit.flow !== undefined ? u.flowSwitch : undefined, own, o.sources, steps));
+        undo.push(wireTriggers(host, playback.presser, own, { sources: o.sources, steps, whenFinished: playback.whenFinished, ear: playback }));
+        for (const u of driven) {
+            if (u.unit.flow === undefined) continue;
+            undo.push(wireMoves(host, u.flowSwitch, getAnimatorConfig(unitConfigOf(o.doc, u.unit, o.plan)) ?? {}, steps, o.sources, playback));
+        }
     }
     wiring = false;
-    for (const flowStep of startedWhileWiring.splice(0)) started.tell(flowStep);
+    tellStarted();
     return () => { for (const u of undo.splice(0)) u(); };
 }

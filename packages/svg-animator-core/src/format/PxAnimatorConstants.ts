@@ -22,7 +22,7 @@
 // ============================================================================
 
 import type { PxVariableValue } from '../variables/PxFormulaKinds';
-import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollLastMomentWire, PxTimeline, PxActions, PxFlatAction, PxFlatCondition, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxStream, PxStreamSettings, PxStepTransition, PxJumpTransition, PxTimelineSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
+import type { PxDocument, PxAnimatorConfig, PxAnimatorRuntimeConfig, PxBinding, PxDefinitions, PxNode, PxScrollLastMomentWire, PxTimeline, PxActions, PxFlatAction, PxFlatCondition, PxActionsInput, PxActionEntry, PxFlowStepView, PxFlow, PxStream, PxFlowSettings, PxStepTransition, PxJumpTransition, PxTimelineSegment, PxTriggerEventObject, PxTriggerEventFilter, _PxScrollTimeline, _PxTimeTimeline } from './PxAnimatorTypes';
 // (TYPES only from PxAnimatorTypes: it reads this module's constants while it loads.)
 import { animatorOf, prepOf, stageAtLeast, stampPrep, trustedView, PxDocStage, type PxDocPrep } from './PxDocStage';
 
@@ -310,12 +310,11 @@ export const PxIfInterrupted = {
 } as const;
 export type PxIfInterrupted = typeof PxIfInterrupted[keyof typeof PxIfInterrupted];
 
-/** THE PLAYBACK ACTIONS — the one place they are spelled (1.54: `flow.start` …, calls of a flow or of one of its streams;
- *  `flow.start` … until then). Each is the `action` of an entry of `animator.actions` (its
+/** THE PLAYBACK ACTIONS — the one place they are spelled (1.54: `flow.start` …, calls of a flow — every stream of it does it). Each is the `action` of an entry of `animator.actions` (its
  *  list): `"flow.start"` /
  *  `"flow.stop"` bracket a PLAYBACK, `"flow.pause"` / `"flow.resume"` a FREEZE inside it, and
  *  `"flow.play"` is start-or-carry-on (resumes a pause, turns a return around, starts otherwise);
- *  `player.getFlow().start()`, `player.getFlow(f).getStream(s).start()` … press them from code. A dot marks a built-in action, `<state variable>.<verb>`;
+ *  `player.getFlow().start()`, `player.getFlow(f).start()` … press them from code. A dot marks a built-in action, `<state variable>.<verb>`;
  *  a custom action name (layer 2) has none, so the two can
  *  never collide. `startRun` … in 1.24, `timeline.start` … until 1.54. Read and write the keys through these constants —
  *  `triggers[PxTriggerList.startPlayback]` — never a spelled-out string. @public @advanced */
@@ -346,7 +345,7 @@ export function isPlaybackAction(action: PxActionName): action is PxTriggerList 
 
 /** Who hears an action (2026-12-21) — what the player wires an entry to. @internal */
 export const PxActionOwner = {
-    /** The streams it names — a stream, a flow's every one, or none named: every one a clock drives. */
+    /** The flow it names, or the one that plays — its one playback: every stream of it a clock drives. */
     playback: 'playback',
     /** The stream it moves: a go-to — the one that holds its step; a move — the one it names, or its flow's only one. */
     move:     'move',
@@ -703,9 +702,9 @@ export const PX_TIMELINE_SHARED_KEYS = ['inTime', 'outTime', 'iterations', 'engi
  *  starts it, nothing delays it, nothing remaps its pace, and no frame rate applies (a frame is drawn when it moves). */
 export const PX_TIME_ONLY_TIMELINE_KEYS = ['jumpTransition', 'playbackSpeed', 'iterationDirection', 'frameRate', 'currentTime', 'smoothing'] as const;
 
-/** WHEN a stream plays and what shows while it does not (1.54) — a stream's keys beside its name and its steps; the page's
+/** WHEN a flow plays and what shows while it does not (1.54) — a flow's keys beside its name and its streams; the page's
  *  `timeline` option takes them too. @internal */
-export const PX_STREAM_SETTING_KEYS = ['delay', 'whenIdle', 'whenStopped', 'whenOutOfView', 'inViewThreshold', 'inViewDebounce'] as const satisfies ReadonlyArray<keyof PxStreamSettings>;
+export const PX_FLOW_SETTING_KEYS = ['delay', 'whenIdle', 'whenStopped', 'whenOutOfView', 'inViewThreshold', 'inViewDebounce'] as const satisfies ReadonlyArray<keyof PxFlowSettings>;
 
 /**
  * The flat RUNTIME-VIEW keys — `duration`, `trigger`, `scroll`, … at the animator ROOT.
@@ -715,7 +714,7 @@ export const PX_STREAM_SETTING_KEYS = ['delay', 'whenIdle', 'whenStopped', 'when
  * unknown key the diagnostic reports rather than a second spelling that quietly plays.
  */
 export const PX_FLAT_RUNTIME_VIEW_KEYS: ReadonlyArray<string> = [
-    ...PX_TIMELINE_SHARED_KEYS, ...PX_TIME_ONLY_TIMELINE_KEYS, ...PX_STREAM_SETTING_KEYS,
+    ...PX_TIMELINE_SHARED_KEYS, ...PX_TIME_ONLY_TIMELINE_KEYS, ...PX_FLOW_SETTING_KEYS,
     'duration', 'fill', 'resetOnFinish', 'direction', 'timelineSource', 'scroll', 'flatActions', 'flowStepViews',
 ];
 // `whenFinished` is a TIMELINE key copied to the view as it is, so it is not listed here
@@ -851,10 +850,6 @@ export interface PxTriggerEventSpec {
     readonly filter?: PxTriggerEventFilter;
     /** Only while a flow is at this step (the entry's `from`, 1.29; one since 1.38) — none: at any step. */
     readonly from?: string;
-    /** A stop entry's own manner (its `with.whenStopped`). */
-    readonly behavior?: PxStopPlaybackBehavior;
-    /** A stop entry's own jump transition (its `with.jumpTransition`, 1.37). */
-    readonly jumpTransition?: PxJumpTransition;
     /** A formula on variables that must be true when the event comes (the entry's `when.condition`, 1.33). */
     readonly condition?: string;
 }
@@ -1147,20 +1142,16 @@ export function triggerSpecOf(entry: PxTriggerEventEntry): PxTriggerEventSpec {
 function counterpartSpecOf(spec: PxTriggerEventSpec): PxTriggerEventSpec | undefined {
     const event = counterpartTriggerEvent(spec.event);
     if (event === undefined) return undefined;
-    // the resume a pause implies holds where the pause does (its `from`); a manner is the pause's own
-    return scopedSpecOf(triggerSpecOf({ event, element: spec.element, selector: spec.selector, with: spec.filter }), spec.from, undefined, spec.condition);
+    // the resume a pause implies holds where the pause does (its `from`)
+    return scopedSpecOf(triggerSpecOf({ event, element: spec.element, selector: spec.selector, with: spec.filter }), spec.from, spec.condition);
 }
 
-/** A spec limited to some steps, with a manner and a condition of its own — all part of its key, so it is its own entry. */
-function scopedSpecOf(spec: PxTriggerEventSpec, from: string | undefined, behavior: PxStopPlaybackBehavior | undefined,
-    condition: string | undefined, jumpTransition?: PxJumpTransition): PxTriggerEventSpec {
-    if (from === undefined && behavior === undefined && condition === undefined && jumpTransition === undefined) return spec;
-    const key = [spec.key, from !== undefined ? 'from:' + from : '', behavior !== undefined ? 'how:' + behavior : '',
-        jumpTransition !== undefined ? 'jump:' + JSON.stringify(jumpTransition) : '', condition !== undefined ? 'if:' + condition : ''].filter(Boolean).join('|');
+/** A spec limited to a step, with a condition of its own — all part of its key, so it is its own entry. */
+function scopedSpecOf(spec: PxTriggerEventSpec, from: string | undefined, condition: string | undefined): PxTriggerEventSpec {
+    if (from === undefined && condition === undefined) return spec;
+    const key = [spec.key, from !== undefined ? 'from:' + from : '', condition !== undefined ? 'if:' + condition : ''].filter(Boolean).join('|');
     const out: { -readonly [K in keyof PxTriggerEventSpec]: PxTriggerEventSpec[K] } = { ...spec, key };
     if (from !== undefined) out.from = from;
-    if (behavior !== undefined) out.behavior = behavior;
-    if (jumpTransition !== undefined) out.jumpTransition = jumpTransition;
     if (condition !== undefined) out.condition = condition;
     return out;
 }
@@ -1179,11 +1170,9 @@ export function isPageEventAction(action: PxFlatAction): action is PxPageEventAc
     return isPageEvent(action.event);
 }
 
-/** An entry's spec — its event, where it is heard, its fields, its steps and its manner. @public @advanced */
+/** An entry's spec — its event, where it is heard, its fields, its step and its condition. @public @advanced */
 export function actionSpecOf(action: PxPageEventAction): PxTriggerEventSpec {
-    // a stop entry's manner and jump transition travel with its event — a flow action's hand-over with its own trigger list
-    const stop = action.name === PxTriggerList.stopPlayback;
-    return scopedSpecOf(triggerSpecOf(actionEventEntry(action)), fromStepOf(action), stop ? action.behavior : undefined, action.condition, stop ? action.jumpTransition : undefined);
+    return scopedSpecOf(triggerSpecOf(actionEventEntry(action)), fromStepOf(action), action.condition);
 }
 
 /** The keys of `actions` an action's list may name ({@link allowedTriggerEvents}), each entry's spec recorded in `specs`. */
@@ -1293,17 +1282,13 @@ export interface PxActionTarget {
     /** `flow.goTo`'s step — its KEY. */
     flowStep?: string;
     flow?: string;
-    /** One stream of `flow` (1.54). */
+    /** A move's stream of `flow` (1.54). */
     stream?: string;
     /** `variable.set`'s variable and value (1.49) — the value plain, or a `=formula`. */
     variable?: string;
     value?: PxVariableValue;
-    /** A stop's own manner — its `with.whenStopped`. */
-    behavior?: PxStopPlaybackBehavior;
     /** A flow action's hand-over — its `with.transition` (the flow's machine). */
     transition?: PxStepTransition;
-    /** A stop's own jump transition — its `with.jumpTransition` (the playback's machine, 1.37). */
-    jumpTransition?: PxJumpTransition;
 }
 
 /** An entry's arguments read by its `name` — what {@link flatActionsOf} puts on each of its actions; an entry with no
@@ -1320,9 +1305,8 @@ export function actionTargetOf(entry: PxActionEntry): PxActionTarget {
         case PxFlowAction.previous:
         case PxFlowAction.nextOrEntry:
         case PxFlowAction.previousOrLast: return { flow: entry.with?.flow, stream: entry.with?.stream, transition: entry.with?.transition };
-        case PxTriggerList.stopPlayback: return { flow: entry.with?.flow, stream: entry.with?.stream, behavior: entry.with?.whenStopped, jumpTransition: entry.with?.jumpTransition };
         case PxVariableAction.set: return { variable: entry.with?.variable, value: entry.with?.value };
-        default: return { flow: entry.with?.flow, stream: entry.with?.stream };
+        default: return { flow: entry.with?.flow };
     }
 }
 
@@ -1347,9 +1331,7 @@ export function flatActionsOf(entries: PxActionsInput | undefined): Array<PxFlat
             if (trigger.selector !== undefined) action.selector = trigger.selector;
             if (trigger.with !== undefined) action.with = trigger.with;
             if (from !== undefined) action.from = from;
-            if (target.behavior !== undefined) action.behavior = target.behavior;
             if (target.transition !== undefined) action.transition = target.transition;
-            if (target.jumpTransition !== undefined) action.jumpTransition = target.jumpTransition;
             if (target.variable !== undefined) action.variable = target.variable;
             if (target.value !== undefined) action.value = target.value;
             if (condition !== undefined) action.condition = condition;
@@ -1377,9 +1359,7 @@ export function flatConditionsOf(entries: PxActionsInput | undefined): Array<PxF
         if (target.stream !== undefined) action.stream = target.stream;
         const from = flowStepKeyOfRef(entry.when?.flowStep);
         if (from !== undefined) action.from = from;
-        if (target.behavior !== undefined) action.behavior = target.behavior;
         if (target.transition !== undefined) action.transition = target.transition;
-        if (target.jumpTransition !== undefined) action.jumpTransition = target.jumpTransition;
         if (target.variable !== undefined) action.variable = target.variable;
         if (target.value !== undefined) action.value = target.value;
         out.push(action);
@@ -1392,8 +1372,8 @@ export function conditionEntryOf(action: PxFlatCondition): PxActionEntry {
     return { ...actionEntryOf({ ...action, event: PxTriggerEvent.load }), triggers: [] };
 }
 
-/** A flat action as an entry of `actions` again — one trigger (the inverse of {@link flatActionsOf} for one action). A
- *  `behavior` that does not fit the action is left out. @public @advanced */
+/** A flat action as an entry of `actions` again — one trigger (the inverse of {@link flatActionsOf} for one action).
+ *  @public @advanced */
 export function actionEntryOf(action: PxFlatAction): PxActionEntry {
     const trigger: PxTriggerEventObject = { event: action.event };
     if (action.element !== undefined) trigger.element = action.element;
@@ -1405,7 +1385,6 @@ export function actionEntryOf(action: PxFlatAction): PxActionEntry {
     if (fromRef) when.flowStep = { flow: fromRef.flow, step: fromRef.step };
     if (action.condition !== undefined) when.condition = action.condition;
     const rest = { triggers: [trigger], ...(Object.keys(when).length ? { when } : {}) };
-    const stopping = isStopBehavior(action.behavior) ? action.behavior : undefined;
     switch (action.name) {
         case PxFlowAction.goTo: {
             const ref = action.flowStep !== undefined ? flowStepOfKey(action.flowStep) : undefined;
@@ -1421,24 +1400,9 @@ export function actionEntryOf(action: PxFlatAction): PxActionEntry {
             return { name: action.name, with: { segment: action.segment ?? '', ...(action.timeline !== undefined ? { timeline: action.timeline } : {}) }, ...rest };
         case PxVariableAction.set:
             return { name: action.name, with: { variable: action.variable ?? '', value: action.value ?? '' }, ...rest };
-        case PxTriggerList.stopPlayback: {
-            const args = { ...streamArgsOf(action), ...(stopping !== undefined ? { whenStopped: stopping } : {}),
-                ...(action.jumpTransition !== undefined ? { jumpTransition: action.jumpTransition } : {}) };
-            return { name: action.name, ...(Object.keys(args).length ? { with: args } : {}), ...rest };
-        }
         default:
-            return { name: action.name, ...(action.flow !== undefined || action.stream !== undefined ? { with: streamArgsOf(action) } : {}), ...rest };
+            return { name: action.name, ...(action.flow !== undefined ? { with: { flow: action.flow } } : {}), ...rest };
     }
-}
-
-/** The flow and the stream a playback action names, as its entry's `with` says them. */
-function streamArgsOf(action: Pick<PxFlatAction, 'flow' | 'stream'>): { flow?: string; stream?: string } {
-    return { ...(action.flow !== undefined ? { flow: action.flow } : {}), ...(action.stream !== undefined ? { stream: action.stream } : {}) };
-}
-
-function isStopBehavior(v: unknown): v is PxStopPlaybackBehavior {
-    return v === PxStopPlaybackBehavior.jumpToStart || v === PxStopPlaybackBehavior.animateToStart || v === PxStopPlaybackBehavior.jumpToEnd
-        || v === PxStopPlaybackBehavior.animateToEnd || v === PxStopPlaybackBehavior.animateToEndAndBack;
 }
 
 const isRecordValue = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -1592,47 +1556,49 @@ export function lonePlayedTimelineOf(animator: unknown): string {
     return clock ? nameIn(clock) ?? PX_DEFAULT_TIMELINE : PX_DEFAULT_TIMELINE;
 }
 
-/** The names a flow, its stream and its step get when a setting of a stream has to be written into a file that writes no flow. */
+/** The names a flow, its stream and its step get when a setting of the flow has to be written into a file that writes no flow. */
 const IMPLIED_NAMES = { flow: 'Flow1', stream: 'Stream1', step: 'Timeline1' } as const;
 
-/** Whose streams {@link flowsWithStreamSettings} writes on. @internal */
+/** Which flows {@link flowsWithSettings} writes on. @internal */
 export enum PxSettingsReach {
-    /** the first stream of the flow the file plays — the one a writer's flat view is read from ({@link playedStreamSettings}) */
-    playedStream,
+    /** the flow the file plays — the one a writer's flat view is read from ({@link playedFlowSettings}) */
+    playedFlow,
     /** every flow — the page's `timelineOptions` hold for whatever it plays, also after `playFlow(name)` */
     everyFlow,
 }
 
-/** `animator`'s flows with `settings` on the streams `reach` says — the others keep their own. A file that writes no flow gets the one it reads
- *  as: a stream with one step on the timeline it plays, and one for each timeline a variable moves. @internal */
-export function flowsWithStreamSettings(animator: unknown, settings: Readonly<Record<string, unknown>>, reach = PxSettingsReach.playedStream): Array<unknown> {
+/** `animator`'s flows with `settings` on those `reach` says — the others keep their own. A file that writes no flow gets the one it
+ *  reads as: a stream with one step on the timeline it plays, and one for each timeline a variable moves. @internal */
+export function flowsWithSettings(animator: unknown, settings: Readonly<Record<string, unknown>>, reach = PxSettingsReach.playedFlow): Array<unknown> {
     const flows: Array<unknown> = isRecordValue(animator) && Array.isArray(animator.flows) ? animator.flows : [];
     if (writesFlow(animator)) {
         const plays = playedFlowOf(animator);
-        return flows.map(f => {
-            if (!isRecordValue(f) || !Array.isArray(f.streams) || (reach === PxSettingsReach.playedStream && f.name !== plays)) return f;
-            const only = reach === PxSettingsReach.playedStream ? streamsOfFlow(f)[0] : undefined;
-            return { ...f, streams: f.streams.map((st: unknown) => isRecordValue(st) && (reach === PxSettingsReach.everyFlow || st === only) ? { ...st, ...settings } : st) };
-        });
+        return flows.map(f => isRecordValue(f) && (reach === PxSettingsReach.everyFlow || f.name === plays) ? flowWithSettings(f, settings) : f);
     }
     const lone = lonePlayedTimelineOf(animator);
     const stepOn = (timeline: string): Record<string, unknown> => ({ name: timeline === PX_DEFAULT_TIMELINE ? IMPLIED_NAMES.step : timeline, ...(timeline === PX_DEFAULT_TIMELINE ? {} : { timeline }) });
     const driven = isRecordValue(animator) ? recordsOf(animator.timelines).filter(t => t.type !== 'scroll' && t.currentTime !== undefined).map(t => nameIn(t) ?? PX_DEFAULT_TIMELINE).filter(n => n !== lone) : [];
-    return [{ name: IMPLIED_NAMES.flow, streams: [{ name: IMPLIED_NAMES.stream, ...settings, steps: [stepOn(lone)] },
+    return [{ name: IMPLIED_NAMES.flow, ...settings, streams: [{ name: IMPLIED_NAMES.stream, steps: [stepOn(lone)] },
         ...driven.map((timeline, i) => ({ name: IMPLIED_NAMES.stream.slice(0, -1) + String(i + 2), steps: [stepOn(timeline)] }))] }];
+}
+
+/** A flow with `settings` laid on it — its streams stay last, as it is written. */
+function flowWithSettings(flow: Readonly<Record<string, unknown>>, settings: Readonly<Record<string, unknown>>): Record<string, unknown> {
+    const { streams, ...rest } = flow;
+    return { ...rest, ...settings, ...(streams !== undefined ? { streams } : {}) };
 }
 
 /** The flow of a document the player makes for itself — one step's, a hand-over's: one stream with one step, saying `settings`.
  *  @internal */
 export function ownFlowOf(settings: Readonly<Record<string, unknown>>, names?: { readonly flow?: string; readonly stream?: string; readonly steps?: ReadonlyArray<string> }): Array<unknown> {
     const steps = (names?.steps ?? [IMPLIED_NAMES.step]).map(name => ({ name }));
-    return [{ name: names?.flow ?? IMPLIED_NAMES.flow, streams: [{ name: names?.stream ?? IMPLIED_NAMES.stream, ...settings, steps }] }];
+    return [{ name: names?.flow ?? IMPLIED_NAMES.flow, ...settings, streams: [{ name: names?.stream ?? IMPLIED_NAMES.stream, steps }] }];
 }
 
-/** The settings of a stream that say something — picked off a record that may hold more. @internal */
-export function streamSettingsOf(from: Readonly<Record<string, unknown>> | undefined): Record<string, unknown> {
+/** The settings of a flow that say something — picked off a record that may hold more. @internal */
+export function flowSettingsOf(from: Readonly<Record<string, unknown>> | undefined): Record<string, unknown> {
     const out: Record<string, unknown> = {};
-    if (from) for (const key of PX_STREAM_SETTING_KEYS) if (from[key] !== undefined) out[key] = from[key];
+    if (from) for (const key of PX_FLOW_SETTING_KEYS) if (from[key] !== undefined) out[key] = from[key];
     return out;
 }
 
@@ -2274,8 +2240,8 @@ export function maxKeyframeTimeOf(doc: PxDocument): number | undefined {
  */
 export function resolveAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorRuntimeConfig {
     const timeline = defaultTimelineOf(cfg);
-    // no timeline written: the stream's settings alone, when it has any
-    if (timeline === undefined) return Object.keys(playedStreamSettings(cfg)).length ? foldStream({ ...cfg }) : cfg;
+    // no timeline written: the flow's settings alone, when it has any
+    if (timeline === undefined) return Object.keys(playedFlowSettings(cfg)).length ? foldFlow({ ...cfg }) : cfg;
 
     const { timelines: _dropped, ...flat }: PxAnimatorRuntimeConfig = cfg;
     // the actions sit at the animator's root (an action may name any timeline or state); an EMPTY list means "nothing
@@ -2305,24 +2271,23 @@ export function resolveAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimato
         // animation-fill-mode) and `resetOnFinish`
         if (timeline.jumpTransition !== undefined) flat.jumpTransition = timeline.jumpTransition;
         if (timeline.whenFinished !== undefined) { flat.whenFinished = timeline.whenFinished; flat.resetOnFinish = timeline.whenFinished === PxWhenFinished.jumpToStart; }
-        foldStream(flat);
+        foldFlow(flat);
         if (flat.whenIdle !== undefined || timeline.whenFinished !== undefined) flat.fill = fillModeOf(flat.whenIdle, timeline.whenFinished);
     }
 
     return flat;
 }
 
-/** The when-settings of what plays (1.54): the first stream's of the flow the file plays — the one a one-timeline file is; a plan
- *  of several reads each stream's own (`PxUnits`). */
-function playedStreamSettings(cfg: PxAnimatorRuntimeConfig): Record<string, unknown> {
+/** The when-settings of what plays (1.54): those of the flow the file plays. */
+function playedFlowSettings(cfg: PxAnimatorRuntimeConfig): Record<string, unknown> {
     const plays = playedFlowOf(cfg);
-    const first: unknown = plays !== undefined ? streamsOfFlow((cfg.flows ?? []).find(f => isRecordValue(f) && f.name === plays))[0] : undefined;
-    return streamSettingsOf(isRecordValue(first) ? first : undefined);
+    const flow: unknown = plays !== undefined ? (cfg.flows ?? []).find(f => isRecordValue(f) && f.name === plays) : undefined;
+    return flowSettingsOf(isRecordValue(flow) ? flow : undefined);
 }
 
 /** …laid on the view. Returns `flat`. */
-function foldStream(flat: PxAnimatorRuntimeConfig): PxAnimatorRuntimeConfig {
-    return Object.assign(flat, playedStreamSettings(flat));
+function foldFlow(flat: PxAnimatorRuntimeConfig): PxAnimatorRuntimeConfig {
+    return Object.assign(flat, playedFlowSettings(flat));
 }
 
 /** The name of what needs none (2026-11-22): the flow of the steps that name no flow, and the step the timeline with no
@@ -2418,12 +2383,12 @@ export function nestAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorCo
     const { timelineSource, scroll, actions, flatActions: _actions, flatConditions: _conditions, flowStepViews: _views, whenStopped, jumpTransition, whenOutOfView, delay, iterations, direction, fill, resetOnFinish,
             whenFinished, whenIdle, inViewThreshold, inViewDebounce, flows, currentTime, smoothing,
             duration, inTime, playbackSpeed, engine, frameRate, ...shared } = cfg;
-    // the flat view's when-settings are its first playing stream's (1.54): written there — a file with no flow gets the one it reads as
-    const settings = streamSettingsOf({ delay, whenStopped, whenOutOfView, inViewThreshold, inViewDebounce,
+    // the flat view's when-settings are its playing flow's (1.54): written there — a file with no flow gets the one it reads as
+    const settings = flowSettingsOf({ delay, whenStopped, whenOutOfView, inViewThreshold, inViewDebounce,
         whenIdle: whenIdle ?? (fill === PxFillMode.backwards || fill === PxFillMode.both ? PxWhenIdle.firstFrame : undefined) });
     // the flow steps and the flows sit at the animator's root, beside the timelines
     const withFlowSteps = (nested: PxAnimatorConfig): PxAnimatorConfig => {
-        if (Object.keys(settings).length > 0) nested.flows = flowsWithStreamSettings({ ...nested, flows }, settings) as Array<PxFlow>;
+        if (Object.keys(settings).length > 0) nested.flows = flowsWithSettings({ ...nested, flows }, settings) as Array<PxFlow>;
         else if (flows !== undefined && flows.length > 0) nested.flows = [...flows];
         return nested;
     };
@@ -2457,10 +2422,11 @@ export function nestAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorCo
             if (scroll.axis !== undefined) timeline.axis = scroll.axis;
             if (scroll.smoothing !== undefined) timeline.smoothing = scroll.smoothing;
         }
-        // a scroll timeline has no triggers — nothing starts it (D3): an entry acting on it is dead and goes; the others stay —
-        // they move the steps and the timelines of the rest (1.33, F6 — they were lost on save)
+        // a scroll timeline has no triggers — nothing starts it (D3): a playback entry is dead and goes, unless a flow plays another
+        // timeline beside it (1.54); the others stay — they move the steps and the timelines of the rest (1.33, F6 — lost on save)
         const nestedScroll = withFlowSteps({ ...shared, timelines: [timeline] });
-        const live = (actions ?? []).filter(entry => !isPlaybackAction(entry.name) || actionTargetOf(entry).stream !== undefined);
+        const onTimelines = new Set((flows ?? []).flatMap(flow => streamStepsOf(flow)).map(({ step }) => isRecordValue(step) ? step.timeline : undefined));
+        const live = (actions ?? []).filter(entry => !isPlaybackAction(entry.name) || onTimelines.size > 1);
         if (live.length) nestedScroll.actions = live;
         return nestedScroll;
     }

@@ -324,7 +324,7 @@ export enum PxDiagnosticCode {
     runListNameUnknown = 1507,
 
     /**
-     * A flow's handle (`player.getFlow(name)`), or one of its streams', was called — `start`, `stop`, `goTo`, `next` … — while
+     * A flow's handle (`player.getFlow(name)`) was called — `start`, `stop`, `goTo` … —, or one of its streams' — `next` … —, while
      * that flow does not play (1.35): nothing happens. `player.playFlow(name)` plays it.
      * @data the call · the flow
      */

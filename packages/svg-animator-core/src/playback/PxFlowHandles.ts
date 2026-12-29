@@ -11,15 +11,13 @@ import type { PxAnimatorRuntimeConfig, PxTimelineControls } from '../format/PxAn
 import { flowStepKey, flowStepOfKey, streamsOfFlow } from '../format/PxAnimatorConstants';
 import { PxDiagnosticCode } from './PxDiagnosticCode';
 import { PxDiagnosticKind, type PxDiagnostics } from './PxDiagnostics';
-import type { PxFlowHandle, PxFlowSwitchControls, PxStreamHandle } from './PxFlows';
+import type { PxFlowHandle, PxFlowSwitchControls, PxPlaybackButtons, PxStreamHandle } from './PxFlows';
 
 /** One stream at work, as the page's handles reach it (1.54). @internal */
 export interface PxStreamAtWork {
     readonly name: string;
     /** The playback of its current step. */
     readonly timeline: PxTimelineControls;
-    /** Its buttons press something — not when the scrolling or a variable moves it. */
-    readonly hasClock: boolean;
     /** Its moves — none: a stream of one step that plays as the file's one timeline. */
     readonly controls?: PxFlowSwitchControls;
 }
@@ -27,6 +25,8 @@ export interface PxStreamAtWork {
 /** What plays now, as the flows' handles reach it. @internal */
 export interface PxFlowsAtWork {
     readonly timeline: PxTimelineControls;
+    /** The buttons of the flow that plays — none: they are the timeline's. */
+    readonly buttons?: PxPlaybackButtons;
     /** The flow that plays, by name — none: timelines by themselves. */
     readonly flow?: string;
     /** Its streams that play, in order. */
@@ -42,11 +42,9 @@ export function createFlowHandles(config: Pick<PxAnimatorRuntimeConfig, 'flows' 
     /** One stream's page handle — names in and out. `find`: the stream as it plays now; none — `missing` says why. */
     const streamHandle = (find: () => PxStreamAtWork | undefined, missing: (call: string) => void, steps: (now: PxStreamAtWork | undefined) => Array<string>): PxStreamHandle => {
         const on = (call: string, run: (s: PxStreamAtWork) => void): void => { const s = find(); if (s) run(s); else missing(call); };
-        const press = (call: 'start' | 'play' | 'stop' | 'pause' | 'resume') => (): void => on(call, s => { if (s.hasClock) s.timeline[call](); });
         // a stream of one step (no switch): a move past an end, or to the step it is at, plays it again — another does nothing
         const move = (call: string, run: (c: PxFlowSwitchControls) => void, again: boolean): void => on(call, s => { if (s.controls) run(s.controls); else if (again) s.timeline.start(); });
         return {
-            "start": press('start'), "play": press('play'), "stop": press('stop'), "pause": press('pause'), "resume": press('resume'),
             "next": (o) => move('next', c => c.next(o?.transition), false),
             "previous": (o) => move('previous', c => c.previous(o?.transition), false),
             "nextOrEntry": (o) => move('nextOrEntry', c => c.nextOrEntry(o?.transition), true),
@@ -69,7 +67,7 @@ export function createFlowHandles(config: Pick<PxAnimatorRuntimeConfig, 'flows' 
         const only = streamHandle(() => isPlaying() && now().streams.length === 1 ? now().streams[0] : undefined,
             call => isPlaying() ? diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.streamNotNamed, call, flowNow() ?? '') : notPlaying(call), () => stepNames(flowNow()));
         const press = (call: 'start' | 'play' | 'stop' | 'pause' | 'resume') => (): void => {
-            if (isPlaying()) { for (const s of now().streams) if (s.hasClock) s.timeline[call](); }
+            if (isPlaying()) (now().buttons ?? now().timeline)[call]();
             // no flow plays and none is named: what plays — a file that writes no flow
             else if (name === undefined) now().timeline[call]();
             else notPlaying(call);

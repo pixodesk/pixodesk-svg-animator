@@ -82,7 +82,7 @@ core's `PxAnimationPlayerHandle`, under that one name in every framework package
 apart; `playback` is the same `PxTimelineControls` the web player hands out — [every member is listed
 there](./web-player.md#the-playback-api). The five buttons take no arguments: `timeline.start()` always plays from
 the start, `timeline.play()` starts or carries on (a Play button), `timeline.stop()`, `timeline.pause()` and
-`timeline.resume()`. How a stop looks is written once, in the stream's `whenStopped`
+`timeline.resume()`. How a stop looks is written once, in the flow's `whenStopped`
 ([How a stop looks](./playback-and-triggers.md#how-a-stop-looks--whenstopped)), which the handle follows exactly as the
 triggers and the `playback` prop do. One spelling per act (until 1.25 the methods sat flat on the handle, and
 `playOnce()`, `jumpToStart()` and `jumpToEnd()` existed — a one-iteration timeline and `start()`, `stop()` and
@@ -149,7 +149,7 @@ It uses the triggers saved in the document — their event lists and the visibil
 ([Triggers — WHEN it plays](./playback-and-triggers.md#triggers--when-it-plays)). Pass `actions` and
 that is the whole list of entries to use for this mount instead — a replacement, not a merge: an entry you leave
 out is simply not there, never the file's. `actions={null}` (or `[]`) names nothing, the same as
-`disableActions`. How a stop looks stays the stream's `whenStopped`, which `timelineOptions`
+`disableActions`. How a stop looks stays the flow's `whenStopped`, which `timelineOptions`
 corrects — see [Playback overrides](#playback-overrides).
 
 ```tsx
@@ -252,7 +252,7 @@ Their read twins on the handle are `timeline.getCurrentProgress()` and `timeline
 applied or not: `"off"` (no playback), `"on"` (a playback) or `"paused"` (the playback, frozen). A change of position
 presses one of the built-in buttons — `off` → `on` is `timeline.start()`, `on` → `paused` is `timeline.pause()`,
 `paused` → `on` is `timeline.resume()`, anything → `off` is `timeline.stop()` — and HOW a stop looks is
-the stream's `whenStopped` (the file's, or `timelineOptions`), which the triggers and the handle
+the flow's `whenStopped` (the file's, or `timelineOptions`), which the triggers and the handle
 honour too
 ([How a stop looks](./playback-and-triggers.md#how-a-stop-looks--whenstopped)).
 `playback="off"` performs the **stop** action (`whenStopped`: `jumpToStart`, `animateToStart`,
@@ -318,7 +318,7 @@ player ([Overriding from a player](./playback-and-triggers.md#overriding-from-a-
 the document you passed is never modified:
 
 - `timelineOptions` — corrections to how the file runs and when: the keys of a timeline — `iterations`,
-  `playbackSpeed`, `whenFinished` … — for the file's first one, and a stream's settings — `delay`, `whenStopped` (how a
+  `playbackSpeed`, `whenFinished` … — for the file's first one, and a flow's settings — `delay`, `whenStopped` (how a
   stop looks), `whenOutOfView`, the gate numbers — for every stream of the flow the file plays; whoever needs more edits
   the document.
 - `actions` — the whole `actions` list to use instead of the file's
@@ -363,7 +363,7 @@ There is no delete in `timelineOptions`: a key you leave out keeps the file's va
 you want kept.
 
 `actions` is not a key of `timelineOptions` — only the `actions` prop carries entries, so every key is reachable
-exactly one way. The visibility gate is a stream's settings and goes in `timelineOptions`: the out-of-view behavior
+exactly one way. The visibility gate is a flow's settings and goes in `timelineOptions`: the out-of-view behavior
 (`timelineOptions={{ whenOutOfView: 'continue' }}`) and the numbers `inViewThreshold` and `inViewDebounce`
 ([the visibility gate](./playback-and-triggers.md#whether-it-may-run--the-visibility-gate)).
 

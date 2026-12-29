@@ -143,7 +143,7 @@ export function Intro() {
 the same shared rule as the React and Vue components (`resolveDeclarativePlayback` in core): a change of
 position presses one built-in button — `off` → `on` is `timeline.start()`, `on` → `paused` is `timeline.pause()`,
 `paused` → `on` is `timeline.resume()`, anything → `off` is `timeline.stop()` — and how a stop looks is
-the stream's `whenStopped` — the file's, or `timelineOptions`
+the flow's `whenStopped` — the file's, or `timelineOptions`
 ([How a stop looks](./playback-and-triggers.md#how-a-stop-looks--whenstopped)). `playback="off"`
 performs the **stop** action (`whenStopped`: `jumpToStart`, `animateToStart`, `jumpToEnd`,
 `animateToEnd` or `animateToEndAndBack`) — it does not pause; freeze with `"paused"`. With the defaults a one-shot
@@ -209,7 +209,7 @@ time `timeline.getDuration()`, `timeline.getCurrentTime()`, `timeline.setCurrent
 `timeline.setCurrentProgress(p)`, `timeline.getCurrentIteration()`, `timeline.getTotalDuration()`, `timeline.getTotalTime()`, `timeline.setTotalTime(ms)`,
 `timeline.getTotalProgress()` — a seek while playing continues from there; in any other state the playback becomes
 `paused` at that frame, and `timeline.resume()` plays on from it. The buttons take no arguments: how a stop looks is
-the stream's `whenStopped`, the same as on the web. (Until 1.25 the methods sat flat on the handle, and `playOnce()`,
+the flow's `whenStopped`, the same as on the web. (Until 1.25 the methods sat flat on the handle, and `playOnce()`,
 `jumpToStart()` and `jumpToEnd()` existed — a one-iteration timeline and `start()`, `stop()` and
 `setCurrentProgress()` say the same.)
 
@@ -338,7 +338,7 @@ frame or two.
 The same document can play differently on each screen. Two props, the same on every player
 ([Overriding from a player](./playback-and-triggers.md#overriding-from-a-player)), and the
 document you passed is never modified: `timelineOptions` carries corrections to the file's first
-timeline (`animator.timelines[0]`) and to when it plays — a stream's settings, `whenStopped` and `whenOutOfView` among them;
+timeline (`animator.timelines[0]`) and to when it plays — a flow's settings, `whenStopped` and `whenOutOfView` among them;
 `actions` is the whole list of entries to use instead of the file's (`actionTriggers` until 1.29).
 
 Merge or replace — the one rule for the two:
@@ -520,7 +520,7 @@ not supported.
 | Seeking to any time, also while playing | ✅ | |
 | Playback speed (`playback.setSpeed`): faster, slower, reverse | ✅ | |
 | Trigger events `load`, `click` (a tap), `pointerDown`, `pointerUp`, in the lists that may name them | ✅ | on the whole picture |
-| `when.flowStep`, `when.condition`, a stop's own `with.whenStopped`, `variable.set`, entries with no trigger, entries on `flowStep.started` / `flowStep.finished` | ✅ | |
+| `when.flowStep`, `when.condition`, `variable.set`, entries with no trigger, entries on `flowStep.started` / `flowStep.finished` | ✅ | |
 | The gate: `whenOutOfView`, `inViewThreshold`, `inViewDebounce` | ✅ | visibility measured against the window every 200 ms — React Native has no `IntersectionObserver`; an app in the background is out of view |
 | `whenIdle` | ✅ | at rest and through the delay: the picture as drawn, or the first frame. A colour or a path the file does not write on the element shows its first frame |
 | A timeline moved by a variable (`currentTime`, `smoothing`) | ✅ | |

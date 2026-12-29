@@ -122,7 +122,7 @@ describe('createSvgAnimationPlayer', () => {
     it('a load trigger on an ungated document reports onPlaybackStart — the listeners are attached before the engine presses the first button', () => {
         const onPlaybackStart = vi.fn();
         const doc = makeDoc();
-        doc.animator = { timelines: [{ engine: 'js', outTime: DUR }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }] };
+        doc.animator = { timelines: [{ engine: 'js', outTime: DUR }], flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }] };
         const api = createSvgAnimationPlayer({ document: doc, container: '#svg-container', onPlaybackStart });
         window.dispatchEvent(new Event('load'));     // a no-op when the document was already complete at creation
 

@@ -121,8 +121,8 @@ describe('the player\'s own entries — heard whatever the streams\' order', () 
             expect(api.getFlow('all')?.getStream('fish')?.get()).toBe('right');
         });
 
-        it(`a pause of another stream on a click at a step of the fish — streams ${order.join(', ')}: the sea stops`, () => {
-            play(order, [{ name: 'flow.pause', with: { flow: 'all', stream: 'sea' }, triggers: [{ event: 'click' }], when: { flowStep: at('stay') } }]);
+        it(`a pause on a click at a step of the fish — streams ${order.join(', ')}: the flow pauses, the sea with it`, () => {
+            play(order, [{ name: 'flow.pause', with: { flow: 'all' }, triggers: [{ event: 'click' }], when: { flowStep: at('stay') } }]);
             vi.advanceTimersByTime(300);
             click(); frames();
             const paused = xOf('w');

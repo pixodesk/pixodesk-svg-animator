@@ -30,7 +30,7 @@ const animatedDoc: PxDocument = {
     type: 'svg', viewBox: '0 0 300 300',
     animator: {
         timelines: [{ outTime: 2000, iterations: 'infinite', iterationDirection: 'alternate' }],
-        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }],
         actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [
@@ -69,7 +69,7 @@ const motionPathDoc: PxDocument = {
     type: 'svg', viewBox: '0 0 300 200',
     animator: {
         timelines: [{ outTime: 3000, iterations: 'infinite' }],
-        flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenOutOfView: 'continue', steps: [{ name: 'Timeline1' }] }] }],
+        flows: [{ name: 'Flow1', whenOutOfView: 'continue', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }],
         actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
     },
     children: [

@@ -246,12 +246,22 @@ describe('when a connector\'s condition is read (2026-12-20)', () => {
         });
 
         it('a step that does not play: at once', () => {
-            const api = playAt('loading', [onCondition('loading', 'done', '=progress >= 1', WAITS)]);
-            until(400);
-            api.timeline.pause();
+            const api = play([onCondition('idle', 'done', '=progress >= 1', WAITS)]);   // nothing starts it: it rests at `idle`
             until(500);
             api.variables.set('progress', 1);
             until(600);
+            expect(api.flow.get()).toBe('done');
+        });
+
+        it('a paused flow moves nothing: its condition is read as it carries on (1.54)', () => {
+            const api = playAt('loading', [onCondition('loading', 'done', '=progress >= 1')]);
+            until(400);
+            api.flow.pause();
+            api.variables.set('progress', 1);
+            until(800);
+            expect(api.flow.get()).toBe('loading');
+            api.flow.resume();
+            until(900);
             expect(api.flow.get()).toBe('done');
         });
 

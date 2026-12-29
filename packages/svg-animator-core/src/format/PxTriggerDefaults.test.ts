@@ -10,7 +10,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeSchema } from '../schema/PxSchema';
 import { flatActionsOf, allowedTriggerEvents, counterpartTriggerEvent, PxWhenFinished, derivedResume, PX_PLAYBACK_DEFAULTS, PxPlaybackState, PxTriggerAction, PxTriggerIssueKind, PxTriggerList, resolveActions, resolveGate, resolveTriggers, triggerActionFor, triggerEventList, triggerIssues, triggerListsEvent } from './PxAnimatorConstants';
-import { PxStreamSchema, PxActionsSchema, type PxFlatAction } from './PxAnimatorTypes';
+import { PxFlowSchema, PxActionsSchema, type PxFlatAction } from './PxAnimatorTypes';
 
 /** The five playback lists of the resolved block — entry keys; a bare word's key is the word. Since 2026-11-15 the
  *  resolved view also carries `segments` and `specs` (the segment triggers, what each key listens for). */
@@ -211,11 +211,11 @@ describe('trigger defaults', () => {
         expect(listsOf(undefined).startPlayback).toEqual([]);
     });
 
-    // 1.29: `whenOutOfView` / `whenStopped` on the timeline (the `actions` block until then)
+    // 1.54: `whenOutOfView` / `whenStopped` on the flow (the timeline's since 1.29, the `actions` block's until then)
     it('the schema declares the same outOfView default the players apply — the one that makes `load` safe', () => {
-        expect(PxStreamSchema.defaults.whenOutOfView).toBe(PX_PLAYBACK_DEFAULTS.outOfViewBehavior);
-        expect(PxStreamSchema.defaults.whenOutOfView).toBe('pause');
-        expect(PxStreamSchema.defaults.whenStopped).toBe(PX_PLAYBACK_DEFAULTS.stopPlaybackBehavior);
-        expect(PxStreamSchema.defaults.whenIdle).toBe('static');
+        expect(PxFlowSchema.defaults.whenOutOfView).toBe(PX_PLAYBACK_DEFAULTS.outOfViewBehavior);
+        expect(PxFlowSchema.defaults.whenOutOfView).toBe('pause');
+        expect(PxFlowSchema.defaults.whenStopped).toBe(PX_PLAYBACK_DEFAULTS.stopPlaybackBehavior);
+        expect(PxFlowSchema.defaults.whenIdle).toBe('static');
     });
 });

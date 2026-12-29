@@ -46,9 +46,9 @@ describe('animator.timelines?.[0] spelling compat', () => {
     // ── flatten: nested → the flat view every engine consumes ────────────────
 
     it('flattens a time timeline to the flat runtime keys (whenFinished → resetOnFinish + fill, iterationDirection → direction)', () => {
-        // 1.54: when it plays is its stream's (`whenStopped`, `whenOutOfView`, `delay` …), laid on the same flat view
+        // 1.54: when it plays is its flow's (`whenStopped`, `whenOutOfView`, `delay` …), laid on the same flat view
         const flat = resolveAnimatorTimeline({
-            timelines: [{ type: 'time', outTime: 4000, whenFinished: 'jumpToStart', iterations: 'infinite', iterationDirection: 'alternate' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenIdle: 'firstFrame', whenStopped: 'animateToEnd', whenOutOfView: 'continue', delay: 250, inViewThreshold: 0.2, inViewDebounce: 80, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }, { name: 'flow.pause', triggers: [{ event: 'click' }] }]
+            timelines: [{ type: 'time', outTime: 4000, whenFinished: 'jumpToStart', iterations: 'infinite', iterationDirection: 'alternate' }], flows: [{ name: 'Flow1', delay: 250, whenIdle: 'firstFrame', whenStopped: 'animateToEnd', whenOutOfView: 'continue', inViewThreshold: 0.2, inViewDebounce: 80, streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }, { name: 'flow.pause', triggers: [{ event: 'click' }] }]
         });
         expect(flat.timelines).toBeUndefined();
         expect(flat).toMatchObject({
@@ -106,7 +106,7 @@ describe('animator.timelines?.[0] spelling compat', () => {
     it('is identity for a flat runtime-view config and pure for a nested one', () => {
         const flat: PxAnimatorRuntimeConfig = { duration: 1000, actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }] };
         expect(resolveAnimatorTimeline(flat)).toBe(flat);            // nothing to fold → same object
-        const nested: PxAnimatorRuntimeConfig = { timelines: [{ outTime: 10 }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', delay: 5, steps: [{ name: 'Timeline1' }] }] }] };   // no `type` = time-driven
+        const nested: PxAnimatorRuntimeConfig = { timelines: [{ outTime: 10 }], flows: [{ name: 'Flow1', delay: 5, streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] };   // no `type` = time-driven
         // no memo since the prepare-document pipeline: an equal answer every call, not the same object
         expect(resolveAnimatorTimeline(nested)).toEqual(resolveAnimatorTimeline(nested));
     });
@@ -114,7 +114,7 @@ describe('animator.timelines?.[0] spelling compat', () => {
     it('getAnimatorConfig serves the flat view (engines never see `timeline`)', () => {
         const cfg = getAnimatorConfig({
             type: 'svg',
-            animator: { timelines: [{ outTime: 500 }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', delay: 42, steps: [{ name: 'Timeline1' }] }] }] }
+            animator: { timelines: [{ outTime: 500 }], flows: [{ name: 'Flow1', delay: 42, streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] }
         });
         expect(cfg?.timelines).toBeUndefined();
         expect(cfg?.duration).toBe(500);   // the window
@@ -157,29 +157,29 @@ describe('animator.timelines?.[0] spelling compat', () => {
             direction: 'reverse', fill: 'none', resetOnFinish: true
         });
         expect(nested).toEqual({
-            timelines: [{ engine: 'auto', outTime: 4000, whenFinished: 'jumpToStart', iterations: 3, iterationDirection: 'reverse' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', delay: 250, steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }]
+            timelines: [{ engine: 'auto', outTime: 4000, whenFinished: 'jumpToStart', iterations: 3, iterationDirection: 'reverse' }], flows: [{ name: 'Flow1', delay: 250, streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }], actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }]
         });
         // the rest pose comes from `whenIdle`, or from `fill` alone; a held end writes no `whenFinished`
-        expect(nestAnimatorTimeline({ whenIdle: 'static', fill: 'both' })).toEqual({ flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenIdle: 'static', steps: [{ name: 'Timeline1' }] }] }] });
-        expect(nestAnimatorTimeline({ fill: 'both' })).toEqual({ flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenIdle: 'firstFrame', steps: [{ name: 'Timeline1' }] }] }] });
-        expect(nestAnimatorTimeline({ fill: 'backwards' })).toEqual({ timelines: [{ whenFinished: 'jumpToStart' }], flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', whenIdle: 'firstFrame', steps: [{ name: 'Timeline1' }] }] }] });
+        expect(nestAnimatorTimeline({ whenIdle: 'static', fill: 'both' })).toEqual({ flows: [{ name: 'Flow1', whenIdle: 'static', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] });
+        expect(nestAnimatorTimeline({ fill: 'both' })).toEqual({ flows: [{ name: 'Flow1', whenIdle: 'firstFrame', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] });
+        expect(nestAnimatorTimeline({ fill: 'backwards' })).toEqual({ timelines: [{ whenFinished: 'jumpToStart' }], flows: [{ name: 'Flow1', whenIdle: 'firstFrame', streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] });
         expect(nestAnimatorTimeline({ fill: 'forwards' })).toEqual({});
     });
 
-    it('the flat view\'s when-settings are its first stream\'s — written back there only, the other streams and flows keep theirs (1.54)', () => {
-        const stream = (name: string, settings: object) => ({ name, ...settings, steps: [{ name: 'the ' + name, timeline: name }] });
+    it('the flat view\'s when-settings are its playing flow\'s — written back there only, the other flows keep theirs (1.54)', () => {
+        const stream = (name: string) => ({ name, steps: [{ name: 'the ' + name, timeline: name }] });
         const cfg: PxAnimatorConfig = {
             timelines: [{ name: 'a', outTime: 100 }, { name: 'b', outTime: 100 }, { name: 'c', outTime: 100 }],
             flows: [
-                { name: 'f', streams: [stream('a', { whenOutOfView: 'continue', delay: 200 }), stream('b', { whenOutOfView: 'pause', whenIdle: 'firstFrame' })] },
-                { name: 'g', streams: [stream('c', { delay: 50 })] },
+                { name: 'f', whenOutOfView: 'continue', delay: 200, streams: [stream('a'), stream('b')] },
+                { name: 'g', delay: 50, streams: [stream('c')] },
             ],
         };
         const flat = resolveAnimatorTimeline({ ...cfg, timelines: [{ outTime: 100 }] });
         expect([flat.delay, flat.whenOutOfView]).toEqual([200, 'continue']);
         expect(nestAnimatorTimeline({ ...flat, delay: 300 }).flows).toEqual([
-            { name: 'f', streams: [stream('a', { whenOutOfView: 'continue', delay: 300 }), stream('b', { whenOutOfView: 'pause', whenIdle: 'firstFrame' })] },
-            { name: 'g', streams: [stream('c', { delay: 50 })] },
+            { name: 'f', whenOutOfView: 'continue', delay: 300, streams: [stream('a'), stream('b')] },
+            { name: 'g', delay: 50, streams: [stream('c')] },
         ]);
     });
 
@@ -226,7 +226,7 @@ describe('animator.timelines?.[0] spelling compat', () => {
         expect(nestAnimatorTimeline({ frameRate: 60 })).toEqual({ timelines: [{ frameRate: 60 }] });
         // Only the non-playback keys stay on `animator` itself.
         expect(nestAnimatorTimeline({ version: '1.5' })).toEqual({ version: '1.5' });
-        const already: PxAnimatorRuntimeConfig = { timelines: [{ outTime: 2 }], duration: 1, flows: [{ name: 'Flow1', streams: [{ name: 'Stream1', delay: 2, steps: [{ name: 'Timeline1' }] }] }] };
+        const already: PxAnimatorRuntimeConfig = { timelines: [{ outTime: 2 }], duration: 1, flows: [{ name: 'Flow1', delay: 2, streams: [{ name: 'Stream1', steps: [{ name: 'Timeline1' }] }] }] };
         expect(nestAnimatorTimeline(already)).toBe(already);
     });
 
@@ -240,10 +240,10 @@ describe('animator.timelines?.[0] spelling compat', () => {
             whenStopped: 'animateToEnd', whenOutOfView: 'continue',
             inViewThreshold: 0.2, inViewDebounce: 80,
         };
-        // the when-settings are written on a stream (1.54) — the flat view carries the flows as written too
+        // the when-settings are written on the flow (1.54) — the flat view carries the flows as written too
         const { flows, ...back } = resolveAnimatorTimeline(nestAnimatorTimeline(flat));
         expect(back).toEqual(flat);
-        expect(flows?.[0].streams?.[0]).toMatchObject({ delay: 250, whenIdle: 'firstFrame', whenStopped: 'animateToEnd', whenOutOfView: 'continue' });
+        expect(flows?.[0]).toMatchObject({ delay: 250, whenIdle: 'firstFrame', whenStopped: 'animateToEnd', whenOutOfView: 'continue' });
     });
 
     // ── schema: the written spelling validates strictly; dead keys have no slot ──
@@ -271,7 +271,7 @@ describe('animator.timelines?.[0] spelling compat', () => {
         const bad: PxValidationContext = { errors: [], warnings: [], strict: true };
         expect(PxAnimatorConfigSchema.isValid({ timelines: [{ type: 'clock', outTime: 10 }] }, bad)).toBe(false);
         expect(bad.errors.length).toBeGreaterThan(0);
-        // when it plays is a stream's (1.54): no slot on a timeline
+        // when it plays is a flow's (1.54): no slot on a timeline
         for (const timeline of [{ delay: 10 }, { whenIdle: 'firstFrame' }, { whenStopped: 'animateToStart' }, { whenOutOfView: 'pause' }, { inViewThreshold: 0.2 }, { inViewDebounce: 0 }]) {
             const moved: PxValidationContext = { errors: [], warnings: [], strict: true };
             expect(PxAnimatorConfigSchema.isValid({ timelines: [timeline] }, moved), JSON.stringify(timeline)).toBe(false);

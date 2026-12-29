@@ -31,7 +31,7 @@ function bell(): PxDocument {
             actions: [
                 { name: 'flow.start', triggers: [{ event: 'load' }] },
                 { name: 'flow.next', with: { flow: 'bell', stream: 'notice' }, triggers: [{ event: 'keyDown' }] },
-                { name: 'flow.pause', with: { flow: 'bell', stream: 'notice' }, triggers: [{ event: 'hoverOut' }] },
+                { name: 'flow.pause', with: { flow: 'bell' }, triggers: [{ event: 'hoverOut' }] },
             ],
         },
         children: [
@@ -85,14 +85,14 @@ describe('timeline checks', () => {
         streams?.[0]?.steps?.push({ name: 'lost', timeline: 'nope' }, { name: 'missing', timeline: 'grow', segment: 'nope4' });
         // a step of ANOTHER stream is no start of this one (1.54)
         if (streams?.[1]) streams[1].initialStep = 'press';
-        doc.animator?.actions?.push({ name: 'flow.stop', with: { flow: 'bell', stream: 'nope2' }, triggers: [{ event: 'click' }] },
+        doc.animator?.actions?.push({ name: 'flow.previous', with: { flow: 'bell', stream: 'nope2' }, triggers: [{ event: 'click' }] },
             { name: 'flow.next', with: { flow: 'gone' }, triggers: [{ event: 'click' }] });
         doc.children?.push({ type: 'rect', id: 'stray', animate: { x: { byTimeline: [{ timeline: 'nope3', keyframes: [{ time: 0, value: 1 }] }] } } });
         expect(kinds(doc)).toEqual([
             [PxTimelineIssueKind.referenceNotFound, 'timeline', 'nope', 'bell › lost'],
             [PxTimelineIssueKind.referenceNotFound, 'segment', 'nope4', 'bell › missing'],
             [PxTimelineIssueKind.referenceNotFound, 'initialStep', 'press', 'bell › notice'],
-            [PxTimelineIssueKind.referenceNotFound, 'stream', 'nope2', 'flow.stop'],
+            [PxTimelineIssueKind.referenceNotFound, 'stream', 'nope2', 'flow.previous'],
             [PxTimelineIssueKind.referenceNotFound, 'flow', 'gone', 'flow.next'],
             [PxTimelineIssueKind.referenceNotFound, 'timeline', 'nope3', 'stray'],
         ]);

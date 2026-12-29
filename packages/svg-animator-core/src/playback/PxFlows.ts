@@ -51,28 +51,29 @@ export interface PxFlowControls {
     getAll(): Array<string>;
 }
 
-/** The five buttons (1.54) — a stream's: the playback of its current step; a flow's: every stream of it does it. @public */
+/** The five buttons of a flow (1.54) — its one playback: every stream of it does it. @public */
 export interface PxPlaybackButtons {
-    /** Plays from the start — always; the stream's `delay` is waited again. */
+    /** Plays from the start — every stream from its first step; the flow's `delay` is waited again. */
     start(): void;
     /** Starts, or carries on after a pause — nothing while it plays. */
     play(): void;
-    /** Ends the playback, as the stream's `whenStopped` says — the stream stays at its step. */
+    /** Ends the playback: every stream is back at its first step, at once — a flow of one timeline as its `whenStopped` says. */
     stop(): void;
-    /** Freezes the picture. */
+    /** Freezes the picture — until it carries on, no connector moves a stream; the page's own `goTo` still does. */
     pause(): void;
     /** Carries on from there. */
     resume(): void;
 }
 
-/** One stream of a flow — `player.getFlow(f).getStream(name)` (1.54): its buttons and its moves. @public */
-export interface PxStreamHandle extends PxPlaybackButtons, PxFlowControls {}
+/** One stream of a flow — `player.getFlow(f).getStream(name)` (1.54): its moves. It has no buttons: a flow starts, stops and pauses
+ *  as a whole ({@link PxFlowHandle}). @public */
+export interface PxStreamHandle extends PxFlowControls {}
 
 /** One flow — `player.getFlow(name)`; `player.flow` and `getFlow()`: the flow that plays (1.54).
  *
  *  | call | does |
  *  |---|---|
- *  | `start()` · `play()` · `stop()` · `pause()` · `resume()` | every stream of the flow does it |
+ *  | `start()` · `play()` · `stop()` · `pause()` · `resume()` | the flow's one playback — every stream of it does it |
  *  | `goTo(step)` | the stream that holds the step goes to it — a step's name is unique in its flow |
  *  | `getStream(name)` | one stream |
  *  | `next()` · `previous()` · `nextOrEntry()` · `previousOrLast()` · `get()` | its only stream's; a flow with several has no step of its own to go on from — nothing, with a warning |

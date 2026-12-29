@@ -3701,6 +3701,37 @@
               "name": {
                 "type": "string"
               },
+              "delay": {
+                "type": "number"
+              },
+              "whenIdle": {
+                "enum": [
+                  "static",
+                  "firstFrame"
+                ]
+              },
+              "whenStopped": {
+                "enum": [
+                  "jumpToStart",
+                  "animateToStart",
+                  "jumpToEnd",
+                  "animateToEnd",
+                  "animateToEndAndBack"
+                ]
+              },
+              "whenOutOfView": {
+                "enum": [
+                  "pause",
+                  "continue",
+                  "stop"
+                ]
+              },
+              "inViewThreshold": {
+                "type": "number"
+              },
+              "inViewDebounce": {
+                "type": "number"
+              },
               "streams": {
                 "type": "array",
                 "items": {
@@ -3708,37 +3739,6 @@
                   "properties": {
                     "name": {
                       "type": "string"
-                    },
-                    "delay": {
-                      "type": "number"
-                    },
-                    "whenIdle": {
-                      "enum": [
-                        "static",
-                        "firstFrame"
-                      ]
-                    },
-                    "whenStopped": {
-                      "enum": [
-                        "jumpToStart",
-                        "animateToStart",
-                        "jumpToEnd",
-                        "animateToEnd",
-                        "animateToEndAndBack"
-                      ]
-                    },
-                    "whenOutOfView": {
-                      "enum": [
-                        "pause",
-                        "continue",
-                        "stop"
-                      ]
-                    },
-                    "inViewThreshold": {
-                      "type": "number"
-                    },
-                    "inViewDebounce": {
-                      "type": "number"
                     },
                     "initialStep": {
                       "type": "string"
@@ -3792,9 +3792,6 @@
                     "type": "object",
                     "properties": {
                       "flow": {
-                        "type": "string"
-                      },
-                      "stream": {
                         "type": "string"
                       }
                     },
@@ -3900,9 +3897,6 @@
                     "properties": {
                       "flow": {
                         "type": "string"
-                      },
-                      "stream": {
-                        "type": "string"
                       }
                     },
                     "additionalProperties": false
@@ -4007,65 +4001,6 @@
                     "properties": {
                       "flow": {
                         "type": "string"
-                      },
-                      "stream": {
-                        "type": "string"
-                      },
-                      "whenStopped": {
-                        "enum": [
-                          "jumpToStart",
-                          "animateToStart",
-                          "jumpToEnd",
-                          "animateToEnd",
-                          "animateToEndAndBack"
-                        ]
-                      },
-                      "jumpTransition": {
-                        "type": "object",
-                        "properties": {
-                          "duration": {
-                            "type": "number"
-                          },
-                          "easing": {
-                            "anyOf": [
-                              {
-                                "type": "string"
-                              },
-                              {
-                                "type": "array",
-                                "prefixItems": [
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "number"
-                                  },
-                                  {
-                                    "type": "number"
-                                  }
-                                ],
-                                "minItems": 4,
-                                "maxItems": 4
-                              },
-                              {
-                                "type": "object",
-                                "properties": {
-                                  "type": {
-                                    "const": "step"
-                                  }
-                                },
-                                "required": [
-                                  "type"
-                                ],
-                                "additionalProperties": false
-                              }
-                            ]
-                          }
-                        },
-                        "additionalProperties": false
                       }
                     },
                     "additionalProperties": false
@@ -4168,9 +4103,6 @@
                     "type": "object",
                     "properties": {
                       "flow": {
-                        "type": "string"
-                      },
-                      "stream": {
                         "type": "string"
                       }
                     },
@@ -4275,9 +4207,6 @@
                     "type": "object",
                     "properties": {
                       "flow": {
-                        "type": "string"
-                      },
-                      "stream": {
                         "type": "string"
                       }
                     },

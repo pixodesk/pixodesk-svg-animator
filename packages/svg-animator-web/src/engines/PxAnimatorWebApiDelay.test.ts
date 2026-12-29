@@ -3,7 +3,7 @@
  * Licensed under the MIT License. See the LICENSE file in the project root for details.
  *---------------------------------------------------------------------------------------*/
 
-// A stream's `delay` in the WAAPI engine: waited by every start, never part of the player's time.
+// A flow's `delay` in the WAAPI engine: waited by every start, never part of the player's time.
 //
 // jsdom has no Web Animations API, so the two classes the engine constructs are stubbed — with the two browser rules that
 // matter here: `currentTime` counts the effect's delay, and the end of a run back THROUGH a delay is never reported.
@@ -65,13 +65,13 @@ class StubAnimation {
 
 const run = (ms: number): void => created.forEach(a => a.run(ms));
 
-function player(stream: Record<string, unknown> = {}, timeline: Record<string, unknown> = {}) {
+function player(flow: Record<string, unknown> = {}, timeline: Record<string, unknown> = {}) {
     const document_: PxDocumentJson = {
         type: 'svg',
         viewBox: '0 0 100 100',
         animator: {
             timelines: [{ name: 't', engine: 'native', outTime: DUR, ...timeline }],
-            flows: [{ name: 'f', streams: [{ name: 's', delay: DELAY, ...stream, steps: [{ name: 'a', timeline: 't' }] }] }],
+            flows: [{ name: 'f', delay: DELAY, ...flow, streams: [{ name: 's', steps: [{ name: 'a', timeline: 't' }] }] }],
         },
         children: [{
             type: 'rect', id: 'r1', opacity: 0.5,

@@ -119,7 +119,7 @@ describe('what plays, and the play requests (1.35)', () => {
         expect(xOf(0)).toBeCloseTo(0, 1);
     });
 
-    it('the five buttons: a flow\'s press every stream of it, a stream\'s press that one; `getFlow()` is the flow that plays (1.54)', () => {
+    it('the five buttons are the flow\'s: every stream of it does it — a stream has moves only; `getFlow()` is the flow that plays (1.54)', () => {
         const api = createSvgAnimationPlayer({ document: doc({ both: true, actions: [] }), container: '#box' });
         vi.advanceTimersByTime(500);
         expect([xOf(0), xOf(1)]).toEqual([0, 0]);                          // no action: nothing starts by itself
@@ -127,16 +127,16 @@ describe('what plays, and the play requests (1.35)', () => {
         vi.advanceTimersByTime(500);
         expect(xOf(0)).toBeGreaterThan(3);
         expect(xOf(1)).toBeGreaterThan(3);
-        api.getFlow('both')?.getStream('b')?.pause();
-        const b = xOf(1), a = xOf(0);
+        api.getFlow('both')?.pause();
+        expect(api.timeline.getState()).toBe('paused');
+        const a = xOf(0), b = xOf(1);
         vi.advanceTimersByTime(500);
-        expect(xOf(1)).toBe(b);
+        expect([xOf(0), xOf(1)]).toEqual([a, b]);
+        api.getFlow('both')?.resume();
+        vi.advanceTimersByTime(500);
         expect(xOf(0)).toBeGreaterThan(a);
-        api.getFlow('both')?.getStream('b')?.resume();
-        api.getFlow('both')?.getStream('a')?.stop();
-        vi.advanceTimersByTime(500);
-        expect(xOf(0)).toBeCloseTo(0, 1);
         expect(xOf(1)).toBeGreaterThan(b);
+        expect(Object.keys(api.getFlow('both')?.getStream('b') ?? {})).not.toContain('pause');
         api.flow.stop();
         vi.advanceTimersByTime(100);
         expect([xOf(0), xOf(1)]).toEqual([0, 0]);
@@ -154,10 +154,12 @@ describe('what plays, and the play requests (1.35)', () => {
         expect(api.flow.getStream('b')?.get()).toBe('second');
     });
 
-    it('a stream\'s delay is waited by a start, and again by the next one — not as it goes from a step to another (1.54)', () => {
+    it('a flow\'s delay is waited by a start, and again by the next one — not as it goes from a step to another (1.54)', () => {
         const d = doc();
-        const stream = d.animator?.flows?.[0]?.streams?.[0];
-        if (stream) Object.assign(stream, { delay: 400, steps: [{ name: 'in', timeline: 'ta', segment: 'in' }, { name: 'out', timeline: 'ta', segment: 'out' }] });
+        const flow = d.animator?.flows?.[0];
+        if (flow) flow.delay = 400;
+        const stream = flow?.streams?.[0];
+        if (stream) Object.assign(stream, { steps: [{ name: 'in', timeline: 'ta', segment: 'in' }, { name: 'out', timeline: 'ta', segment: 'out' }] });
         const api = createSvgAnimationPlayer({ document: d, container: '#box' });
         vi.advanceTimersByTime(300);
         expect(xOf(0)).toBeCloseTo(0, 1);                                  // waiting
@@ -166,14 +168,16 @@ describe('what plays, and the play requests (1.35)', () => {
         api.flow.goTo('out');
         vi.advanceTimersByTime(200);
         expect(xOf(0)).toBeGreaterThan(20.5);                              // `out` plays at once: 2000–3000
-        api.flow.start();                                                  // the step it stands at, from its start — after the delay
+        api.flow.start();                                                  // from the first step — after the delay
         vi.advanceTimersByTime(300);
-        expect(xOf(0)).toBeLessThan(20.5);
+        expect(xOf(0)).toBeCloseTo(0, 1);
+        expect(api.flow.get()).toBe('in');
         vi.advanceTimersByTime(500);
-        expect(xOf(0)).toBeGreaterThan(21);
+        expect(xOf(0)).toBeGreaterThan(1);
+        expect(xOf(0)).toBeLessThan(10);
     });
 
-    it('a start action naming no stream starts every stream of the flow, one naming a stream starts that one (1.54)', () => {
+    it('a start action starts every stream of the flow it names, or of the one that plays (1.54)', () => {
         const click = () => document.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
         createSvgAnimationPlayer({ document: doc({ both: true, actions: [{ name: 'flow.start', triggers: [{ event: 'click' }] }] }), container: '#box' });
         click();
@@ -181,10 +185,10 @@ describe('what plays, and the play requests (1.35)', () => {
         expect(xOf(0)).toBeGreaterThan(8);
         expect(xOf(1)).toBeGreaterThan(8);
         document.body.innerHTML = '<div id="box"></div>';
-        createSvgAnimationPlayer({ document: doc({ both: true, actions: [{ name: 'flow.start', with: { flow: 'both', stream: 'b' }, triggers: [{ event: 'click' }] }] }), container: '#box' });
+        createSvgAnimationPlayer({ document: doc({ both: true, actions: [{ name: 'flow.start', with: { flow: 'both' }, triggers: [{ event: 'click' }] }] }), container: '#box' });
         click();
         vi.advanceTimersByTime(1000);
-        expect(xOf(0)).toBe(0);
+        expect(xOf(0)).toBeGreaterThan(8);
         expect(xOf(1)).toBeGreaterThan(8);
     });
 

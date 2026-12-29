@@ -75,10 +75,10 @@ export const elemTextPathBrowserFont: SvgaCaseJson = {
         "flows": [
             {
                 "name": "Flow1",
+                "whenOutOfView": "continue",
                 "streams": [
                     {
                         "name": "Stream1",
-                        "whenOutOfView": "continue",
                         "steps": [
                             {
                                 "name": "Timeline1"

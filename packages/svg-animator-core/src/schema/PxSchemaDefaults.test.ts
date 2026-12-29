@@ -14,7 +14,7 @@ import { resolveAnimatorTimeline, getAnimatorConfig, PX_DEFAULT_DURATION_MS, PX_
 import {
     PxDocumentSchema, PxAnimatorConfigSchema, PxCloneEffectSchema, PxFillGradientEffectSchema, PxGlyphFontSchema, PxLoopSchema, PxMaskedByEffectSchema,
     PxPropertyAnimationSchema, PxHoldOnScreenSchema, PxStrokeTrimEffectSchema, PxTextPathEffectSchema, PxTimelineSchema,
-    PxStreamSchema, PxTimeTimelineSchema, PxActionsSchema, type PxDocument, type PxActions,
+    PxFlowSchema, PxStreamSchema, PxTimeTimelineSchema, PxActionsSchema, type PxDocument, type PxActions,
 } from '../format/PxAnimatorTypes';
 import { describeSchema, px, schemaKeys, type PxAnySchema } from './PxSchema';
 import { untyped } from '../effects/effectTestKit';
@@ -68,6 +68,7 @@ describe('schema.defaults — what an absent field means', () => {
         visitCounting('propertyAnimation', PxPropertyAnimationSchema);
         visitCounting('actions', PxActionsSchema);
         visitCounting('stream', PxStreamSchema);
+        visitCounting('flow', PxFlowSchema);
         // Every member of the timeline union — time, scroll and view have fields of their own.
         const timeline = describeSchema(PxTimelineSchema);
         for (const member of timeline.kind === 'discriminatedUnion' ? timeline.members : []) visitCounting('timeline', member);
@@ -87,11 +88,11 @@ describe('schema.defaults — what an absent field means', () => {
         // The timeline and the action blocks state every play / gate default; an ABSENT triggers block, like an
         // empty one, names no event (1.17) — there is no `start` constant any more.
         const d = PX_PLAYBACK_DEFAULTS;
-        // 1.54: when it plays is said by a stream
-        expect(PxStreamSchema.defaults).toMatchObject({ delay: 0, whenIdle: d.whenIdle, inViewThreshold: d.inViewThreshold, inViewDebounce: d.inViewDebounce });
-        expect(PxStreamSchema.defaults.whenStopped).toBe(d.stopPlaybackBehavior);
+        // 1.54: when it plays is said by a flow
+        expect(PxFlowSchema.defaults).toMatchObject({ delay: 0, whenIdle: d.whenIdle, inViewThreshold: d.inViewThreshold, inViewDebounce: d.inViewDebounce });
+        expect(PxFlowSchema.defaults.whenStopped).toBe(d.stopPlaybackBehavior);
         expect(PxTimeTimelineSchema.defaults.whenFinished).toBe(d.whenFinished);
-        expect(PxStreamSchema.defaults.whenOutOfView).toBe(d.outOfViewBehavior);
+        expect(PxFlowSchema.defaults.whenOutOfView).toBe(d.outOfViewBehavior);
         expect(PxActionsSchema.isValid([])).toBe(true);
         expect(resolveTriggers(undefined).startPlayback).toEqual([]);
         // `whenFinished` reaches the engines as the runtime view's `resetOnFinish`,
@@ -111,7 +112,7 @@ describe('schema.defaults — what an absent field means', () => {
         expect('outTime' in PxTimeTimelineSchema.defaults).toBe(false);
         expect(PxTimeTimelineSchema.defaults.playbackSpeed).toBe(1);
         expect(PxTimeTimelineSchema.defaults.iterations).toBe(PX_DEFAULT_ITERATIONS);
-        expect(PxStreamSchema.defaults.delay).toBe(0);
+        expect(PxFlowSchema.defaults.delay).toBe(0);
     });
 
     it('the glyph font units the layout falls back to are the schema\'s', () => {

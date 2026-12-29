@@ -36,7 +36,7 @@ export { carryPrep } from './format/PxAnimatorConstants';
 export { resolveAnimatorTimeline } from './format/PxAnimatorConstants';
 export { actionTargetOf, type PxActionTarget } from './format/PxAnimatorConstants';
 // a step's KEY inside the player, material by name (1.35)
-export { flowStepKey, flowStepOfKey, describeFlowStepKey, materialKey, flowStepKeysOf, flowStepKeyOfRef, flowStepRefsOf, timelineByName, segmentByName, playedFlowOf, lonePlayedTimelineOf, writesFlow, streamsOfFlow, streamKey, streamSettingsOf, flowsWithStreamSettings, ownFlowOf, PX_STREAM_SETTING_KEYS } from './format/PxAnimatorConstants';
+export { flowStepKey, flowStepOfKey, describeFlowStepKey, materialKey, flowStepKeysOf, flowStepKeyOfRef, flowStepRefsOf, timelineByName, segmentByName, playedFlowOf, lonePlayedTimelineOf, writesFlow, streamsOfFlow, streamKey, flowSettingsOf, flowsWithSettings, ownFlowOf, PX_FLOW_SETTING_KEYS } from './format/PxAnimatorConstants';
 export { timelinesOf, drivenPlayheadMs, drivenSmoothingMs, type PxTimelineInfo } from './playback/PxTimelineWindows';
 // Our camelCase values spelled the browser's way, where a player hands them to CSS / WAAPI (review §25).
 export { cssPlaybackDirection, cssRangeOfMoment, clampShare, type PxCssPlaybackDirection, type PxCssRangeName, type PxScrollMomentSettings, type PxScrollSettings } from './format/PxAnimatorConstants';
@@ -69,7 +69,7 @@ export { schemaFieldUniverse } from './version/PxSchemaFieldUniverse';
 export { diffFieldUniverse, planSchemaRelease, releaseLogProblems } from './version/PxSchemaRelease';
 
 // Variables — the plumbing the players and the editor share
-export { resolveVariableBindings, isKeyframeSite, isTimelineSettingSite, isTimelineCurrentTimeSite, timelineIndexOfSite, PX_TIMELINE_FORMULA_KEYS, PX_STREAM_FORMULA_KEYS, isPerFrameVariable, isShowOneChildPositionSite, transformByPartOf, isDirectWriteTransformPartSite, transformPartWrapperKey, transformPartWrapperKeys, PX_TRANSFORM_PART_MARK, PX_VARIABLE_NODE_MARK, PX_SHOW_ONE_CHILD_POSITION_MARK, PX_CSS_DELIVERABLE_PROPERTIES, PX_PREDEFINED_VARIABLES, PX_PREDEFINED_PREFIX, PX_RANDOM_BASE_DEFAULT, nodeKeyOf, bindingPlaceOf, nodeAtPath, isDirectWriteSite, cssDeliverableKey, cssVarValue, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, variableDefaultFits, predefinedVariableOf, viewBoxCenterOf } from './variables/PxVariableBindings';
+export { resolveVariableBindings, isKeyframeSite, isTimelineSettingSite, isTimelineCurrentTimeSite, timelineIndexOfSite, PX_TIMELINE_FORMULA_KEYS, PX_FLOW_FORMULA_KEYS, isPerFrameVariable, isShowOneChildPositionSite, transformByPartOf, isDirectWriteTransformPartSite, transformPartWrapperKey, transformPartWrapperKeys, PX_TRANSFORM_PART_MARK, PX_VARIABLE_NODE_MARK, PX_SHOW_ONE_CHILD_POSITION_MARK, PX_CSS_DELIVERABLE_PROPERTIES, PX_PREDEFINED_VARIABLES, PX_PREDEFINED_PREFIX, PX_RANDOM_BASE_DEFAULT, nodeKeyOf, bindingPlaceOf, nodeAtPath, isDirectWriteSite, cssDeliverableKey, cssVarValue, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, variableDefaultFits, predefinedVariableOf, viewBoxCenterOf } from './variables/PxVariableBindings';
 export type { PxResolveBindingsOptions, PxPredefinedDefinition } from './variables/PxVariableBindings';
 export { domAttributeOf } from './render/PxRenderTree';
 // a bound `transformBy` part written straight to its wrapper by the web player (no rebuild)
@@ -87,10 +87,13 @@ export type { PxFlowLever, PxFlowHolder, PxRunLever } from './playback/PxFlows';
 // What every platform's player does alike — a platform brings the events, the measuring and a step's playback
 export { createVisibilityGate, isGated } from './playback/PxVisibilityGate';
 export type { PxGateHost, PxVisibilityGate, PxVisibilityMeter } from './playback/PxVisibilityGate';
-export { reportTriggerProblems, stepsViewOf, wirePlayerActions, wireTriggers } from './playback/PxActionWiring';
-export type { PxActionHost, PxPlaySegmentRequest, PxStepsView } from './playback/PxActionWiring';
+export { reportTriggerProblems, stepsViewOf, wireMoves, wirePlayerActions, wireTriggers } from './playback/PxActionWiring';
+export type { PxActionHost, PxPlaySegmentRequest, PxStepsView, PxTriggerWiringOptions } from './playback/PxActionWiring';
+export { createFlowPlayback, flowPlaybacksOf, isClocked } from './playback/PxFlowPlayback';
+export type { PxFlowEar, PxFlowPlayback, PxPlaybackPresser } from './playback/PxFlowPlayback';
 export { createUnitSwitch, flowStepInfoOf, wireUnits } from './playback/PxUnitSwitch';
 export type { PxUnitAtWork, PxUnitSwitchOptions, PxUnitWiringOptions } from './playback/PxUnitSwitch';
+export { isOneTimelineFlow } from './playback/PxUnits';
 export { createFlowHandles } from './playback/PxFlowHandles';
 export type { PxFlowsAtWork, PxStreamAtWork } from './playback/PxFlowHandles';
 export { createDrivenPlayheads } from './playback/PxDrivenPlayheads';

@@ -14,7 +14,8 @@ import type { PxActions, PxDocument } from '@pixodesk/svg-animator-core';
 type Entry = PxActions[number];
 
 /** The fish: one flow `all` — its stream `fish` on `tf` (`stay` repeats for ever, `right` plays once, 1 s, then back to `stay`), its
- *  stream `sea` on `tw`, and the streams `bell` and `rain` of one step each, which nothing starts at load. */
+ *  stream `sea` on `tw`, and the streams `bell` and `rain`, which wait at a first step on a point of their timeline (1.54: a flow starts
+ *  as a whole). */
 function story(actions: PxActions, options: { order?: ReadonlyArray<string>; start?: 'load' | 'hoverIn' } = {}): PxDocument {
     const track = (timeline: string, ms: number) => ({ byTimeline: [{ timeline, keyframes: [{ time: 0, value: 0 }, { time: ms, value: 30 }] }] });
     return {
@@ -26,20 +27,19 @@ function story(actions: PxActions, options: { order?: ReadonlyArray<string>; sta
                     { name: 'right', inTime: 1000, outTime: 2000 },
                 ] },
                 { name: 'tw', engine: 'js', outTime: 1000, iterations: 'infinite' },
-                { name: 'bell', engine: 'js', outTime: 3000 },
-                { name: 'rain', engine: 'js', outTime: 3000, iterations: 'infinite' },
+                { name: 'bell', engine: 'js', outTime: 3000, segments: [{ name: 'quiet', inTime: 0, outTime: 0 }] },
+                { name: 'rain', engine: 'js', outTime: 3000, iterations: 'infinite', segments: [{ name: 'dry', inTime: 0, outTime: 0 }] },
             ],
             definitions: { variables: { fish: { type: 'string', defaultValue: 'stay' }, started: { type: 'number', defaultValue: 0 } } },
-            flows: [{ name: 'all', streams: [
+            flows: [{ name: 'all', whenIdle: 'firstFrame', streams: [
                 ...(options.order ?? ['fish', 'sea']).map(name => name === 'fish'
-                    ? { name, whenIdle: 'firstFrame' as const, steps: [{ name: 'stay', timeline: 'tf', segment: 'stay' }, { name: 'right', timeline: 'tf', segment: 'right' }] }
+                    ? { name, steps: [{ name: 'stay', timeline: 'tf', segment: 'stay' }, { name: 'right', timeline: 'tf', segment: 'right' }] }
                     : { name, steps: [{ name: 'waves', timeline: 'tw' }] }),
-                { name: 'bell', steps: [{ name: 'ringing', timeline: 'bell' }] },
-                { name: 'rain', steps: [{ name: 'falling', timeline: 'rain' }] },
+                { name: 'bell', steps: [{ name: 'quiet', timeline: 'bell', segment: 'quiet' }, { name: 'ringing', timeline: 'bell' }] },
+                { name: 'rain', steps: [{ name: 'dry', timeline: 'rain', segment: 'dry' }, { name: 'falling', timeline: 'rain' }] },
             ] }],
             actions: [
-                { name: 'flow.start', with: { flow: 'all', stream: 'fish' }, triggers: [{ event: options.start ?? 'load' }] },
-                { name: 'flow.start', with: { flow: 'all', stream: 'sea' }, triggers: [{ event: 'load' }] },
+                { name: 'flow.start', with: { flow: 'all' }, triggers: [{ event: options.start ?? 'load' }] },
                 { name: 'flow.goTo', with: { flow: 'all', step: 'right' }, when: { flowStep: at('stay'), condition: "=fish == 'right'" } },
                 { name: 'flow.goTo', with: { flow: 'all', step: 'stay' }, triggers: [{ event: 'flowStep.finished' }], when: { flowStep: at('right') } },
                 ...actions,
@@ -94,9 +94,9 @@ describe('a step\'s moments (1.50)', () => {
         });
 
         it(`C2 — a stream beside another starts as a step starts — streams ${order.join(', ')}`, () => {
-            play([{ name: 'flow.start', with: { flow: 'all', stream: 'bell' }, ...started('right') }], { order });
+            play([{ name: 'flow.goTo', with: { flow: 'all', step: 'ringing' }, ...started('right') }], { order });
             frames(300);
-            expect(xOf('b')).toBe(0);
+            expect(xOf('b')).toBeCloseTo(0, 1);
             made[made.length - 1].variables.set('fish', 'right');
             frames(600);
             expect(xOf('b')).toBeGreaterThan(2);
@@ -104,8 +104,8 @@ describe('a step\'s moments (1.50)', () => {
 
         it(`C3 — the rain starts with a step and stops as the next one starts — streams ${order.join(', ')}`, () => {
             const api = play([
-                { name: 'flow.start', with: { flow: 'all', stream: 'rain' }, ...started('right') },
-                { name: 'flow.stop', with: { flow: 'all', stream: 'rain', whenStopped: 'jumpToStart' }, ...started('stay') },
+                { name: 'flow.goTo', with: { flow: 'all', step: 'falling' }, ...started('right') },
+                { name: 'flow.goTo', with: { flow: 'all', step: 'dry' }, ...started('stay') },
             ], { order });
             frames();
             api.variables.set('fish', 'right');
@@ -114,11 +114,11 @@ describe('a step\'s moments (1.50)', () => {
             api.variables.set('fish', 'stay');
             frames(1200);
             expect(api.getFlow('all')?.getStream('fish')?.get()).toBe('stay');
-            expect(xOf('r')).toBe(0);
+            expect(xOf('r')).toBeCloseTo(0, 1);
         });
 
-        it(`a playback action at a step's end — streams ${order.join(', ')}: the sea pauses as \`right\` ends`, () => {
-            const api = play([{ name: 'flow.pause', with: { flow: 'all', stream: 'sea' }, ...finished('right') }], { order });
+        it(`a playback action at a step's end — streams ${order.join(', ')}: the flow pauses as \`right\` ends, the sea with it`, () => {
+            const api = play([{ name: 'flow.pause', with: { flow: 'all' }, ...finished('right') }], { order });
             frames();
             api.variables.set('fish', 'right');
             frames(1300);
@@ -138,7 +138,7 @@ describe('a step\'s moments (1.50)', () => {
     });
 
     it('D3 — at load, a stream listed after the others hears the first step\'s start (told once every unit listens)', () => {
-        play([{ name: 'flow.start', with: { flow: 'all', stream: 'bell' }, ...started('waves') }], { order: ['sea', 'fish'] });
+        play([{ name: 'flow.goTo', with: { flow: 'all', step: 'ringing' }, ...started('waves') }], { order: ['sea', 'fish'] });
         frames(600);
         expect(xOf('b')).toBeGreaterThan(2);
     });
@@ -169,10 +169,10 @@ describe('a step\'s moments (1.50)', () => {
         expect(api.variables.get('started')).toBe(0);
     });
 
-    it('the order at one moment: the sets first — a playback action\'s condition reads the new value', () => {
+    it('the order at one moment: the sets first — a move\'s condition reads the new value', () => {
         const api = play([
             { name: 'variable.set', with: { variable: 'started', value: 1 }, ...started('right') },
-            { name: 'flow.start', with: { flow: 'all', stream: 'bell' }, triggers: [{ event: 'flowStep.started' }], when: { flowStep: at('right'), condition: '=started == 1' } },
+            { name: 'flow.goTo', with: { flow: 'all', step: 'ringing' }, triggers: [{ event: 'flowStep.started' }], when: { flowStep: at('right'), condition: '=started == 1' } },
         ]);
         frames();
         api.variables.set('fish', 'right');

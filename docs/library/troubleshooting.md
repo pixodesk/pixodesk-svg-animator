@@ -75,13 +75,14 @@ what moves, a flow says when it plays — it holds **streams**, which play at th
 | `"flows": [{ "name": "lid", "initialStep": "closed", "steps": [ … ] }]` | `"flows": [{ "name": "lid", "streams": [{ "name": "main", "initialStep": "closed", "steps": [ … ] }] }]` |
 | `"stories": [{ "name": "bell", "flows": [ "pointer", "notice" ] }]` | one flow with two streams: `"flows": [{ "name": "bell", "streams": [{ "name": "pointer", "steps": [ … ] }, { "name": "notice", "steps": [ … ] }] }]` — a step's name is unique in the whole flow |
 | `"playByDefault": { "story": "bell" }` · `{ "flow": "…" }` · `{ "timeline": "…" }` | `"playByDefault": "bell"` — a flow's name; not written, the first flow with a step, and in a file with no flow its first timeline |
-| a timeline's `delay` · `whenIdle` · `whenStopped` · `whenOutOfView` · `inViewThreshold` · `inViewDebounce` | the same keys on a stream, beside its `steps` — `timelineOptions` takes them as before |
-| the actions `"timeline.start"` · `"timeline.play"` · `"timeline.stop"` · `"timeline.pause"` · `"timeline.resume"`, `"with": { "timeline": "spin" }` | `"flow.start"` · `"flow.play"` · `"flow.stop"` · `"flow.pause"` · `"flow.resume"`, `"with": { "flow": "bell", "stream": "pointer" }` — with neither, the flow that plays; `timeline.playSegment` is unchanged, and so is `player.timeline.start()` |
+| a timeline's `delay` · `whenIdle` · `whenStopped` · `whenOutOfView` · `inViewThreshold` · `inViewDebounce` | the same keys on the flow, beside its `streams` — `timelineOptions` takes them as before. `whenStopped` is read in a flow of one timeline; any other stops at its first steps, at once |
+| the actions `"timeline.start"` · `"timeline.play"` · `"timeline.stop"` · `"timeline.pause"` · `"timeline.resume"`, `"with": { "timeline": "spin" }` | `"flow.start"` · `"flow.play"` · `"flow.stop"` · `"flow.pause"` · `"flow.resume"`, `"with": { "flow": "bell" }` — with none, the flow that plays; a flow starts, stops and pauses as a whole; `timeline.playSegment` is unchanged, and so is `player.timeline.start()` |
 | `"flow.next"` … in a file whose second flow plays too | `"with": { "flow": "bell", "stream": "pointer" }` — a flow with several streams needs the `stream` |
 | `player.playFlows([ … ])` · `player.playStory(name)` · the `flows` and `story` options and props | `player.playFlow(name)` · the `flow` option and prop — one flow at a time |
 | `player.flow` · `player.getFlow(name)`, a `PxFlowControls` | the same two, a `PxFlowHandle`: the moves, the five buttons and `getStream(name)` — a `PxStreamHandle` |
+| `"flow.stop"` with its own `"with": { "whenStopped": …, "jumpTransition": … }` | the flow's `whenStopped`, the timeline's `jumpTransition` — one way to stop |
 | `onFlowStepChange(flowStep, previous, flow)` | a fourth argument, `stream` |
-| `PxStory` · `PxPlayByDefault` | gone; new: `PxStream`, `PxStreamSettings`, `PxFlowHandle`, `PxStreamHandle`, `PxPlaybackButtons` |
+| `PxStory` · `PxPlayByDefault` | gone; new: `PxStream`, `PxFlowSettings`, `PxFlowHandle`, `PxStreamHandle`, `PxPlaybackButtons` |
 
 In a file stamped 1.53 or older a flow's `steps` become its one stream on read. Everything else in the left column is
 dropped, the playback entries of `actions` too — write them as on the right. There is no way back to 1.53.
@@ -249,9 +250,8 @@ says what happens on an event, and a timeline's own keys say what it does by its
 | `PxControlMode.actionTriggers` | `PxControlMode.actions` |
 
 New in the same step: a rule could say `from` (only while a flow is at those steps) and `behavior` (its own manner of
-stopping or leaving) — since 1.33 an entry's `when.flowStep` (`flowSteps` until 1.38) and `with.whenStopped` / `with.whenLeaving`:
-[Only at one step](./playback-and-triggers.md#only-at-one-step--whenflowstep),
-[An entry's own manner](./playback-and-triggers.md#an-entrys-own-manner--whenstopped-and-jumptransition). Stamped 1.28
+stopping or leaving) — since 1.33 an entry's `when.flowStep` (`flowSteps` until 1.38) and `with.whenStopped` / `with.whenLeaving`
+(both gone now): [Only at one step](./playback-and-triggers.md#only-at-one-step--whenflowstep). Stamped 1.28
 files are converted on read.
 
 **`animator.timeline`, `segments` or `states`, the `segment` or `state` prop, `onSegmentChange` / `onStateChange`,

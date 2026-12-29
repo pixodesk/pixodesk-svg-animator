@@ -38,7 +38,6 @@ const CHILDREN_KEY = 'children';
 const ANIMATOR_KEY = 'animator';
 const TIMELINES_KEY = 'timelines';
 const FLOWS_KEY = 'flows';
-const STREAMS_KEY = 'streams';
 const SCROLL_TYPE = 'scroll';
 
 /** The `meta` key the player marks a node with when its bound values are written straight to its element (§7) —
@@ -88,11 +87,11 @@ const CURRENT_TIME_KEY = 'currentTime';
  *  `currentTime` (1.53: where the playhead stands, followed live). @internal */
 export const PX_TIMELINE_FORMULA_KEYS: ReadonlyArray<string> = ['playbackSpeed', CURRENT_TIME_KEY];
 
-/** …and of a stream: `delay` (1.52; a timeline's until 1.54). @internal */
-export const PX_STREAM_FORMULA_KEYS: ReadonlyArray<string> = ['delay'];
+/** …and of a flow: `delay` (1.52; a timeline's until 1.54). @internal */
+export const PX_FLOW_FORMULA_KEYS: ReadonlyArray<string> = ['delay'];
 
-/** A site in a setting of the animator — `animator.timelines[i].playbackSpeed` (1.52), `.currentTime` (1.53), a stream's `delay`
- *  (`animator.flows[i].streams[j].delay`, 1.54); a change of a speed or a delay rebuilds the player. @public @advanced */
+/** A site in a setting of the animator — `animator.timelines[i].playbackSpeed` (1.52), `.currentTime` (1.53), a flow's `delay`
+ *  (`animator.flows[i].delay`, 1.54); a change of a speed or a delay rebuilds the player. @public @advanced */
 export function isTimelineSettingSite(site: Pick<PxBindingSite, 'nodePath' | 'keyPath'>): boolean {
     return site.nodePath.length === 0 && site.keyPath[0] === ANIMATOR_KEY;
 }
@@ -239,13 +238,10 @@ export function collectBindingSites(root: PxNode): Array<PxBindingSite> {
             for (const key of PX_TIMELINE_FORMULA_KEYS) walkValue(timeline[key], [], [ANIMATOR_KEY, TIMELINES_KEY, i, key]);
         });
     }
-    // a stream's delay (1.54)
+    // a flow's delay (1.54)
     const flows = isRecord(animator) ? animator[FLOWS_KEY] : undefined;
     for (const [i, flow] of (Array.isArray(flows) ? flows : []).entries()) {
-        const streams: unknown = isRecord(flow) ? flow[STREAMS_KEY] : undefined;
-        for (const [j, stream] of (Array.isArray(streams) ? streams : []).entries()) {
-            if (isRecord(stream)) for (const key of PX_STREAM_FORMULA_KEYS) walkValue(stream[key], [], [ANIMATOR_KEY, FLOWS_KEY, i, STREAMS_KEY, j, key]);
-        }
+        if (isRecord(flow)) for (const key of PX_FLOW_FORMULA_KEYS) walkValue(flow[key], [], [ANIMATOR_KEY, FLOWS_KEY, i, key]);
     }
     return sites;
 }

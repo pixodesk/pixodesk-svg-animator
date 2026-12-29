@@ -1604,7 +1604,6 @@
    "animator.actions[]|flow.start.when.flowStep",
    "animator.actions[]|flow.start.with",
    "animator.actions[]|flow.start.with.flow",
-   "animator.actions[]|flow.start.with.stream",
    "animator.actions[]|flow.stop.name",
    "animator.actions[]|flow.stop.triggers",
    "animator.actions[]|flow.stop.triggers[].element",
@@ -1613,23 +1612,19 @@
    "animator.actions[]|flow.stop.triggers[].with",
    "animator.actions[]|flow.stop.when",
    "animator.actions[]|flow.stop.with",
-   "animator.actions[]|flow.stop.with.flow",
-   "animator.actions[]|flow.stop.with.jumpTransition",
-   "animator.actions[]|flow.stop.with.stream",
-   "animator.actions[]|flow.stop.with.whenStopped",
+   "animator.flows[].delay",
+   "animator.flows[].inViewDebounce",
+   "animator.flows[].inViewThreshold",
    "animator.flows[].streams",
-   "animator.flows[].streams[].delay",
-   "animator.flows[].streams[].inViewDebounce",
-   "animator.flows[].streams[].inViewThreshold",
    "animator.flows[].streams[].initialStep",
    "animator.flows[].streams[].name",
    "animator.flows[].streams[].steps",
    "animator.flows[].streams[].steps[].name",
    "animator.flows[].streams[].steps[].segment",
    "animator.flows[].streams[].steps[].timeline",
-   "animator.flows[].streams[].whenIdle",
-   "animator.flows[].streams[].whenOutOfView",
-   "animator.flows[].streams[].whenStopped"
+   "animator.flows[].whenIdle",
+   "animator.flows[].whenOutOfView",
+   "animator.flows[].whenStopped"
   ],
   "removed": [
    "animator.actions[]|timeline.pause.name",
@@ -1704,6 +1699,9 @@
    "animator.timelines[]|time.whenOutOfView",
    "animator.timelines[]|time.whenStopped"
   ],
-  "note": "PXS53 — 1.53 → 1.54 (2026-12-28): two things instead of three — timelines (what moves) and flows (when it plays). A flow holds STREAMS — `\"flows\": [{ \"name\": \"Flow1\", \"streams\": [{ \"name\": \"Fish\", \"steps\": [ … ] }, { \"name\": \"Sea\", \"steps\": [ … ] }] }]` — chains of steps that play at the same time, each with its own current step; a step's name is unique in its flow. `stories` is gone, and `playByDefault` is a flow's name (none: the first flow). When something plays is said only by a flow: `delay`, `whenIdle`, `whenStopped`, `whenOutOfView`, `inViewThreshold` and `inViewDebounce` are a stream's keys (a timeline's until then), and the five playback actions are calls of a flow — `flow.start`, `flow.play`, `flow.stop`, `flow.pause`, `flow.resume` with `{ \"flow\", \"stream\" }`: naming neither, the flow that plays; a flow, every stream of it; a stream too, that one. `flow.next` … name the `stream` of a flow with several. A timeline its `currentTime` moves may be its stream's one step. Up from 1.53: what is gone is dropped (nothing was published with it) and a flow's steps become its one stream. No way down."
+  "note": "PXS53 — 1.53 → 1.54 (2026-12-28): two things instead of three — timelines (what moves) and flows (when it plays). A flow holds STREAMS — `\"flows\": [{ \"name\": \"Flow1\", \"streams\": [{ \"name\": \"Fish\", \"steps\": [ … ] }, { \"name\": \"Sea\", \"steps\": [ … ] }] }]` — chains of steps that play at the same time, each with its own current step; a step's name is unique in its flow. `stories` is gone, and `playByDefault` is a flow's name (none: the first flow). When something plays is said only by a flow, and a flow has ONE playback: `delay`, `whenIdle`, `whenStopped`, `whenOutOfView`, `inViewThreshold` and `inViewDebounce` are a flow's keys (a timeline's until then), and the five playback actions are calls of a flow — `flow.start`, `flow.play`, `flow.stop`, `flow.pause`, `flow.resume` with `{ \"flow\" }` (none: the flow that plays) — every stream of it does the same. A start plays every stream from its first step, a stop takes every stream back there (a flow of one timeline: as `whenStopped` says), and a paused flow moves no stream until it carries on. A stop entry has no `whenStopped` and no `jumpTransition` of its own any more. `flow.next` … name the `stream` of a flow with several. A timeline its `currentTime` moves may be its stream's one step. Up from 1.53: what is gone is dropped (nothing was published with it) and a flow's steps become its one stream. No way down.",
+  "amended": [
+   "2026-12-29"
+  ]
  }
 ]

@@ -136,7 +136,7 @@ PX1606), or the `actions` list you pass instead of the file's:
 
 Control playback with one lever — `playback` holds a position, `'off'` (no playback) · `'on'` (a playback) ·
 `'paused'` (the playback, frozen); a change of position presses one built-in button (`flow.start` · `flow.pause` ·
-`flow.resume` · `flow.stop`), and how a stop looks is the stream's `whenStopped` — the file's, or
+`flow.resume` · `flow.stop`), and how a stop looks is the flow's `whenStopped` — the file's, or
 `timelineOptions`' (`{ whenStopped: 'animateToStart' }`):
 
 ```tsx
@@ -169,7 +169,7 @@ const playerRef = useRef<PxAnimationPlayerHandle>(null);
 `PxAnimationPlayerHandle` is `{ timeline, flow, getTimeline, variables }` — `variables` is the document's variables ([Variables](#variables)); `flow` the flow that plays, with its one stream (React Native plays the first stream only, and `getTimeline()` answers `undefined`); `timeline` the same `PxTimelineControls` as the web player: the five buttons
 `timeline.start()` (always from the start, in every state), `timeline.play()` (start, or carry on — a paused
 playback resumes, a picture on its way back turns around, nothing while playing), `timeline.stop()` (the configured
-stop, the stream's `whenStopped` — `animateToEnd` stops after the current pass), `timeline.pause()`,
+stop, the flow's `whenStopped` — `animateToEnd` stops after the current pass), `timeline.pause()`,
 `timeline.resume()`; the state `timeline.getState()` (off · playing · paused · finished · returning · destroyed),
 `timeline.isActive()`, `timeline.isPlaying()`; one iteration — `timeline.getDuration()`, `timeline.getCurrentTime()` /
 `timeline.setCurrentTime(ms)` (the frame inside the current iteration), `timeline.getCurrentProgress()` /
@@ -221,7 +221,7 @@ variables. See [Variables](../../docs/library/variables.md#react-native).
 | `playerRef` | `RefObject<PxAnimationPlayerHandle \| null>` | Ref for imperative control; filled in every mode |
 | `showAtProgress` | `number` | show the frame at this position, counted in iterations: `0` is the first frame, `0.5` the middle of the first iteration, `1` its last frame, `1.2` 20 % into the second |
 | `showAtTime` | `number` | show the frame at that time, in milliseconds inside one iteration (`0` to `timeline.getDuration()`) |
-| `timelineOptions` | `PxTimelineOptions` | per-instance override of how the document runs — its first timeline's keys — and when: a stream's settings (how a stop looks: `{ whenStopped: 'animateToStart' }`). Merged over the file; a key left out keeps the file's value. `engine` and `frameRate` are ignored here. See [Overriding from a player](../../docs/library/playback-and-triggers.md#overriding-from-a-player) |
+| `timelineOptions` | `PxTimelineOptions` | per-instance override of how the document runs — its first timeline's keys — and when: a flow's settings (how a stop looks: `{ whenStopped: 'animateToStart' }`). Merged over the file; a key left out keeps the file's value. `engine` and `frameRate` are ignored here. See [Overriding from a player](../../docs/library/playback-and-triggers.md#overriding-from-a-player) |
 | `flow` | `string` | what runs: a flow of the file, by name (1.54) — React Native plays its first stream ([Streams](../../docs/library/playback-and-triggers.md#streams--what-plays-at-the-same-time), PX1605); with neither `flow` nor `timelines`, the file's `playByDefault`, else its first flow |
 | `timelines` | `Array<string>` | …or those timelines, each whole and by itself — React Native plays the first |
 | `flowSteps` | `Array<PxFlowStepRef>` | holds a step of the file — `[{ flow: 'button', step: 'done' }]`; a lever beside the control props: the file's entries for the stream rest while it is set |

@@ -7,14 +7,15 @@
 // ============================================================================
 // FLOWS ON THE WEB (2026-11-22; units 2026-11-20) — the units of core's `planUnits`, side by side over the same rendered
 // picture. Each unit is ONE flow switch (core `createFlowSwitch`): its current step is bound like a one-timeline file
-// (`bindWithEngineChoice`, its own triggers off), and the flow wires the unit's triggers and gate ONCE over the switch.
+// (`bindWithEngineChoice`, its own triggers off). A flow's streams start, stop, pause and leave the screen as ONE playback (core
+// `PxFlowPlayback`, 1.54), wired once; each stream's connectors over its own switch.
 //
 // | the player's | does |
 // |---|---|
-// | `timeline` buttons and speed | every unit a clock drives |
-// | `timeline` reads and seeks | the FIRST unit (in run order) — its current step's playback |
+// | `timeline` buttons, state and speed | what plays — the flow's one playback |
+// | `timeline` other reads and seeks | the FIRST unit (in run order) — its current step's playback |
 // | `getTimeline(name?)` | the unit that plays that timeline (no name: the timeline with no name — 1.36, no `default` word) |
-// | `flow` · `getFlow(name?)` (1.54) | buttons — every stream of the flow; `goTo` — the stream that holds the step; `getStream(name)` — one stream; `next` … — its only one |
+// | `flow` · `getFlow(name?)` (1.54) | buttons — the flow's one playback; `goTo` — the stream that holds the step; `getStream(name)` — one stream's moves; `next` … — its only one |
 // | playback events | the first unit's only; every unit tells `onFlowStepChange` |
 // | `effects.showIn` (1.31) | `PxShowInWeb`: applied at bind and on every change of step, in any unit |
 // | the player's own entries (`variable.set`, `timeline.playSegment`) | `wirePlayerActions` — once per build, wired BEFORE the units' triggers (2026-12-21) |
@@ -27,7 +28,7 @@ import { PX_DEFAULT_TIMELINE, PxDiagnosticCode, PxDiagnosticKind, getAnimatorCon
 import {
     attributeOwnersOf, stepsOfWindowSource, duplicateFlowStepIds, flowStepReferenceIssues, flowWindowDocumentOf, forwardPlaybackControls, planUnits, PxFlowLegKind, PxPlaybackWrite, shouldBlendFinish, showInTargetsOf, showNowOf, stepDocumentOf, switchStepsOf, unknownRunNames, type PxAttributeClaim, type PxFlowSwitch, type PxFlowWindowRequest, type PxFlowWindowSource, type PxRunLists, type PxShowNow, type PxUnitPlan, type PxWindowSource,
 } from '@pixodesk/svg-animator-core/engine';
-import { createFlowHandles, createUnitSwitch, describeFlowStepKey, drivenPlayheadMs, flowStepInfoOf, materialKey, playedFlowOf, timelinesOf, wireUnits, type PxFlowsAtWork, type PxPlaySegmentRequest, type PxTimelineInfo, type PxUnitAtWork } from '@pixodesk/svg-animator-core/internal';
+import { createFlowHandles, createUnitSwitch, describeFlowStepKey, drivenPlayheadMs, flowPlaybacksOf, flowStepInfoOf, materialKey, playedFlowOf, timelinesOf, wireUnits, type PxFlowsAtWork, type PxPlaySegmentRequest, type PxTimelineInfo, type PxUnitAtWork } from '@pixodesk/svg-animator-core/internal';
 import type { PxFlowHolder } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxPlayerCallbacks } from '../shared/PxAnimatorCallbacks';
@@ -92,7 +93,7 @@ export function bindPlanned(doc: PxDocument, binder: PxStepBinder, pageCallbacks
             const flow = playedFlowOf(animator);
             const stream = flow !== undefined ? animator?.flowStepViews?.find(v => v.flow === flow)?.stream : undefined;
             return {
-                timeline: api.timeline, flow, streams: stream !== undefined ? [{ name: stream, timeline: api.timeline, hasClock: true }] : [],
+                timeline: api.timeline, flow, streams: stream !== undefined ? [{ name: stream, timeline: api.timeline }] : [],
                 timelineControls: (name) => api.getTimeline(name), ownSwitch: () => undefined,
                 flowHolder: api.flowHolder, isReady: () => api.isReady(), getRootElement: () => api.getRootElement(), destroy: () => api.destroy(),
             };
@@ -267,7 +268,7 @@ function bindUnit(
     // a step's document — pure, so built once each; a finish that blends holds its end (the switch makes the jump)
     const stepDocs = new Map<number, PxDocument>();
     const restDocs = new Map<number, PxDocument>();
-    /** `fromRest`: it waits the stream's `delay` (1.54) — a stream that says none has one document per step. */
+    /** `fromRest`: it waits the flow's `delay` (1.54) — a flow that says none has one document per step. */
     const stepDoc = (stepIndex: number, fromRest = false): PxDocument => {
         const waits = fromRest && unit.settings.delay !== undefined;
         const docs = waits ? restDocs : stepDocs;
@@ -335,24 +336,27 @@ function bindUnits(
         () => showIn?.update(), showWith(i)));
     const first = units[0];
     const report = createDiagnostics(callbacks, '[PxAnimator]');
+    const playbacks = flowPlaybacksOf(units, plan);
     const detach = wireUnits(units, {
-        doc, plan, report, sources: callbacks?.conditionSources, playSegment,
+        doc, plan, playbacks, report, sources: callbacks?.conditionSources, playSegment,
         hostOf: u => { const root = u.flowSwitch.currentPlayer().getRootElement(); return root ? pageActionHost(root, report) : undefined; },
     });
     // `show` (1.31; pointers 1.35): shown while a pointer holds — the steps on screen, the material they play
     showIn = createShowInWeb(doc, () => first?.flowSwitch.currentPlayer().getRootElement() ?? lastRoot(),
         () => showNowOf(plan, units.map(u => u.flowSwitch.playing())), hider);
-    const clocks = units.filter(u => !u.unit.scroll && !u.unit.driven);
-    const each = (run: (t: PxTimelineControls) => void) => (): void => { for (const u of clocks) run(u.flowSwitch.timeline); };
+    const reads = first?.flowSwitch.timeline ?? forwardPlaybackControls(() => undefined, () => {});
+    const all = playbacks.map(p => p.playback.controls(reads));
+    const each = (run: (t: PxTimelineControls) => void) => (): void => { for (const t of all) run(t); };
+    const flowControls = all[playbacks.findIndex(p => p.playback.flow !== undefined)];
 
     const timeline: PxTimelineControls = {
-        ...(first?.flowSwitch.timeline ?? forwardPlaybackControls(() => undefined, () => {})),
+        ...(all[0] ?? reads),
         "start": each(t => t.start()),
         "play": each(t => t.play()),
         "stop": each(t => t.stop()),
         "pause": each(t => t.pause()),
         "resume": each(t => t.resume()),
-        "setSpeed": (speed) => { for (const u of clocks) u.flowSwitch.timeline.setSpeed(speed); },
+        "setSpeed": (speed) => { for (const t of all) t.setSpeed(speed); },
     };
 
     const streams = plan.units.map((unit, i) => ({ unit, bound: units[i] })).filter(x => x.unit.flow !== undefined);
@@ -365,8 +369,9 @@ function bindUnits(
 
     return {
         timeline,
+        ...(flowControls ? { buttons: flowControls } : {}),
         flow: streams[0]?.unit.flow,
-        streams: streams.map(({ unit, bound }) => ({ name: unit.stream ?? '', timeline: bound.flowSwitch.timeline, hasClock: !unit.scroll && !unit.driven, controls: bound.flowSwitch.controls })),
+        streams: streams.map(({ unit, bound }) => ({ name: unit.stream ?? '', timeline: bound.flowSwitch.timeline, controls: bound.flowSwitch.controls })),
         timelineControls: (name) => unitPlaying(name)?.flowSwitch.timeline,
         ownSwitch: (name) => {
             const at = indexOf(name);

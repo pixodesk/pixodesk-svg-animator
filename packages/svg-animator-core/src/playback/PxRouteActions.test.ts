@@ -39,11 +39,11 @@ const planOf = (doc: PxDocument): PxUnitPlan => {
 
 const RIGHT = flowStepKey('all', 'right');
 
-/** One entry of `name` heard on a click while the fish is at `right` — a playback one on `stream`. */
-function entryAtRight(name: PxActionName, stream: string): NonNullable<NonNullable<PxDocument['animator']>['actions']>[number] {
+/** One entry of `name` heard on a click while the fish is at `right` — a playback one names the flow: its one playback. */
+function entryAtRight(name: PxActionName): NonNullable<NonNullable<PxDocument['animator']>['actions']>[number] {
     const when = { flowStep: { flow: 'all', step: 'right' } };
     const triggers = [{ event: 'click' as const }];
-    if (isPlaybackAction(name)) return { name, with: { flow: 'all', stream }, triggers, when };
+    if (isPlaybackAction(name)) return { name, with: { flow: 'all' }, triggers, when };
     if (isFlowAction(name)) return name === 'flow.goTo' ? { name, with: { flow: 'all', step: 'stay' }, triggers, when } : { name, with: { flow: 'all', stream: 'fish' }, triggers, when };
     if (name === 'timeline.playSegment') return { name, with: { timeline: 'tx', segment: 'nope' }, triggers, when };
     return { name, with: { variable: 'fish', value: 'stay' }, triggers, when };
@@ -65,26 +65,24 @@ describe('every action has an owner', () => {
 
 describe('every entry goes somewhere — whatever the streams\' order', () => {
     for (const order of [['fish', 'sea'], ['sea', 'fish']]) {
-        const fishAt = order.indexOf('fish'), seaAt = order.indexOf('sea');
+        const fishAt = order.indexOf('fish');
 
         // G2: an entry at the fish's `right` is heard by its owner — the player's by the player, a move by the fish, a playback
-        // one by the stream it names; its step limit kept (read from every flow)
+        // one by the whole flow — every stream of it (1.54); its step limit kept (read from every flow)
         for (const name of PX_ACTION_NAMES) {
-            for (const stream of isPlaybackAction(name) ? ['fish', 'sea'] : ['']) {
-                it(`${name}${stream ? ' on ' + stream : ''} at the fish's right — streams ${order.join(', ')}`, () => {
-                    const doc = story(order, [entryAtRight(name, stream)]);
-                    const routed = routeActions(flatActionsOf(doc.animator?.actions), planOf(doc));
-                    expect(routed.unheard).toEqual([]);
-                    const heardBy = routed.byUnit.map((actions, i) => actions.length ? i : -1).filter(i => i >= 0);
-                    const all: Array<PxFlatAction> = [...routed.byUnit.flat(), ...routed.player];
-                    expect(all.every(r => r.from === RIGHT)).toBe(true);
-                    switch (actionOwnerOf(name)) {
-                        case PxActionOwner.player: expect([heardBy, routed.player.length]).toEqual([[], 1]); break;
-                        case PxActionOwner.move: expect([heardBy, routed.player.length]).toEqual([[fishAt], 0]); break;
-                        case PxActionOwner.playback: expect([heardBy, routed.player.length]).toEqual([[stream === 'fish' ? fishAt : seaAt], 0]); break;
-                    }
-                });
-            }
+            it(`${name} at the fish's right — streams ${order.join(', ')}`, () => {
+                const doc = story(order, [entryAtRight(name)]);
+                const routed = routeActions(flatActionsOf(doc.animator?.actions), planOf(doc));
+                expect(routed.unheard).toEqual([]);
+                const heardBy = routed.byUnit.map((actions, i) => actions.length ? i : -1).filter(i => i >= 0);
+                const all: Array<PxFlatAction> = [...routed.byUnit.flat(), ...routed.player];
+                expect(all.every(r => r.from === RIGHT)).toBe(true);
+                switch (actionOwnerOf(name)) {
+                    case PxActionOwner.player: expect([heardBy, routed.player.length]).toEqual([[], 1]); break;
+                    case PxActionOwner.move: expect([heardBy, routed.player.length]).toEqual([[fishAt], 0]); break;
+                    case PxActionOwner.playback: expect([heardBy, routed.player.length]).toEqual([[0, 1], 0]); break;
+                }
+            });
         }
     }
 
@@ -92,7 +90,7 @@ describe('every entry goes somewhere — whatever the streams\' order', () => {
     it('every entry is accounted for; the unheard say why', () => {
         const doc = story(['sea', 'fish'], [
             { name: 'flow.start', triggers: [{ event: 'load' }] },
-            { name: 'flow.pause', with: { flow: 'all', stream: 'gone' }, triggers: [{ event: 'click' }] },
+            { name: 'flow.pause', with: { flow: 'gone' }, triggers: [{ event: 'click' }] },
             { name: 'flow.next', with: { flow: 'all' }, triggers: [{ event: 'click' }] },
             { name: 'flow.next', with: { flow: 'nope' }, triggers: [{ event: 'click' }] },
             { name: 'flow.goTo', with: { flow: 'all', step: 'nope' }, triggers: [{ event: 'click' }] },
@@ -117,11 +115,11 @@ describe('every entry goes somewhere — whatever the streams\' order', () => {
     // 1.54: an action names a stream, not a timeline — one step limit is enough
     it.skip('a playback entry on one timeline of a flow over several, at a step of another flow: unheard — it would need two step limits', () => {});
 
-    it('what an action names says whom it reaches: nothing — every stream; a flow — every stream of it; a stream too — that one', () => {
+    it('what a playback action names says whom it reaches: nothing, or the flow — every stream of it; a stream it names is not read (one playback, 1.54)', () => {
         const reached = (args: { flow?: string; stream?: string } | undefined): Array<number> => {
             const doc = story(['fish', 'sea'], [{ name: 'flow.stop', ...(args ? { with: args } : {}), triggers: [{ event: 'click' }] }]);
             return routeActions(flatActionsOf(doc.animator?.actions), planOf(doc)).byUnit.flatMap((list, i) => list.length ? [i] : []);
         };
-        expect([reached(undefined), reached({ flow: 'all' }), reached({ flow: 'all', stream: 'sea' }), reached({ flow: 'other' })]).toEqual([[0, 1], [0, 1], [1], []]);
+        expect([reached(undefined), reached({ flow: 'all' }), reached({ flow: 'all', stream: 'sea' }), reached({ flow: 'other' })]).toEqual([[0, 1], [0, 1], [0, 1], []]);
     });
 });

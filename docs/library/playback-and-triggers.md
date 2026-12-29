@@ -39,11 +39,11 @@ comments, so a real file has none.)
     ],
     // WHEN it plays: one flow, one stream, one step — the whole of the timeline
     "flows": [
-      { "name": "ball", "streams": [
+      { "name": "ball", "whenOutOfView": "pause", "inViewThreshold": 0.5, "streams": [
         {
           "name": "main",
           // Plays as soon as half of it is on screen; pauses while it is scrolled away
-          "whenOutOfView": "pause", "inViewThreshold": 0.5,
+          
           "steps": [ { "name": "bounce" } ]
         }
       ] }
@@ -70,7 +70,7 @@ comments, so a real file has none.)
 ```
 
 The same bouncing ball as in the [web player](./web-player.md#declarative--data-px-document),
-now two seconds per bounce and waiting until half of it has scrolled into view. (Both settings of the stream are the
+now two seconds per bounce and waiting until half of it has scrolled into view. (Both settings of the flow are the
 defaults, so this file plays the same without its `flows`.)
 
 ## Requests and moments
@@ -79,7 +79,7 @@ Three things make an animation go: the **triggers** (the user hovers or clicks),
 **`playback` prop** (your app's state — `off` · `on` · `paused`), and the **player API**
 (`timeline.start()`, `timeline.play()`, `timeline.stop()`, `timeline.pause()`, `timeline.resume()` from your code).
 All three press the same five **buttons** — start, play, stop, pause, resume — so the format writes down **how** a stop
-looks exactly once, in the stream's `whenStopped`, and all three honour it.
+looks exactly once, in the flow's `whenStopped`, and all three honour it.
 
 A **playback** is one instance of the animation being in effect: it begins with a start (always from
 the start) or a play (start, or carry on), lasts while the animation is `playing`, `paused` or
@@ -91,7 +91,7 @@ two places are not mirror images of each other:
   `flow.play`, `flow.stop`, `flow.pause` (`flow.resume` is derived unless the file names it) —
   and the moves from step to step, `flow.goTo`, `flow.next`, `flow.previous`, `flow.nextOrEntry`, `flow.previousOrLast`
   ([Flows](#flows--named-steps-of-the-animation)).
-- the `when…` keys say what happens at the **moments**: a stream's `whenStopped` (how every stop looks),
+- the `when…` keys say what happens at the **moments**: a flow's `whenStopped` (how every stop looks),
   `whenOutOfView` (what the [visibility gate](#whether-it-may-run--the-visibility-gate) does) and `whenIdle` (what the
   picture shows while off), and a timeline's `whenFinished` (what it shows once finished).
 - A stop is both: `flow.stop` is a request, and `whenStopped` says how every stop looks, whoever asked for it.
@@ -107,10 +107,10 @@ and the list was called `actionTriggers`; until 1.54 the names were `timeline.st
 |---|---|---|---|
 | **start** | any state → playing, from the start | nothing to configure — always from the start | `flow.start` |
 | **play** | off or finished → playing, from the start; paused → resumes; a picture on its way back → turns around; playing → nothing | nothing to configure | `flow.play` |
-| **stop** | playing, paused or finished → off, or on to the end (finished) | the stream's `whenStopped`: `jumpToStart` · `animateToStart` · `jumpToEnd` · `animateToEnd` · `animateToEndAndBack` — or the entry's own `with.whenStopped` | `flow.stop` |
+| **stop** | playing, paused or finished → off, or on to the end (finished) | the flow's `whenStopped`: `jumpToStart` · `animateToStart` · `jumpToEnd` · `animateToEnd` · `animateToEndAndBack` — a flow of several steps or streams: back at its first steps, at once | `flow.stop` |
 | **pause** / **resume** | freeze, and carry on | nothing to configure | `flow.pause`; `flow.resume` — derived unless the file names it |
 | **finished** | the playback reached its end — the state is `finished`; this moves only the picture | the timeline's `whenFinished`: `hold` · `jumpToStart` · `animateToStart` | — (the clock) |
-| **out of view** / back in view | nobody can see it / seen again | the stream's `whenOutOfView`: `pause` · `continue` · `stop` | — (the view sensor: a condition, not an event) |
+| **out of view** / back in view | nobody can see it / seen again | the flow's `whenOutOfView`: `pause` · `continue` · `stop` | — (the view sensor: a condition, not an event) |
 
 So `player.timeline.stop()` on a looping heartbeat with `whenStopped: 'animateToEnd'` finishes the
 beat and then rests — and so does an entry `{ "name": "flow.stop", "triggers": [ { "event": "hoverOut" } ] }`, and so does
@@ -126,7 +126,6 @@ examples are of an aquarium — a flow `aquarium` with two streams, `fish` and `
 |---|---|---|
 | `player.getFlow().start()` — the same as `player.flow.start()` | the flow that plays, every stream of it, from its start; in a file that writes no flow, its timeline | `{ "name": "flow.start" }` |
 | `player.getFlow('aquarium').start()` | every stream of that flow | `{ "name": "flow.start", "with": { "flow": "aquarium" } }` |
-| `player.getFlow('aquarium').getStream('fish').start()` | that stream alone | `{ "name": "flow.start", "with": { "flow": "aquarium", "stream": "fish" } }` |
 | `.play()` · `.stop()` · `.pause()` · `.resume()` on any of the three | the other four buttons | `flow.play` · `flow.stop` · `flow.pause` · `flow.resume`, with the same `with` |
 | `player.getFlow('aquarium').goTo('jump')` | the stream that holds the step goes to it — a step's name is unique in its flow | `{ "name": "flow.goTo", "with": { "flow": "aquarium", "step": "jump" } }` |
 | `player.getFlow('aquarium').getStream('fish').next()` · `.previous()` · `.nextOrEntry()` · `.previousOrLast()` | that stream moves on or back | `{ "name": "flow.next", "with": { "flow": "aquarium", "stream": "fish" } }` · `flow.previous` · `flow.nextOrEntry` · `flow.previousOrLast` |
@@ -136,14 +135,14 @@ examples are of an aquarium — a flow `aquarium` with two streams, `fish` and `
 | `player.timeline.start()` · `.play()` · `.stop()` · `.pause()` · `.resume()` | everything that plays, as `player.getFlow()` does; `player.timeline` also has the state, the seeks and the speed — of the first stream | `flow.start` …, naming nothing |
 | `player.playFlow('storm')` · `player.playTimelines(['fish'])` · `player.getTimeline('fish').start()` | something else plays, and what played before stops | — : only the page asks for another flow |
 
-`player.getFlow()` is a `PxFlowHandle`, one of its streams a `PxStreamHandle`; the five buttons of both are
+`player.getFlow()` is a `PxFlowHandle`, one of its streams a `PxStreamHandle`; the five buttons of a flow are
 `PxPlaybackButtons`:
 
 <!-- px-check off the three handles, prose — their members are checked in the web player's signature block -->
 | Handle | Has |
 |---|---|
 | a flow — `player.getFlow(name?)`, `player.flow` | the five buttons (every stream does it) · `goTo(step)` · `getStream(name?)` · `getStreams()` · `getAll()`, every step's name, stream by stream · and, with ONE stream, that stream's `next()`, `previous()`, `nextOrEntry()`, `previousOrLast()`, `get()` |
-| a stream — `getFlow(f).getStream(name?)`; no name: the flow's only one | the five buttons · the five moves · `get()`, its current step · `getAll()`, its steps |
+| a stream — `getFlow(f).getStream(name?)`; no name: the flow's only one | the five moves · `get()`, its current step · `getAll()`, its steps |
 | a timeline — `player.getTimeline(name?)` | the five buttons, the state, the seeks, the speed · `playSegment(segment)` |
 
 A flow with several streams has no step of its own to go on from: its `next()` and the other three moves do nothing, with
@@ -200,8 +199,8 @@ Each type carries only the fields that mean something for it — a scroll timeli
 
 How it runs — the content window, the speed, the repeats, what the end leaves, how the animated attributes get updated
 and at what rate — lives in a timeline; each entry of `timelines` has its own. WHEN it plays — the delay, the visibility
-gate, how a stop looks, what shows while off — is said by the stream that plays it
-([When it plays](#when-it-plays--a-streams-settings)). The keys of a clock timeline:
+gate, how a stop looks, what shows while off — is said by the flow that plays it
+([When it plays](#when-it-plays--a-flows-settings)). The keys of a clock timeline:
 
 <!-- px-check schema PxTimeTimelineSchema partial -->
 | Key | Values | Default | Meaning |
@@ -222,32 +221,59 @@ Two more keys say what a jump and the end look like: `jumpTransition`
 ([A jump that blends](#a-jump-that-blends--jumptransition)) and `whenFinished`
 ([Once finished](#once-finished--whenfinished)).
 
-### When it plays — a stream's settings
+### When it plays — a flow's settings
 
-Six settings say when something plays, and what shows while it does not. They are keys of a **stream** (1.54), beside its
-`name` and its `steps` — a flow's streams each have their own:
+A flow starts, stops, pauses and leaves the screen **as a whole** — all its streams together. Six settings say when it plays,
+and what shows while it does not. They are keys of the **flow** (1.54), beside its `name` and its `streams`:
 
-<!-- px-check schema PxStreamSettingsSchema -->
+<!-- px-check schema PxFlowSettingsSchema -->
 | Key | Values | Default | Meaning |
 |---|---|---|---|
-| `delay` | ms | `0` | waited whenever the stream starts from rest — every start, a play from rest — never on a resume from a paused position, nor as it goes from one step to the next. Scaled by the speed as WAAPI's `delay` is: at `playbackSpeed: 2` a `delay: 500` waits 250 ms. A **negative** value skips ahead instead: `-500` starts right away from the frame at 0.5 s |
+| `delay` | ms | `0` | waited whenever the flow starts from rest — every start, a play from rest — never on a resume from a paused position, nor as a stream goes from one step to the next. Scaled by the speed as WAAPI's `delay` is: at `playbackSpeed: 2` a `delay: 500` waits 250 ms. A **negative** value skips ahead instead: `-500` starts right away from the frame at 0.5 s |
 | `whenIdle` | `static` · `firstFrame` | `static` | what is shown while off — [What shows while off](#what-shows-while-off--whenidle) |
-| `whenStopped` | `jumpToStart` · `animateToStart` · `jumpToEnd` · `animateToEnd` · `animateToEndAndBack` | `jumpToStart` | how every stop looks — [How a stop looks](#how-a-stop-looks--whenstopped) |
+| `whenStopped` | `jumpToStart` · `animateToStart` · `jumpToEnd` · `animateToEnd` · `animateToEndAndBack` | `jumpToStart` | how every stop looks, in a flow of ONE timeline (one stream, one step) — [How a stop looks](#how-a-stop-looks--whenstopped); any other goes back to its first steps, at once |
 | `whenOutOfView` | `pause` · `continue` · `stop` | `pause` | what happens while none of it is on screen — [the visibility gate](#whether-it-may-run--the-visibility-gate) |
 | `inViewThreshold` | 0–1 | `0.5` | how much of it must be on screen before it may run |
 | `inViewDebounce` | ms | `150` | …and for how long |
 
 ```json
 "timelines": [ { "outTime": 1200, "iterations": "infinite" } ],
-"flows": [ { "name": "heart", "streams": [
-  { "name": "main", "delay": 300, "whenStopped": "animateToEnd", "steps": [ { "name": "beat" } ] } ] } ]
+"flows": [ { "name": "heart", "delay": 300, "whenStopped": "animateToEnd", "streams": [
+  { "name": "main", "steps": [ { "name": "beat" } ] } ] } ]
 ```
 
 Read cold: the heart waits 300 ms, beats round and round, and a stop lets it finish its beat. A file that writes no flow
 has every default; to change one, write the flow — one stream with one step is enough, and it plays exactly as the
 timeline alone did. From the page the six stand in `timelineOptions`, beside the timeline's keys: they are applied to
-every stream, whichever flow the page plays ([Overriding from a player](#overriding-from-a-player)). The type is
-`PxStreamSettings` (`PxStreamSettingsSchema`).
+whichever flow the page plays ([Overriding from a player](#overriding-from-a-player)). The type is
+`PxFlowSettings` (`PxFlowSettingsSchema`).
+
+#### One playback for the whole flow
+
+An event is answered **once**, from one state, and every stream does it. An aquarium — a fish that swims once, a sea that
+rolls on for ever: a click listed under `flow.play` and `flow.pause` pauses the sea though the fish has already finished,
+and the next click carries it on.
+
+<!-- px-check off how a flow's state is read off its streams, prose -->
+| The flow is | when |
+|---|---|
+| `playing` | a stream plays |
+| `paused` | none plays, one is paused |
+| `returning` | it plays back to its start — a flow of one timeline only |
+| `finished` | none of those, one is at its end |
+| `off` | every stream waits at its first step |
+
+<!-- px-check off what each button does to a flow of several streams or steps, prose -->
+| Button | What every stream does |
+|---|---|
+| `start` | plays from its first step — also when it stood at another one |
+| `play` | from rest, or finished: as `start`. Paused: what was paused carries on, what had finished stays |
+| `stop` | is back at its first step, at once |
+| `pause` · `resume` | what plays freezes · what is frozen carries on |
+
+**A paused flow stands still.** It hears none of its moves (`flow.goTo`, `flow.next` …) until it carries on, whether a button
+or the visibility gate paused it; a move that was waiting for its moment goes on waiting. As it carries on, the conditions
+(`when.condition`) are read again. An event that pauses or stops the flow moves none of its streams.
 
 ### A timeline moved by a variable
 
@@ -326,8 +352,8 @@ says one thing: when this happens, only when that holds, do this. It names the a
 given (`with` — by name, what it acts on), the events that set it off (`triggers`) and what must hold (`when`):
 
 ```json
-"flows": [ { "name": "heart", "streams": [
-  { "name": "main", "whenStopped": "animateToEnd", "steps": [ { "name": "beat" } ] } ] } ],
+"flows": [ { "name": "heart", "whenStopped": "animateToEnd", "streams": [
+  { "name": "main", "steps": [ { "name": "beat" } ] } ] } ],
 "actions": [
   { "name": "flow.play",  "triggers": [ { "event": "hoverIn" }, { "event": "click" } ] },
   { "name": "flow.stop",  "triggers": [ { "event": "hoverOut" } ] },
@@ -354,7 +380,7 @@ was a map by action, `{ "timeline.start": "load" }`, and until 1.29 the list was
 |---|---|---|---|
 | `flow.start` | a start — always from the start | **off, finished or returning** — and **playing** or **paused** when no other entry names the event: it restarts | *Start playback on* |
 | `flow.play` | starts, or carries on: resumes a pause, turns a picture on its way back around | **off, finished, returning or paused** — nothing to do while playing | — |
-| `flow.stop` | a stop, per the stream's `whenStopped` (or the entry's own `with.whenStopped`) | **playing, paused or finished** | *Stop playback on* |
+| `flow.stop` | a stop, per the flow's `whenStopped` | **playing, paused or finished** | *Stop playback on* |
 | `flow.pause` | freezes the current frame | **playing** | *Pause playback on* |
 | `flow.resume` | carries on from there. **Derived unless the file has such an entry** ([below](#what-resumes-a-pause--derived-unless-named)) | **paused** | *Resume playback on* (shown, not edited) |
 | `timeline.playSegment` | plays one segment of a timeline — a play request: what played before stops ([What plays — the page's requests](#what-plays--the-pages-requests)) | **any state** | — |
@@ -419,14 +445,15 @@ A trigger with no `element` or `selector` hears the whole picture
 <!-- px-check props PxActionArgs pkg=core -->
 | `name` | `with` | Left out |
 |---|---|---|
-| `flow.start` · `flow.play` · `flow.pause` · `flow.resume` | `flow` — the flow, by its `name` · `stream` — one of its streams, by its `name` (`PxFlowPlaybackActionArgs`) | `flow`: the flow that plays — in a file that writes no flow, its timeline; `stream`: every stream of it | <!-- px names=flow.start,flow.play,flow.pause,flow.resume -->
-| `flow.stop` | `flow`, `stream`, as above · `whenStopped` — how this stop looks, a `whenStopped` word ([below](#an-entrys-own-manner--whenstopped-and-jumptransition)) · `jumpTransition` — how its jump is made ([A jump that blends](#a-jump-that-blends--jumptransition)) (`PxStopActionArgs`) | as above; the stream's `whenStopped`, the timeline's `jumpTransition` |
+| `flow.start` · `flow.play` · `flow.stop` · `flow.pause` · `flow.resume` | `flow` — the flow, by its `name` (`PxFlowPlaybackActionArgs`): every stream of it does it | the flow that plays — in a file that writes no flow, its timeline | <!-- px names=flow.start,flow.play,flow.stop,flow.pause,flow.resume -->
 | `timeline.playSegment` | `timeline` — by its `name` · `segment` — one of its segments, by its `name` (`PxPlaySegmentActionArgs`) | `segment` is required; `timeline`: the one with no name |
 | `flow.goTo` | `flow` — the flow, by its `name` · `step` — the step it goes to, by its `name`; it says which stream moves · `transition` — how the step left hands over to the step entered ([Transitions between steps](#transitions-between-steps)) (`PxGoToActionArgs`) | `flow` and `step` are required; `transition`: a cut |
 | `flow.next` · `flow.previous` · `flow.nextOrEntry` · `flow.previousOrLast` | `flow` — the flow, by its `name` · `stream` — the stream that moves, by its `name` (1.54) · `transition`, as above (`PxFlowStepActionArgs`) | `flow` is required; `stream`: the flow's only one — in a flow with several, a move that names none moves nothing (`streamNotNamed`, [Checks](#checks)); `transition`: a cut | <!-- px names=flow.next,flow.previous,flow.nextOrEntry,flow.previousOrLast -->
 | `variable.set` | `variable` — a declared variable, by its name · `value` — its new value, or a `=formula` worked out as it acts (`PxVariableSetActionArgs`) | both are required |
 
-A playback action is no play request: naming a flow that does not play, it does nothing. A stream that a scroll timeline
+A playback action is no play request: naming a flow that does not play, it does nothing. None names a stream: what starts, stops or
+pauses is the flow (1.54). To hold one stream while the others go on, send it to a resting step
+([Streams](#streams--what-plays-at-the-same-time)). A stream that a scroll timeline
 or a [variable](#a-timeline-moved-by-a-variable) moves has no clock, so no button acts on it.
 
 ### Which events each action may name
@@ -531,13 +558,16 @@ on*, editable.
 
 ## How a stop looks — `whenStopped`
 
-A stream's `whenStopped` says how a stop looks — every stop: a `flow.stop` entry, `playback="off"`,
+A flow's `whenStopped` says how a stop looks — every stop: a `flow.stop` entry, `playback="off"`,
 `timeline.stop()`. It is one word, a **preset**: where the move goes and how it gets there. Every setting has a
 stated default, so a document that says nothing plays the way it always did: a stop jumps back to the start, a
 finished playback holds its last frame (`whenFinished`, [below](#once-finished--whenfinished)), an animation scrolled
-away pauses (`whenOutOfView`, [the visibility gate](#whether-it-may-run--the-visibility-gate)). One entry can stop
-another way with its own `with.whenStopped` ([below](#an-entrys-own-manner--whenstopped-and-jumptransition)). A start has nothing to configure: it
-always plays from the start. (Until 1.29 the timeline's `actions` block said it — `"timeline.stop": "animateToStart"`,
+away pauses (`whenOutOfView`, [the visibility gate](#whether-it-may-run--the-visibility-gate)). A start has nothing to configure: it
+always plays from the start.
+
+**It is read in a flow of ONE timeline** — one stream with one step, or no flow written at all. A flow of several steps or
+streams stops one way: every stream is back at its first step, at once. A way back that plays is a step there — a connector
+with a `transition` ([Transitions between steps](#transitions-between-steps)). (Until 1.29 the timeline's `actions` block said it — `"timeline.stop": "animateToStart"`,
 or `{ "behavior": "animateToStart" }`; `actions["timeline.start"]` until 1.25.)
 
 ### The action words
@@ -571,13 +601,13 @@ pass, then plays back to the rest pose, and the playback is `off`. WHY these wor
 | …then play it back | `'animateToEndAndBack'` | the beat completes, then plays backwards to the rest pose; a natural end still does what `whenFinished` says |
 | a lid that opens on hover-in and closes animated on hover-out | `'animateToStart'` | a stop plays backwards from wherever it is |
 
-Three keys say what a stop, a jump and the edge of the screen look like — two of the stream, one of the timeline:
+Three keys say what a stop, a jump and the edge of the screen look like — two of the flow, one of the timeline:
 
-<!-- px-check off three keys from two schemas — each is checked in its own table: the stream's settings, the timeline's keys -->
+<!-- px-check off three keys from two schemas — each is checked in its own table: the flow's settings, the timeline's keys -->
 | Key | Of the | Values | Default |
 |---|---|---|---|
-| `whenStopped` | stream | `jumpToStart` · `animateToStart` · `jumpToEnd` · `animateToEnd` · `animateToEndAndBack` | `jumpToStart` |
-| `whenOutOfView` | stream | `pause` · `continue` · `stop` | `pause` — [the visibility gate](#whether-it-may-run--the-visibility-gate) |
+| `whenStopped` | flow | `jumpToStart` · `animateToStart` · `jumpToEnd` · `animateToEnd` · `animateToEndAndBack` | `jumpToStart` |
+| `whenOutOfView` | flow | `pause` · `continue` · `stop` | `pause` — [the visibility gate](#whether-it-may-run--the-visibility-gate) |
 | `jumpTransition` | timeline | `{ "duration": 200, "easing": … }` | none — a cut ([A jump that blends](#a-jump-that-blends--jumptransition)) |
 
 A start, a play, a pause, a resume and the return into view have nothing to configure.
@@ -611,8 +641,7 @@ and take none.
 ```
 
 Read cold: a hover-out half way through the lift glides back to the first frame in 200 ms — not the 500 ms an
-`animateToStart` would take along the same path. A stop entry may say its own:
-`"with": { "jumpTransition": { "duration": 200 } }`. Its type is `PxJumpTransition` (`PxJumpTransitionSchema`) — the
+`animateToStart` would take along the same path. Its type is `PxJumpTransition` (`PxJumpTransitionSchema`) — the
 playback's own; it shares nothing with a flow's `transition`.
 
 <!-- px-check schema PxJumpTransitionSchema -->
@@ -629,30 +658,6 @@ playback's own; it shares nothing with a flow's `transition`.
 | A button during the blend | the blend ends at once — the picture rests where the jump took it — then the button acts |
 | `whenIdle: "static"` | the blend ends on the first frame, then the static look shows — set `firstFrame` for no change at the end |
 | React Native | a cut — no blend yet |
-
-### An entry's own manner — `whenStopped` and `jumpTransition`
-
-A stop entry can say in its `with` how ITS stop looks, over the stream's and the timeline's own settings:
-
-```json
-"actions": [
-  { "name": "flow.play", "triggers": [ { "event": "hoverIn" } ] },
-  { "name": "flow.stop", "with": { "whenStopped": "animateToStart" }, "triggers": [ { "event": "hoverOut" } ] },
-  { "name": "flow.stop", "triggers": [ { "event": "click" } ] }
-]
-```
-
-Read cold: when the pointer leaves, the picture plays back; a click stops it the stream's way — its `whenStopped`,
-here the default `jumpToStart`. (Until 1.33 the manner was a rule's `behavior`.)
-
-<!-- px-check off the manner a stop takes, prose -->
-| In a `flow.stop` entry's `with` | Instead of |
-|---|---|
-| `whenStopped` — a `whenStopped` word | the stream's `whenStopped` |
-| `jumpTransition` — `{ "duration", "easing" }` | the timeline's `jumpTransition` |
-
-`playback="off"` and `timeline.stop()` have no entry, so they always stop the stream's way. The moves from step to step take a
-`transition` — how the step left hands over to the step entered ([Transitions between steps](#transitions-between-steps)).
 
 ### Once finished — `whenFinished`
 
@@ -682,7 +687,7 @@ In a file: `"timelines": [{ "whenFinished": "hold" }]` (a step ends as its timel
 
 `jumpToStart` and `animateToStart` land on ONE picture wherever they appear: the **rest pose** — by
 default the SVG as authored. A hand-authored file whose static attributes differ from its first
-keyframe can ask for the **first frame** instead with the stream's `whenIdle`, which governs the whole
+keyframe can ask for the **first frame** instead with the flow's `whenIdle`, which governs the whole
 **off** state — before the first start, after a stop that went back to the start (a paused animation shows its
 paused frame, a finished one whatever `whenFinished` shows).
 
@@ -719,8 +724,8 @@ An animation nobody can see does not play, whatever started it. The gate is a **
 every driver** — the triggers, a component's `playback` prop and the API alike — not an event: once
 none of it is on screen the player does what `whenOutOfView` says, and once it is seen
 again it undoes what it did. The gate presses the real buttons, so `timeline.getState()` and the callbacks
-tell the truth while the animation is off screen. `whenOutOfView` is a key of the stream, and so are the
-two numbers that say when the sensor counts it as seen — each stream has its own gate, and all of them watch the whole
+tell the truth while the animation is off screen. `whenOutOfView` is a key of the flow, and so are the
+two numbers that say when the sensor counts it as seen — one gate for the whole flow, and it watches the whole
 picture:
 
 <!-- px-check values PxOutOfViewBehavior pkg=core -->
@@ -862,8 +867,8 @@ were `states` in `stateMachines`, until 2026-11-20 the timeline's `segments`; ol
 which direction — `PxTimelineSegment`. **How it plays** — speed, `whenFinished`, `jumpTransition` — is
 always the timeline's; **how often** is its own — left out, it plays once, forward. A step plays its
 material as the material says: a step of a whole timeline by the timeline's settings, loop and direction included, a
-step of a segment by the segment's. What the stream says — its `delay`, `whenStopped`, `whenIdle`, its gate
-([When it plays](#when-it-plays--a-streams-settings)) — holds at every one of its steps. While a stream is at a
+step of a segment by the segment's. What the flow says — its `delay`, `whenIdle`, its gate
+([When it plays](#when-it-plays--a-flows-settings)) — holds at every step. While a stream is at a
 step, **its playback is that step's**: `timeline.start()` plays it, `getDuration()` is its pass, a seek lands inside it.
 
 **A point** is a segment of no length (`inTime` = `outTime`): a step on it holds that frame, and it is left by an event
@@ -899,13 +904,13 @@ each other: a fish swims and jumps, and the sea around it rolls on.
 | Field | Means |
 |---|---|
 | `name` | what an action's `with.flow`, `playByDefault` and the page (`player.getFlow(name)`) call it — unique in the list (`id` until 1.35). A flow with no name is not read |
+| `delay` · `whenIdle` · `whenStopped` · `whenOutOfView` · `inViewThreshold` · `inViewDebounce` | when it plays, and what shows while it does not — [a flow's settings](#when-it-plays--a-flows-settings) | <!-- px names=delay,whenIdle,whenStopped,whenOutOfView,inViewThreshold,inViewDebounce -->
 | `streams` | what plays, at the same time — each a chain of steps. A flow with none plays nothing |
 
 <!-- px-check schema PxStreamSchema -->
 | Field | Means |
 |---|---|
 | `name` | what an action's `with.stream` and the page (`player.getFlow(f).getStream(name)`) call it — unique in its flow. A stream with no name is not read |
-| `delay` · `whenIdle` · `whenStopped` · `whenOutOfView` · `inViewThreshold` · `inViewDebounce` | when it plays, and what shows while it does not — [a stream's settings](#when-it-plays--a-streams-settings) | <!-- px names=delay,whenIdle,whenStopped,whenOutOfView,inViewThreshold,inViewDebounce -->
 | `initialStep` | the step it starts at, by its `name`. None: its first step (a flow's until 1.54, `initialFlowStep` until 1.35) |
 | `steps` | its steps, in order — `next` / `previous` follow it |
 
@@ -916,8 +921,8 @@ each other: a fish swims and jumps, and the sea around it rolls on.
     { "name": "jump", "inTime": 2000, "outTime": 3000 } ] },
   { "name": "sea", "outTime": 4000, "iterations": "infinite" }
 ],
-"flows": [ { "name": "aquarium", "streams": [
-  { "name": "fish", "delay": 500, "steps": [
+"flows": [ { "name": "aquarium", "delay": 500, "streams": [
+  { "name": "fish", "steps": [
     { "name": "swim", "timeline": "fish", "segment": "swim" },
     { "name": "jump", "timeline": "fish", "segment": "jump" } ] },
   { "name": "sea", "steps": [
@@ -928,19 +933,19 @@ each other: a fish swims and jumps, and the sea around it rolls on.
   { "name": "flow.goTo", "with": { "flow": "aquarium", "step": "jump" }, "triggers": [ { "event": "click", "element": "#fish" } ] },
   { "name": "flow.goTo", "with": { "flow": "aquarium", "step": "swim" }, "triggers": [ { "event": "flowStep.finished" } ],
     "when": { "flowStep": { "flow": "aquarium", "step": "jump" } } },
-  { "name": "flow.pause", "with": { "flow": "aquarium", "stream": "sea" }, "triggers": [ { "event": "pointerDown" } ] }
+  { "name": "flow.pause", "triggers": [ { "event": "pointerDown" } ] }
 ]
 ```
 
-Read cold: on load both streams start — the sea at once, the fish half a second later. A click on the fish makes it jump,
-and at the end of the jump it swims on; the sea rolls all the while. Holding the pointer down pauses the sea alone — the
-entry names its stream — and letting go carries on ([derived](#what-resumes-a-pause--derived-unless-named)). `flow.goTo` names no
+Read cold: half a second after load both streams start. A click on the fish makes it jump,
+and at the end of the jump it swims on; the sea rolls all the while. Holding the pointer down pauses both — a pause is of the
+whole flow — and letting go carries on ([derived](#what-resumes-a-pause--derived-unless-named)). `flow.goTo` names no
 stream: the step says which one moves. A `flow.next` in this flow would have to name one — `"stream": "fish"` — for a
 flow with several streams has no step of its own to go on from.
 
 A stream is as small as it needs to be: a second timeline that simply plays beside the first is a stream with one step.
-A stream may start later than the others (`delay`), rest where another one goes on, or stand at a step and wait — a
-bell in the corner that only a `flow.start` naming its stream rings.
+A stream that must wait while the others play stands at a **resting step** — a step on a point — until an entry moves it: a
+bell in the corner whose first step is `still`, and a `flow.goTo` its step `ring`.
 
 The wire types are `PxFlow` and `PxStream`, their schemas `PxFlowSchema` and `PxStreamSchema`.
 
@@ -974,8 +979,8 @@ played segment:
 | Wanted | The entry |
 |---|---|
 | a command taken once — the app sets `fish` = `right`, the fish swims right once | `{ "name": "variable.set", "with": { "variable": "fish", "value": "stay" }, "triggers": [{ "event": "flowStep.started" }], "when": { "flowStep": { "flow": "fish", "step": "right" } } }` |
-| a bell rings as the doors open, whichever way the stream `doors` got there | `{ "name": "flow.start", "with": { "flow": "lift", "stream": "bell" }, "triggers": [{ "event": "flowStep.started" }], "when": { "flowStep": { "flow": "lift", "step": "open" } } }` |
-| the rain stops as the storm is over | `{ "name": "flow.stop", "with": { "flow": "weather", "stream": "rain" }, "triggers": [{ "event": "flowStep.started" }], "when": { "flowStep": { "flow": "weather", "step": "calm" } } }` |
+| a bell rings as the doors open, whichever way the stream `doors` got there | `{ "name": "flow.goTo", "with": { "flow": "lift", "step": "ring" }, "triggers": [{ "event": "flowStep.started" }], "when": { "flowStep": { "flow": "lift", "step": "open" } } }` |
+| the rain stops as the storm is over | `{ "name": "flow.goTo", "with": { "flow": "weather", "step": "dry" }, "triggers": [{ "event": "flowStep.started" }], "when": { "flowStep": { "flow": "weather", "step": "calm" } } }` |
 | the page hears that the intro is over, with a count it can watch | `{ "name": "variable.set", "with": { "variable": "introDone", "value": "=introDone + 1" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "intro", "step": "outro" } } }` — and on the page `onVariableChange` ([Variables](./variables.md)) |
 
 <!-- px-check off the rules of a step's moments, prose -->
@@ -1125,7 +1130,7 @@ touches nothing beside it.
 | `player.playTimelines(['intro', 'glow'])` | those timelines, side by side, each whole and by itself — no flow |
 | `player.getTimeline('intro').playSegment('loop')` | that segment, by its settings, and it rests where it ends — a play request when the timeline does not play by itself (the flow stops); on a timeline that does, it steers it. The action `timeline.playSegment` does the same: `{ "name": "timeline.playSegment", "with": { "timeline": "intro", "segment": "loop" } }` |
 | `player.getTimeline('intro').start()` | the whole timeline again — nothing is kept of a segment it played |
-| `player.getFlow('storm').goTo('thunder')` · `.start()` · `.getStream('rain').pause()` · a timeline's `pause()` / `resume()` / a seek / `stop()` | steer what plays: that flow, that stream, that timeline — the others go on. On a flow that does not play, nothing (PX1508) |
+| `player.getFlow('storm').goTo('thunder')` · `.start()` · `.pause()` · `.getStream('rain').next()` · a timeline's `pause()` / `resume()` / a seek / `stop()` | steer what plays: that flow, a stream's step, that timeline — the others go on. On a flow that does not play, nothing (PX1508) |
 | the `flow` / `timelines` options and props | the same request said once — the file's `playByDefault` is not read |
 
 A segment's name the timeline lacks does nothing, with a warning ([PX1509](../diagnostics.md#the-props-a-component-was-given)).
@@ -1240,7 +1245,7 @@ Read cold: one click opens, the next closes — each entry waits at its own step
 `{ flow, step }`; an entry with none acts at every step; from several steps — an entry each, one connector each. Any
 action takes it — a `flow.pause` that only the loading loop hears is `{ "name": "flow.pause", "triggers": [{ "event": "click" }], "when": { "flowStep": { "flow": "button", "step": "loading" } } }`.
 With several streams, `when.flowStep` may name a step of ANY of them — a `variable.set` while the fish is at `jump`, or a
-`flow.pause` of the stream `sea`, also while the fish is at `jump`: a step's name is unique in its flow, so the pointer needs
+move of the stream `sea`, also while the fish is at `jump`: a step's name is unique in its flow, so the pointer needs
 no stream, and the order of the streams does not change what a file does.
 On a `flowStep.finished` entry, it names the step whose end it is. Beside it, `when.condition` is a formula on
 variables that must be true as well — `"when": { "condition": "=progress >= 1" }`
@@ -1292,13 +1297,13 @@ A name in `flow` or `timelines` the file does not have is ignored, with a warnin
 | | |
 |---|---|
 | A step | plays with the ordinary playback on its own timeline. Going to another step stops it — it lets go of what it holds — and the next plays from its start — or as the change's `transition` says — also when the playback was paused or off |
-| A button that names nothing — `flow.start`, `player.getFlow().start()`, `player.timeline.start()` | acts on everything that plays: every stream of the flow — or, with no flow, every timeline that plays by itself. With a `flow`, and a `stream`, on those alone: `{ "name": "flow.pause", "with": { "flow": "aquarium", "stream": "sea" } }` |
+| A button that names nothing — `flow.start`, `player.getFlow().start()`, `player.timeline.start()` | acts on everything that plays: every stream of the flow — or, with no flow, every timeline that plays by itself. It is answered once for the whole flow ([One playback for the whole flow](#one-playback-for-the-whole-flow)) |
 | `player.timeline` | its buttons and speed act on everything that plays; its reads and seeks are of the first stream — its current step. `player.getTimeline(name)` is the same kind of handle for that timeline — its steering calls act on the stream that plays it, its `start()` and `playSegment()` are play requests when it does not play by itself (`getTimeline()`: the default timeline; `undefined` for a name the file lacks) |
 | The callbacks | `onPlaybackStart` … `onPlaybackFinish` report the first stream; `onFlowStepChange` reports every stream. A step that goes on at its end reports no finish |
 | Key events | heard on the page, only while the picture is in view and not while typing in a field |
-| What shows before anything plays | as the stream's `whenIdle` says: the drawing as it is in the file, or the first frame of the step it stands at; an attribute no running step moves: the node's own value |
-| A stream's `delay` | waited each time the stream starts from rest — never between two steps, nor after a pause |
-| A timeline the page plays by itself (`playTimelines`, `getTimeline(name).start()`) | goes by the settings of the stream that has a step on it — the default flow's first; with none, the defaults |
+| What shows before anything plays | as the flow's `whenIdle` says: the drawing as it is in the file, or the first frame of the step it stands at; an attribute no running step moves: the node's own value |
+| A flow's `delay` | waited each time the flow starts from rest — never between two steps, nor after a pause |
+| A timeline the page plays by itself (`playTimelines`, `getTimeline(name).start()`) | goes by the settings of the flow that has a step on it — the default flow first; with none, the defaults |
 | A scroll timeline | an entry with `"type": "scroll"`. The whole of it is a step, moved by the scrolling while the others go on; it has no segments |
 | Two streams on one attribute | the first keeps it (a node's transform parts count as one attribute) — the order of `streams` decides |
 | Two streams on one timeline | the first keeps it — the later one's steps on it are not read (`timelineShared`) |
@@ -1353,13 +1358,13 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 One document can play differently in each place you use it — the same file shown twice at two
 speeds, or a file that starts by itself everywhere except inside your own play/pause UI. With no
 option at all a player plays the file **the way it was saved**: its own `actions` start it and its
-streams' `whenStopped` says how a stop looks. Every player takes the **same two overrides**, and the file on disk is
+flow's `whenStopped` says how a stop looks. Every player takes the **same two overrides**, and the file on disk is
 never modified:
 
 <!-- px-check off the two override props, prose — their types are checked in each player's signature block -->
 | | prop / option | what it carries |
 |---|---|---|
-| the timing | `timelineOptions` | corrections to how it runs and when it plays — a timeline's keys (`iterations`, `playbackSpeed`, `whenFinished`, …), **merged** over the file's first timeline, and [a stream's settings](#when-it-plays--a-streams-settings) (`delay`, `whenStopped`, `whenOutOfView`, `whenIdle`, the gate numbers), given to every stream, whichever flow plays (1.54); whoever needs more edits the document |
+| the timing | `timelineOptions` | corrections to how it runs and when it plays — a timeline's keys (`iterations`, `playbackSpeed`, `whenFinished`, …), **merged** over the file's first timeline, and [a flow's settings](#when-it-plays--a-flows-settings) (`delay`, `whenStopped`, `whenOutOfView`, `whenIdle`, the gate numbers), given to whichever flow plays (1.54); whoever needs more edits the document |
 | the triggers | `actions` | the `actions` list to use **instead** of the file's — the same entries a file can have, `flow.resume`, the moves, `with` and `when` included, so the override has the file's power. An entry left out is not there, never the file's. `null` or `[]`: no triggers, the same as `disableActions` ([Control modes](#control-modes--who-drives-it)) |
 
 (Until 1.29 there were three: the list was `actionTriggers`, and an `actions` prop replaced the timeline's `actions`
@@ -1373,7 +1378,7 @@ Merge or replace — the one rule for the two:
 | `timelineOptions` | **a recursive partial** — "options": objects merge key by key, values replace, a key left out keeps the file's value |
 | `actions` | **a list** that replaces the file's as a whole — its entries belong together: switching hover → click wants other entries too |
 
-So a hover file whose stream saves `whenOutOfView: 'continue'`, mounted with
+So a hover file whose flow saves `whenOutOfView: 'continue'`, mounted with
 `timelineOptions={{ whenStopped: 'animateToStart' }}`, stops animated and still plays on out of view — the key left
 out keeps the file's value.
 
@@ -1450,7 +1455,7 @@ and the merge's warnings. `applyAnimatorConfig(doc, patch)` applies a patch to a
 and could not do in a `PxAnimatorConfigMergeResult`. A patch is a `PxRecursivePartial` of the wire type —
 every key optional at every depth, arrays and primitives replaced whole, no delete — so
 `PxAnimatorConfigPatch` patches the `animator` block and `PxTimelineOptions` (the `timelineOptions` prop) the
-timing, typed from `PxTimelineTiming` (the timeline's keys and a stream's settings); its parameter,
+timing, typed from `PxTimelineTiming` (the timeline's keys and a flow's settings); its parameter,
 `PxTimelineOptions<TFollowed>`, is what a scroll timeline's `follows` may also take from page code — an `Element`
 on the web player, none by default ([From page code](#from-page-code)). `PxActionsInput`
 (the `actions` prop) is the list of entries, taken as given — a `PxActions` from a file, or entries typed one by one
@@ -1486,7 +1491,7 @@ when your code alone should start it.
 
 The `playback` prop presses the built-in buttons — a change of position is one press: `off` → `on` is
 `timeline.start()`, `on` → `paused` is `timeline.pause()`, `paused` → `on` is `timeline.resume()`, anything →
-`off` is `timeline.stop()` — so the stream's `whenStopped` (the file's, or `timelineOptions`) still says how a stop looks;
+`off` is `timeline.stop()` — so the flow's `whenStopped` (the file's, or `timelineOptions`) still says how a stop looks;
 a mount with `"off"` presses nothing, a mount with `"paused"` starts the playback frozen. Its positions are
 `PxPlayback` (`off` · `on` · `paused`).
 
@@ -1522,7 +1527,7 @@ write yourself cannot drift from the four shipped ones:
   returns a `PxResolvedGate`: the `whenOutOfView` behavior and the two sensor numbers, defaulted.
 - **Entries and actions.** The engines do not read the file's entries as written: `flatActionsOf(entries)` lays the
   `actions` list flat, **one action per trigger** (a `PxFlatAction` — the action, its event, where it is heard, what it
-  acts on, `from` = the entry's `when.flowStep` (its key), `behavior` = a stop's `with.whenStopped`, `jumpTransition` its `with.jumpTransition`, `transition` a move's, and the
+  acts on, `from` = the entry's `when.flowStep` (its key), `transition` a move's, and the
   `condition`) — the runtime view's `flatActions`; `actionEntryOf(action)` turns one action back into an entry (a
   `PxActionEntry` with one trigger). The entries with no triggers and a `when.condition` are the runtime view's
   `flatConditions` (`flatConditionsOf(entries)`, each a `PxFlatCondition`; `conditionEntryOf(action)` turns one back);
@@ -1569,15 +1574,15 @@ write yourself cannot drift from the four shipped ones:
   `counterpartTriggerEvent(event)` is the event that undoes another (`hoverIn` ↔ `hoverOut`,
   `click` → `click`, none for `load`); `derivedResume(startPlayback, stopPlayback, pausePlayback)` is the derived resume.
 - **Schemas.** `PxActionsSchema` is the `actions` list — `PxActionEntrySchema` one entry, a member per action, each
-  stating its `with` (`PxFlowPlaybackActionArgsSchema`, `PxStopActionArgsSchema`, `PxGoToActionArgsSchema`,
+  stating its `with` (`PxFlowPlaybackActionArgsSchema`, `PxGoToActionArgsSchema`,
   `PxFlowStepActionArgsSchema`) and limiting its triggers to the events it may name, so a trigger that does not fit is
   dropped and an entry naming no action is dropped whole; `PxActionWhenSchema` is its `when`. `PxFlowStepSchema` ·
-  `PxStreamSchema` · `PxFlowSchema` are a step, a stream and a flow, `PxStreamSettingsSchema` a stream's six settings
+  `PxStreamSchema` · `PxFlowSchema` are a step, a stream and a flow, `PxFlowSettingsSchema` a flow's six settings
   (`PxStepTransitionSchema` a move's `transition`, `PxJumpTransitionSchema` a
   `jumpTransition`; `PxFlowStepTimelineOptionsSchema` until 1.34),
   `PxTimelineTrackSchema` one `byTimeline` entry. (`PxActionTriggersSchema` · `PxActionTriggerRuleSchema` ·
   `PxActionObjectSchema` until 1.33.) `PxWhenFinishedSchema` is the `whenFinished` enum on the timeline (`hold` · `jumpToStart` ·
-  `animateToStart`, default `hold`); `whenStopped` and `whenOutOfView` are enums of the stream's schema, each stating
+  `animateToStart`, default `hold`); `whenStopped` and `whenOutOfView` are enums of the flow's schema, each stating
   its default (until 1.29 the timeline's `actions` block had a schema with a sub-schema per slot).
 - **The event rule.** `triggerActionFor(triggers, state, event, whenFinished)` — the playback's state (`PxPlaybackState`:
   off · playing · paused · finished · returning — and `scrubbing` and `destroyed`, which answer nothing) picks the lists, in the order of
@@ -1593,7 +1598,7 @@ write yourself cannot drift from the four shipped ones:
   consts `PxTriggerList`, `PxTriggerIssueKind`, `PxPlaybackState` and `PxTriggerAction` from the main entry.
 - **The executor.** One `PxPlayExecutor` per player performs every button — its own flat methods `startPlayback()`
   (from the start, in every state), `playPlayback()` (start or carry on), `stopPlayback(behavior?)` per
-  `whenStopped`, or an entry's own `with.whenStopped`, `pausePlayback()` / `resumePlayback()`, `seek(totalMs)` (the seek rule),
+  `whenStopped`, `pausePlayback()` / `resumePlayback()`, `seek(totalMs)` (the seek rule),
   `leaveView(behavior)` / `returnToView()` (the visibility gate's two edges: it presses the real buttons and undoes
   only what it did), and `onNaturalFinish()`, called when the engine's clock reaches an end — the playback's
   finish (`finished`, `onPlaybackFinish`, then `whenFinished`), or the end of a return leg. It owns the states
@@ -1664,7 +1669,7 @@ alone is a whole timeline:
 
 The clock keys — `jumpTransition`, `playbackSpeed`, `iterationDirection`, `whenFinished` and `frameRate` — have no slot on
 a scroll timeline, and no entry of `actions` starts it. A stream may play the whole of one as a step; while it does, the
-stream's own settings (`delay`, `whenStopped`, the gate …) have nothing to say.
+flow's settings (`delay`, `whenStopped`, the gate …) have nothing to say to it.
 A scroll timeline can be the only one, or stand beside clock timelines: an entry with a `name`, and the attributes
 that follow the scroll ride it through `byTimeline` ([Several timelines](#several-timelines-and-bytimeline)) — in a file
 with a flow, it is one more stream.

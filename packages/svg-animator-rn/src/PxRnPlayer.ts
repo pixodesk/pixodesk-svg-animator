@@ -26,7 +26,7 @@ import {
     type PxRunLists, type PxTriggerEventSpec, type PxVariablesRuntime,
 } from '@pixodesk/svg-animator-core/engine';
 import {
-    createDrivenPlayheads, createFlowHandles, createFlowLever, createUnitSwitch, drivenPlayheadMs, flowStepInfoOf, flowStepKey, isGated, isTimelineCurrentTimeSite,
+    createDrivenPlayheads, createFlowHandles, createFlowLever, createUnitSwitch, drivenPlayheadMs, flowPlaybacksOf, flowStepInfoOf, flowStepKey, isGated, isTimelineCurrentTimeSite,
     playedFlowOf, reportTriggerProblems, stepsViewOf, wirePlayerActions, wireTriggers, wireUnits, type PxActionHost, type PxFlowHolder, type PxFlowsAtWork,
     type PxVisibilityMeter,
 } from '@pixodesk/svg-animator-core/internal';
@@ -202,15 +202,16 @@ export function createRnPlayer(o: PxRnPlayerOptions): PxRnPlayer {
         });
         const { flowSwitch } = unit;
         const { flow, stream, driven } = unit.unit;
+        const playbacks = flowPlaybacksOf([unit], plan);
         // a timeline a variable moves has no buttons — its seeks act
         const nothing = (): void => {};
         const timeline: PxTimelineControls = driven
             ? { ...flowSwitch.timeline, "start": nothing, "play": nothing, "stop": nothing, "pause": nothing, "resume": nothing, "setSpeed": nothing }
-            : flowSwitch.timeline;
-        const undo = o.isStatic ? () => {} : wireUnits([unit], { doc, plan, hostOf: () => host, report: o.diag(), sources, playSegment });
+            : playbacks[0]?.playback.controls(flowSwitch.timeline) ?? flowSwitch.timeline;
+        const undo = o.isStatic ? () => {} : wireUnits([unit], { doc, plan, playbacks, hostOf: () => host, report: o.diag(), sources, playSegment });
         return {
             timeline, flow,
-            streams: flow !== undefined ? [{ name: stream ?? '', timeline: flowSwitch.timeline, hasClock: !driven, controls: flowSwitch.controls }] : [],
+            streams: flow !== undefined ? [{ name: stream ?? '', timeline: flowSwitch.timeline, controls: flowSwitch.controls }] : [],
             holder: {
                 hold: (key, mount) => { if (plan.units[0].steps.some(s => s.id === key)) flowSwitch.hold(key, mount); },
                 release: () => flowSwitch.release(),
@@ -229,12 +230,12 @@ export function createRnPlayer(o: PxRnPlayerOptions): PxRnPlayer {
             reportTriggerProblems(config, o.diag());
             const steps = stepsViewOf(() => []);
             const executor: PxPlayExecutor = only.playExecutor;
-            undo.push(wirePlayerActions(host, config, sources, steps, playSegment), wireTriggers(host, executor, undefined, config, sources, steps));
+            undo.push(wirePlayerActions(host, config, sources, steps, playSegment), wireTriggers(host, executor, config, { sources, steps }));
         }
         const flow = playedFlowOf(config);
         const stream = flow !== undefined ? config?.flowStepViews?.find(v => v.flow === flow)?.stream : undefined;
         return {
-            timeline: only.timeline, flow, streams: stream !== undefined ? [{ name: stream, timeline: only.timeline, hasClock: true }] : [],
+            timeline: only.timeline, flow, streams: stream !== undefined ? [{ name: stream, timeline: only.timeline }] : [],
             leg: () => only, stepIndex: () => 0,
             destroy: () => { for (const u of undo) u(); only.destroy(); },
         };
