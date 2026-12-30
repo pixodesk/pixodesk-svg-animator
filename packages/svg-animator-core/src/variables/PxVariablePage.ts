@@ -84,6 +84,7 @@ export function animatedVariableTimelines(animated: Readonly<Record<string, unkn
  * | boolean | `"true"` or `"false"` |
  * | vector · numberList | numbers, by spaces or commas — `"12 40"` |
  * | color · string · image · path | the text as it is |
+ * | enum | one of its values, the spaces round it dropped (1.57) |
  *
  * `undefined` when the text does not fit the type.
  * @public @advanced
@@ -109,6 +110,8 @@ export function variableValueFromText(type: PxVariableType, text: string): PxVar
         case PxVariableType.image:
         case PxVariableType.path:
             return text;
+        case PxVariableType.enum:
+            return trimmed;
     }
 }
 
@@ -126,6 +129,7 @@ export function variableValueText(type: PxVariableType, value: PxVariableValue |
             return Array.isArray(value) ? value.map(n => String(Number(n.toFixed(TOLD_DECIMALS)))).join(' ') : undefined;
         case PxVariableType.color:
         case PxVariableType.string:
+        case PxVariableType.enum:
             return typeof value === 'string' ? value : undefined;
         case PxVariableType.numberList:
         case PxVariableType.image:
@@ -165,6 +169,7 @@ function blend(type: PxVariableType, a: unknown, b: unknown, p: number): PxVaria
         case PxVariableType.string:
         case PxVariableType.image:
         case PxVariableType.path:
+        case PxVariableType.enum:
             return asValue(type, p < 0.5 ? a : b);
     }
 }
@@ -178,7 +183,8 @@ function asValue(type: PxVariableType, value: unknown): PxVariableValue | undefi
         case PxVariableType.color:
         case PxVariableType.string:
         case PxVariableType.image:
-        case PxVariableType.path: return typeof value === 'string' ? value : undefined;
+        case PxVariableType.path:
+        case PxVariableType.enum: return typeof value === 'string' ? value : undefined;
     }
 }
 

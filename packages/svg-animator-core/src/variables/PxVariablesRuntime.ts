@@ -28,7 +28,7 @@ import { isVariableName, variableNameKey, type PxVariableValue } from './PxFormu
 import { animatedVariableTimelines, animatedVariableValueAt, variableValueFromText } from './PxVariablePage';
 import {
     bindingPlaceOf, collectBindingSites, cssDeliverableKey, firstKeyframeValue, isAnimatedVariableValue, isVariableValue, nodeAtPath,
-    predefinedVariableOf, PxPredefinedVariable, resolveVariableBindings, variableValueFits, viewBoxCenterOf, type PxBindingSite,
+    predefinedVariableOf, PxPredefinedVariable, resolveVariableBindings, variableDefaultFits, variableTakes, variableValueFits, viewBoxCenterOf, type PxBindingSite,
 } from './PxVariableBindings';
 
 /** The variables options every surface takes — the web player's, and the components' props. @public */
@@ -212,9 +212,7 @@ export class PxVariablesRuntime {
     /** The file's own `variable.set` (1.49): a held variable is not set — the app is asked; any other is set, the app told.
      *  A value of the wrong type or an unknown name — nothing, a warning. */
     setFromFile(name: string, value: PxVariableValue): void {
-        const type = this.typeOf(name);
-        if (type === undefined) { this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableUnknown, name); return; }
-        if (!variableValueFits(type, value)) { this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableTypeMismatch, name, type, value); return; }
+        if (!this.isTaken(name, value)) return;
         const previous = this.valueOf(name);
         if (this.held.has(name)) {
             if (this.changeListener) { if (!deepEquals(previous, value)) this.changeListener(name, value, previous); }
@@ -415,20 +413,26 @@ export class PxVariablesRuntime {
     /** The chosen variant's value, else the declared default. */
     private fileValueOf(name: string, definition: PxVariableDefinition): unknown {
         const fromVariant = this.variant !== null ? this.variants.get(this.variant)?.get(name) : undefined;
-        return fromVariant !== undefined ? fromVariant : definition.defaultValue;
+        if (definition.type !== PxVariableType.enum) return fromVariant !== undefined ? fromVariant : definition.defaultValue;
+        // an enum holds one of its values, whatever the file says (1.57): the variant's, else the default, else its first
+        const isOwn = (value: unknown): boolean => variableDefaultFits({ ...definition, defaultValue: value });
+        if (fromVariant !== undefined && isOwn(fromVariant)) return fromVariant;
+        return isOwn(definition.defaultValue) ? definition.defaultValue : definition.values?.[0] ?? definition.defaultValue;
+    }
+
+    /** Whether the variable `name` takes `value`; when not, why is told: no such name, the wrong type, no value of the enum's. */
+    private isTaken(name: string, value: PxVariableValue): boolean {
+        const type = this.typeOf(name);
+        if (type === undefined) { this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableUnknown, name); return false; }
+        if (!variableValueFits(type, value)) { this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableTypeMismatch, name, type, value); return false; }
+        const definition = this.definitions.get(name);
+        if (!definition || variableTakes(definition, value)) return true;
+        this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableValueUnknown, name, value, (definition.values ?? []).join(', '));
+        return false;
     }
 
     private applyHostValue(name: string, value: PxVariableValue): void {
-        const type = this.typeOf(name);
-        if (type === undefined) {
-            this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableUnknown, name);
-            return;
-        }
-        if (!variableValueFits(type, value)) {
-            this.diag?.warn(PxDiagnosticKind.usage, PxDiagnosticCode.variableTypeMismatch, name, type, value);
-            return;
-        }
-        this.host.set(name, value);
+        if (this.isTaken(name, value)) this.host.set(name, value);
     }
 
     private applyVariant(name: string | null): void {

@@ -382,11 +382,13 @@ export function formulaResultTypeOf(type: PxVariableType): PxFormulaResultType {
         case PxVariableType.color:
         case PxVariableType.string:
         case PxVariableType.image:
-        case PxVariableType.path: return PxFormulaResultType.string;
+        case PxVariableType.path:
+        case PxVariableType.enum: return PxFormulaResultType.string;
     }
 }
 
-/** True when `value` fits a variable of `type`. A vector has 2 numbers (3 kept open for a later 3D vector). @public */
+/** True when `value` fits a variable of `type`. A vector has 2 numbers (3 kept open for a later 3D vector); an enum's own values:
+ *  {@link variableTakes}. @public */
 export function variableValueFits(type: PxVariableType, value: unknown): boolean {
     switch (type) {
         case PxVariableType.number: return typeof value === 'number' && Number.isFinite(value);
@@ -396,8 +398,16 @@ export function variableValueFits(type: PxVariableType, value: unknown): boolean
         case PxVariableType.color:
         case PxVariableType.string:
         case PxVariableType.image:
-        case PxVariableType.path: return typeof value === 'string';
+        case PxVariableType.path:
+        case PxVariableType.enum: return typeof value === 'string';
     }
+}
+
+/** True when the variable `definition` declares may hold `value` — it fits the type and, for an enum (1.57), is one of its `values`. An
+ *  enum that lists none takes any text, as a `string`. @public */
+export function variableTakes(definition: Pick<PxVariableDefinition, 'type' | 'values'>, value: unknown): boolean {
+    if (!variableValueFits(definition.type, value)) return false;
+    return definition.type !== PxVariableType.enum || !definition.values?.length || definition.values.some(v => v === value);
 }
 
 /** True when a `defaultValue` (or a variant's value) is animated: `{ keyframes: […] }`. @internal */
@@ -410,9 +420,9 @@ export function variableDefaultFits(definition: PxVariableDefinition): boolean {
     const value = definition.defaultValue;
     if (isAnimatedVariableValue(value)) {
         const keyframes = value['keyframes'];
-        return Array.isArray(keyframes) && keyframes.every(kf => isRecord(kf) && variableValueFits(definition.type, kf['value']));
+        return Array.isArray(keyframes) && keyframes.every(kf => isRecord(kf) && variableTakes(definition, kf['value']));
     }
-    return variableValueFits(definition.type, value);
+    return variableTakes(definition, value);
 }
 
 function isFiniteNumber(value: unknown): boolean {

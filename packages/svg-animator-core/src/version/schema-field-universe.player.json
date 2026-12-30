@@ -301,6 +301,7 @@
  "animator.definitions.variables{*}.description",
  "animator.definitions.variables{*}.tellPage",
  "animator.definitions.variables{*}.type",
+ "animator.definitions.variables{*}.values",
  "animator.flows",
  "animator.flows[].delay",
  "animator.flows[].inViewDebounce",

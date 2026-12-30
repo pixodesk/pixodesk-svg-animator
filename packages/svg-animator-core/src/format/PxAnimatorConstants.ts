@@ -2053,7 +2053,7 @@ export const OFFSET_DISTANCE_ATTR = 'offsetDistance';
 /**
  * WIRE `definitions.variables.<name>.type` — what kind of value a variable holds (docs/library/variables.md). The value grammars the format already has, under the same spellings:
  * `number` 40 · `vector` [200, 60] · `color` "#2a7fff" · `string` "Hello" · `boolean` true · `image` a URL or data URL ·
- * `numberList` [16, 16] · `path` "M0 0L…". @public
+ * `numberList` [16, 16] · `path` "M0 0L…" · `enum` "rain" — a text, one of the definition's `values` (1.57). @public
  */
 export const PxVariableType = {
     number:     'number',
@@ -2064,6 +2064,7 @@ export const PxVariableType = {
     image:      'image',
     numberList: 'numberList',
     path:       'path',
+    enum:       'enum',
 } as const;
 export type PxVariableType = typeof PxVariableType[keyof typeof PxVariableType];
 

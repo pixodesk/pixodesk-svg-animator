@@ -434,4 +434,11 @@ export enum PxDiagnosticCode {
      * @data the name
      */
     variableHeldByProp = 1706,
+
+    /**
+     * A value given for an `enum` variable (`variables.set()`, the `variables` option or prop, its page attribute, the file's own
+     * `variable.set`) is not one of its `values` (1.57) — ignored.
+     * @data the name · the value · the values it has
+     */
+    variableValueUnknown = 1707,
 }

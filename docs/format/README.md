@@ -427,8 +427,9 @@ interface SVG_JSON extends NODE {
             // named, typed values (schema 1.27) — a static value anywhere may be written
             // "=name" or "=…" instead of the value; see Variables below
             variables?: Record<string, {
-                type: 'number' | 'vector' | 'color' | 'string' | 'boolean' | 'image' | 'numberList' | 'path';
+                type: 'number' | 'vector' | 'color' | 'string' | 'boolean' | 'image' | 'numberList' | 'path' | 'enum';
                 defaultValue: unknown;     // required — the file draws without any code. Plain, or { keyframes: [...] }
+                values?: string[];         // an enum's values, in their order (1.57): ["sun", "rain"]
                 description?: string;      // for whoever reads the file
                 defaultSource?: string;    // a predefined variable it follows: "player.pointer", …
                 tellPage?: true | 'everyFrame';  // the page is told when its value changes (1.52): the attribute
@@ -1218,6 +1219,7 @@ same value.
 |---|---|
 | `type` | what kind of value it holds — see the table below |
 | `defaultValue` | required, so a file always draws without any code. Plain, or animated: `{ "keyframes": [ … ] }`, the form any animated value takes — every attribute bound to it then moves with the timeline |
+| `values` | an `enum`'s values, in their order (1.57) — texts, each once; only an `enum` has them |
 | `description` | optional; for whoever reads the file (the editor shows it) |
 | `defaultSource` | optional; a [predefined variable](#predefined-variables--player) this one follows while the page gives it no value — `"player.pointer"`. Its type must match |
 | `tellPage` | optional; the page is told its value (1.52) — the attribute `data-px-var--<name>` on the animation's element, `onVariableChange`, `player.variables.get()`: `true` at most ten times a second, the last value always; `"everyFrame"` every frame it changes. Absent: not told — [The page and its variables](../library/variables.md#the-page-and-its-variables) |
@@ -1238,6 +1240,11 @@ them in lower case. A dot is not allowed: dotted names belong to the player (`pl
 | `image` | a URL or a data URL | an `<image>`'s `href` |
 | `numberList` | `[16, 16]` | `strokeDasharray` |
 | `path` | `"M0 0L…"` | a path's `d` |
+| `enum` | `"rain"` — a text, one of its `values` | a state picked by name: the weather, a size, a mood |
+
+An **enum** (1.57) lists what it may hold: `"weather": { "type": "enum", "values": ["sun", "rain", "snow"], "defaultValue": "sun" }`.
+In a formula it is a text: `"=weather == 'rain'"`. A value it does not have is not set, and the player says so
+([PX1707](../diagnostics.md#variables)); a default it does not have reads as its first value.
 
 #### Variants — `animator.definitions.variableVariants`
 
@@ -2216,7 +2223,7 @@ the flat shape back into one.
 ### Variables in a tool of your own
 
 The grammar of [bindings](#formulas) is exported, so a tool reads, checks and rewrites
-them the way the players do. Three checks are on the main entry:
+them the way the players do. Four checks are on the main entry:
 
 <!-- px-check signature pkg=core -->
 ```typescript
@@ -2230,6 +2237,9 @@ function isVariableName(name: string): boolean;
 
 // ● True when a value fits a variable of that type — a `vector` is 2 numbers (3 are kept open for a 3D vector).
 function variableValueFits(type: PxVariableType, value: unknown): boolean;
+
+// ● True when a variable declared so may hold the value — it fits the type and, for an `enum`, is one of its `values` (1.57).
+function variableTakes(definition: Pick<PxVariableDefinition, 'type' | 'values'>, value: unknown): boolean;
 ```
 
 The rest is on `@pixodesk/svg-animator-core/engine` (○):
@@ -2566,7 +2576,7 @@ adapter. You need it only to build a player; everything else is on the main entr
 |---|---|---|
 | Wire types | `PxDocument`, `PxDocumentJson` (the shape a JSON import has; PxDocumentInput until 1.21), `toPxDocument(doc)` (○), `PxNode`, `PxSvgNode`, `PxAnimatorConfig`, `PxTimeline`, `PxActions`, `PxTriggerEvents`, `PxElementAnimation`, `PxPropertyAnimation`, `PxKeyframe`, `PxLoop`, `PxBinding`, `PxDefinitions`, `PxEffects`, `PxTransformParts`, `PxBezierPath`, `PxGlyph`, `PxGlyphFont`, `PxAnimationDefinition`, `PxScrollMomentWire`, `PxScrollLastMomentWire`, `PxHoldOnScreen`, `PxVec2`, `PxTransformValue`, `PxEasing`, `PxStepEasing` | ● the shapes in [Schema at a glance](#schema-at-a-glance) |
 | Player API types | `PxAnimationPlayerApi<TRoot>`, `PxTimelineControls`, `PxEngineAnimationPlayerApi<TRoot>` (○), `PxEngineCallbacks`, `PxPlatformAdapter` | ● platform-neutral; the web fixes `TRoot` to `Element`; `PxTimelineControls` is `player.timeline` — everything a page does to the animation. **`/engine`**: `PxEngineAnimationPlayerApi`, `PxPlatformAdapter`. `PxEngineCallbacks` is what an engine takes — the lifecycle on top of `PxDiagnosticsConfig` |
-| Variables | `PxVariableType`, `PxVariableDefinition`, `PxVariableValue`, `PxPredefinedVariable`, `PxVariablesApi`, `PxVariablesOptions`, `isBindingText(raw)`, `isVariableName(name)`, `variableValueFits(type, value)` | ● declared variables and their values (schema 1.27) — [Variables](#variables). `PxVariablesApi` is `player.variables` and the handle's `variables`; `PxVariablesOptions` the `variables` · `variant` · `cssVariables` options and props — [Variables guide](../library/variables.md); the three checks — [Variables in a tool of your own](#variables-in-a-tool-of-your-own) |
+| Variables | `PxVariableType`, `PxVariableDefinition`, `PxVariableValue`, `PxPredefinedVariable`, `PxVariablesApi`, `PxVariablesOptions`, `isBindingText(raw)`, `isVariableName(name)`, `variableValueFits(type, value)`, `variableTakes(definition, value)` | ● declared variables and their values (schema 1.27) — [Variables](#variables). `PxVariablesApi` is `player.variables` and the handle's `variables`; `PxVariablesOptions` the `variables` · `variant` · `cssVariables` options and props — [Variables guide](../library/variables.md); the four checks — [Variables in a tool of your own](#variables-in-a-tool-of-your-own) |
 | Variable engine | `PxVariablesRuntime`, `PxVariableChanges`, `applyVariablesProp(api, prev, next)`, `PxVariableBinding`, `PxVariableBindingParseResult`, `PxVariableReader`, `PxFormulaNode`, `PxFormulaNumber`, `PxFormulaVariable`, `PxFormulaNegate`, `PxFormulaBinary`, `PxFormulaConstant`, `PxFormulaCall`, `PxFormulaOperator`, `PxFormulaProblem`, `PxFormulaSpan`, `formulaTokens(text)`, `PxFormulaToken`, `PxFormulaTokenKind`, `PX_FORMULA_FUNCTIONS`, `PxFormulaFunction`, `PxFormulaParam`, `PxFormulaFunctionName`, `formulaFunctionOf(name)`, `formulaFunctionForms(fn)`, `formulaFunctionParamAt(fn, index)`, `formulaFunctionTakes(fn, count)`, `PX_RANDOM_BASE_VARIABLE`, `renameInBinding(text, from, to)`, `isVariableReadName(name)`, `isPredefinedVariableName(name)`, `collectBindingSites(root)`, `PxBindingSite` | ○ **`/engine`** · one player's values and the binding grammar — [Variables in a tool of your own](#variables-in-a-tool-of-your-own), [For player authors](../library/variables.md#for-player-authors) |
 | The page | `PX_VARIABLE_ATTR_PREFIX`, `variableValueFromText(type, text)` (○), `variableValueText(type, value)` (○), `PxTellPage`, `PxToldVariable` (○) | ● a variable and the page around the animation (1.52) — the attribute `data-px-var--<name>` and its text both ways, `tellPage`'s word; **`/engine`**: `PxToldVariable`, one entry of `runtime.toldVariables()` — [The page and its variables](../library/variables.md#the-page-and-its-variables) |
 | Variable plumbing | `resolveVariableBindings`, `PxResolveBindingsOptions`, `PX_VARIABLE_NODE_MARK`, `PX_SHOW_ONE_CHILD_POSITION_MARK`, `isShowOneChildPositionSite`, `isKeyframeSite` (○), `isPerFrameVariable`, `isTimelineSettingSite` (○), `isTimelineCurrentTimeSite`, `timelineIndexOfSite`, `drivenPlayheadMs`, `drivenSmoothingMs`, `PX_TIMELINE_FORMULA_KEYS`, `PX_FLOW_FORMULA_KEYS`, `PX_CSS_DELIVERABLE_PROPERTIES`, `PX_PREDEFINED_VARIABLES`, `PX_PREDEFINED_PREFIX`, `PX_RANDOM_BASE_DEFAULT`, `PxPredefinedDefinition`, `predefinedVariableOf`, `viewBoxCenterOf`, `nodeKeyOf`, `bindingPlaceOf`, `nodeAtPath`, `isDirectWriteSite`, `cssDeliverableKey`, `cssVarValue`, `firstKeyframeValue`, `isAnimatedVariableValue`, `isVariableValue`, `variableDefaultFits`, `bindingUsesFunctions`, `domAttributeOf`, `PX_TRANSFORM_PART_MARK`, `transformByPartOf`, `isDirectWriteTransformPartSite`, `transformPartWrapperKey`, `transformPartWrapperKeys`, `transformByPartWrapperTransform`, `TransformPart` | ▪ what the players and the editor share to write a binding's value in, deliver it as CSS, and write it straight to a rendered element — a bound `transformBy` part to its own wrapper; `bindingUsesFunctions` — whether a value calls a function or reads `pi` (1.45), which an older player cannot read; a timeline's `currentTime` (1.53) — its site, the timeline it is in, where its playhead stands and its smoothing |

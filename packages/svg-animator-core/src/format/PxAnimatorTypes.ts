@@ -1211,6 +1211,8 @@ export interface _PxVariableDefinition {
     /** The value the file gives — required, so a file always draws without any code. Plain, or animated:
      *  `{ "keyframes": […] }`, the form any value in the format takes. */
     defaultValue: unknown;
+    /** An `enum`'s values, in their order (1.57) — texts; the variable holds one of them, and only an `enum` has them. */
+    values?: Array<string>;
     /** For whoever reads the file, and the editor's panel. */
     description?: string;
     /** A predefined variable this one follows while the host gives it no value (`"player.pointer"`). */
@@ -1230,8 +1232,9 @@ export type PxTellPage = typeof PxTellPage[keyof typeof PxTellPage];
 /** @public @advanced */
 export const PxVariableDefinitionSchema = implementsInterface<_PxVariableDefinition>()(px.object({
     type: px.enum([PxVariableType.number, PxVariableType.vector, PxVariableType.color, PxVariableType.string,
-        PxVariableType.boolean, PxVariableType.image, PxVariableType.numberList, PxVariableType.path] as const),
+        PxVariableType.boolean, PxVariableType.image, PxVariableType.numberList, PxVariableType.path, PxVariableType.enum] as const),
     defaultValue: px.defined(),
+    values: px.array(px.string()).optional(),
     description: px.string().optional(),
     defaultSource: px.string().optional(),
     // no stated default: absent is "not told", which is neither `true` nor the word
@@ -2944,6 +2947,20 @@ function withDefaultsWrittenIn(doc: PxDocument, sites: ReadonlyArray<PxBindingSi
     });
 }
 
+/** Why a default or a variant's value does not fit — an enum's names what it takes. */
+function misfitText(definition: PxVariableDefinition): string {
+    return 'does not fit the type "' + definition.type + '"' + (definition.type === PxVariableType.enum ? ' — it is one of: ' + (definition.values ?? []).join(', ') : '');
+}
+
+/** What is wrong with a definition's `values` (1.57): an enum has at least one, each once; no other type has any. */
+function variableValuesProblem(definition: PxVariableDefinition): string | undefined {
+    const values = definition.values;
+    if (definition.type !== PxVariableType.enum) return values !== undefined ? 'only a variable of the type "enum" has values' : undefined;
+    if (!values?.length) return 'an enum lists its values — ["sun", "rain"]';
+    const twice = values.find((v, i) => values.indexOf(v) !== i);
+    return twice !== undefined ? '"' + twice + '" is there twice' : undefined;
+}
+
 /**
  * The variables' own problems (schema 1.27): a declaration's name, default and `defaultSource`; a variant's entries;
  * every binding — does it parse, does each name it reads exist, does each operator of a formula get the kind of value
@@ -2968,8 +2985,10 @@ function collectVariableProblems(root: PxNode, defs: PxDefinitions | undefined, 
         if (clash !== undefined) {
             reportValidationError(ctx, path, PxValidationFindingKind.invalidValue, '"' + name + '" differs from "' + clash + '" only in letter case');
         } else firstOfKey.set(variableNameKey(name), name);
+        const valuesProblem = variableValuesProblem(definition);
+        if (valuesProblem !== undefined) reportValidationError(ctx, [...path, 'values'], PxValidationFindingKind.invalidValue, valuesProblem);
         if (!variableDefaultFits(definition)) {
-            reportValidationError(ctx, [...path, 'defaultValue'], PxValidationFindingKind.typeMismatch, 'does not fit the type "' + definition.type + '"');
+            reportValidationError(ctx, [...path, 'defaultValue'], PxValidationFindingKind.typeMismatch, misfitText(definition));
         }
         if (definition.defaultSource !== undefined) {
             const source = predefinedVariableOf(definition.defaultSource);
@@ -2990,7 +3009,7 @@ function collectVariableProblems(root: PxNode, defs: PxDefinitions | undefined, 
             if (!definition) {
                 reportValidationError(ctx, path, PxValidationFindingKind.missingReference, '"' + name + '" names no entry in animator.definitions.variables');
             } else if (!variableDefaultFits({ ...definition, defaultValue: value })) {
-                reportValidationError(ctx, path, PxValidationFindingKind.typeMismatch, 'does not fit the type "' + definition.type + '"');
+                reportValidationError(ctx, path, PxValidationFindingKind.typeMismatch, misfitText(definition));
             }
         }
     }

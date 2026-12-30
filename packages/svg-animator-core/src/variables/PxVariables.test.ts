@@ -743,3 +743,60 @@ describe('1.52 — the page and its variables', () => {
         expect(rt.api.get('lit')).toBeCloseTo(0.5, 9);
     });
 });
+
+// 1.57 (2026-12-30): a text that is one of the definition's `values`
+describe('an enum variable', () => {
+    const doc = (weather: object, more: object = {}, text = "=weather == 'rain' ? 1 : 0") => untyped<PxDocument>({
+        type: 'svg', viewBox: '0 0 10 10',
+        animator: { version: '1.57.0', definitions: { variables: { weather: { type: 'enum', values: ['sun', 'rain', 'snow'], defaultValue: 'sun', ...weather } }, ...more } },
+        children: [{ type: 'circle', r: 1, opacity: text }],
+    });
+    const runtime = (document: PxDocument, options?: object): { rt: PxVariablesRuntime; codes: Array<PxDiagnosticCode> } => {
+        const codes: Array<PxDiagnosticCode> = [];
+        const rt = new PxVariablesRuntime(document, options, createDiagnostics({ onWarning: d => codes.push(d.code) }, '[test]'));
+        return { rt, codes };
+    };
+    const findings = (document: PxDocument): Array<string> => validateDocument(document).findings.map(f => f.path.slice(4).join('.') + ': ' + f.reason);
+
+    it('takes one of its values — from the options, code, the page and the file; any other is told and left', () => {
+        const { rt, codes } = runtime(doc({}), { variables: { weather: 'snow' } });
+        expect(rt.api.get('weather')).toBe('snow');
+        rt.api.set('weather', 'rain');
+        expect(rt.api.get('weather')).toBe('rain');
+        rt.applyHostTexts({ weather: ' sun ' });
+        expect(rt.api.get('weather')).toBe('sun');
+        expect(codes).toEqual([]);
+        rt.api.set('weather', 'rian');
+        rt.applyHostTexts({ weather: 'fog' });
+        rt.setFromFile('weather', 'hail');
+        rt.api.set('weather', 3);
+        expect(rt.api.get('weather')).toBe('sun');
+        expect(codes).toEqual([PxDiagnosticCode.variableValueUnknown, PxDiagnosticCode.variableValueUnknown, PxDiagnosticCode.variableValueUnknown, PxDiagnosticCode.variableTypeMismatch]);
+    });
+
+    it('a default it does not have reads as its first value; a variant\'s — as the default; both are found', () => {
+        const wrongDefault = doc({ defaultValue: 'fog' });
+        expect(runtime(wrongDefault).rt.api.get('weather')).toBe('sun');
+        expect(findings(wrongDefault)).toEqual(['weather.defaultValue: does not fit the type "enum" — it is one of: sun, rain, snow']);
+        const wrongVariant = doc({ defaultValue: 'rain' }, { variableVariants: { north: { weather: 'fog' }, alps: { weather: 'snow' } } });
+        expect(runtime(wrongVariant, { variant: 'north' }).rt.api.get('weather')).toBe('rain');
+        expect(runtime(wrongVariant, { variant: 'alps' }).rt.api.get('weather')).toBe('snow');
+        expect(findings(wrongVariant)).toEqual(['north.weather: does not fit the type "enum" — it is one of: sun, rain, snow']);
+    });
+
+    it('its `values`: at least one, each once, and only an enum has them; with none it takes any text', () => {
+        expect(findings(doc({}))).toEqual([]);
+        expect(findings(doc({ values: undefined }))).toEqual(['weather.values: an enum lists its values — ["sun", "rain"]']);
+        expect(findings(doc({ values: ['sun', 'rain', 'sun'] }))).toEqual(['weather.values: "sun" is there twice']);
+        expect(findings(doc({ type: 'string' }))).toEqual(['weather.values: only a variable of the type "enum" has values']);
+        const { rt, codes } = runtime(doc({ values: undefined }));
+        rt.api.set('weather', 'fog');
+        expect([rt.api.get('weather'), codes]).toEqual(['fog', []]);
+    });
+
+    it('in a formula it is a text; the page is told it as it is', () => {
+        expect(formulaResultTypeOf(PxVariableType.enum)).toBe(PxFormulaResultType.string);
+        expect(variableValueText(PxVariableType.enum, 'rain')).toBe('rain');
+        expect(findings(doc({}, {}, '=weather + 1')).length).toBe(1);
+    });
+});

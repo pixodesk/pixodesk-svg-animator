@@ -662,7 +662,28 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // every 1.55 file reads the same; a step that plays a flow cannot be said in 1.55 — refused
         down: (doc) => { refuseStepsThatPlayAFlow(doc); },
     },
+    {
+        from: '1.56',
+        to: '1.57',
+        code: PxSchemaChangeCode.enumVariables,
+        kind: PxWireStepKind.additive,
+        // every 1.56 file reads the same; an enum is written as a string — it draws the same
+        down: downEnumVariables,
+    },
 ];
+
+/** 1.56 ← 1.57: an enum variable is a `string` with the same default; its `values` go. */
+function downEnumVariables(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    const definitions = isWireObject(animator) ? animator['definitions'] : undefined;
+    const variables = isWireObject(definitions) ? definitions['variables'] : undefined;
+    if (!isWireObject(variables)) return;
+    for (const definition of Object.values(variables)) {
+        if (!isWireObject(definition) || definition['type'] !== 'enum') continue;
+        definition['type'] = 'string';
+        delete definition['values'];
+    }
+}
 
 /** 1.54 ← 1.55: an entry that is a way out of a stream's Entry has no 1.54 word. */
 function refuseWaysOutOfEntry(doc: Record<string, unknown>): void {

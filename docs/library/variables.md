@@ -470,9 +470,10 @@ have none), read by the variable's type:
 | boolean | `"true"` · `"false"` | the same |
 | vector · numberList | numbers by spaces or commas — `"12 40"` | a vector as `"12 40"`; a number list is not written |
 | color · string | the text as it is | the same |
+| enum | one of its values | the same |
 | image · path | the text as it is | not written — too long |
 
-An unknown name, or a text that does not fit, is told (PX1701, PX1703) and skipped. Read once; later, use
+An unknown name, or a text that does not fit, is told (PX1701, PX1703; a value an enum does not have — PX1707) and skipped. Read once; later, use
 `player.variables.set()`.
 
 **The file tells the page** — a variable declared with `"tellPage": true` (or `"everyFrame"`):

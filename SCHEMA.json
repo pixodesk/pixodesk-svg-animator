@@ -3643,10 +3643,17 @@
                   "boolean",
                   "image",
                   "numberList",
-                  "path"
+                  "path",
+                  "enum"
                 ]
               },
               "defaultValue": {},
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
               "description": {
                 "type": "string"
               },

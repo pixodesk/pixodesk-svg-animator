@@ -58,7 +58,7 @@ export { PxVariableDefinitionSchema, PxTellPage } from './format/PxAnimatorTypes
 export type { PxVariableDefinition } from './format/PxAnimatorTypes';
 export { isBindingText, isVariableName } from './variables/PxFormula';
 export type { PxVariableValue } from './variables/PxFormula';
-export { PxPredefinedVariable, variableValueFits } from './variables/PxVariableBindings';
+export { PxPredefinedVariable, variableTakes, variableValueFits } from './variables/PxVariableBindings';
 export type { PxVariablesApi, PxVariablesOptions } from './variables/PxVariablesRuntime';
 export { PX_VARIABLE_ATTR_PREFIX, variableValueFromText, variableValueText } from './variables/PxVariablePage';
 

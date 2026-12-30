@@ -125,4 +125,5 @@ A code is permanent: numbers are never reused, and a retired one stays listed.
 | <a id="px1704"></a>**1704** | The `variant` the host asked for is not in the document's `definitions.variableVariants` — the defaults are used. | the variant name |
 | <a id="px1705"></a>**1705** | A formula gives no value while the player runs — an operand of the wrong kind, a division by zero, an index out of range; its place reads as if it were not written. Told once per place for the player's life, never per frame (1.48). | the formula's text |
 | <a id="px1706"></a>**1706** | The file's own `variable.set` (1.49) set a variable a component's `variables` prop holds, and the app passes no `onVariableChange` — the prop's value stays, so the picture's own control does nothing. Told once per variable. | the name |
+| <a id="px1707"></a>**1707** | A value given for an `enum` variable (`variables.set()`, the `variables` option or prop, its page attribute, the file's own `variable.set`) is not one of its `values` (1.57) — ignored. | the name · the value · the values it has |
 

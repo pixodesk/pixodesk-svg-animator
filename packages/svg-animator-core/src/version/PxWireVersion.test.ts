@@ -1378,3 +1378,19 @@ describe('1.55 and 1.56 (2026-12-29) — ways out of a stream\'s Entry; a step t
         expect(downgradeWireDocument(at('1.56.0', { flow: 'Intro' }, {}), { a: 1, b: 55, c: 0 }).ok).toBe(false);
     });
 });
+
+describe('1.57 (2026-12-30) — an enum variable', () => {
+    const at = (version: string, weather: object) => ({ type: 'svg', animator: { version, definitions: { variables: { weather, size: { type: 'number', defaultValue: 1 } } } }, children: [] });
+    const ENUM = { type: 'enum', values: ['sun', 'rain'], defaultValue: 'rain' };
+
+    it('up: nothing to convert; it validates', () => {
+        expect(convertWireDocument(at('1.56.0', { type: 'string', defaultValue: 'rain' })).applied).toEqual([]);
+        expect(validateDocument(at('1.57.0', ENUM)).findings).toEqual([]);
+    });
+
+    it('down: a string with the same default, its values gone; other variables as they are', () => {
+        const back = downgradeWireDocument(at('1.57.0', ENUM), { a: 1, b: 56, c: 0 });
+        expect(back.ok).toBe(true);
+        if (back.ok) expect(rawAnimator(back.doc)['definitions']).toEqual({ variables: { weather: { type: 'string', defaultValue: 'rain' }, size: { type: 'number', defaultValue: 1 } } });
+    });
+});

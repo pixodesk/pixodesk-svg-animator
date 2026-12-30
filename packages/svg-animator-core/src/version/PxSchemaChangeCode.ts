@@ -495,6 +495,10 @@ export enum PxSchemaChangeCode {
      * 1.55 → 1.56 (2026-12-29): a flow step may play a flow — `{ "name": "intro", "flow": "Intro" }` in place of a timeline. Every stream of that flow leaves its Entry as the step starts, its own connectors work while the step is on, and it is back at its Entry once the step is left. The step has finished when every stream of the flow has. The flow the step is in has the playback: it starts, stops and pauses both, and the played flow's own settings and playback actions are not read. A flow does not play itself, straight or through another, and is not played by two streams at one time. Up from 1.55: nothing to convert. Down to 1.55: refused when a step has a `flow`.
      */
     stepPlaysFlow = 55,
+    /**
+     * 1.56 → 1.57 (2026-12-30): a variable may be an enum — `"weather": { "type": "enum", "values": ["sun", "rain"], "defaultValue": "sun" }`: a text that is one of its `values`. In a formula it is a text (`=weather == 'rain'`). A value it does not have is not set (a warning); a default or a variant's value it does not have reads as the default, else its first value. Up from 1.56: nothing to convert. Down to 1.56: a `string` with the same default, its `values` dropped — the file draws the same.
+     */
+    enumVariables = 56,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */
