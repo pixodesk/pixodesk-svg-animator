@@ -119,12 +119,13 @@ export function createRnPlayer(o: PxRnPlayerOptions): PxRnPlayer {
     };
 
     // ── what is drawn ──
-    /** The step a player begins at: the one the `flowSteps` prop holds, else the Entry step. */
+    /** The step a player begins at: the one the `flowSteps` prop holds, else the stream's Entry (1.55), else the step it starts at. */
     const firstStep = (): number => {
         const steps = compiled.plan?.units[0].steps ?? [];
         const keys = (held ?? []).map(ref => flowStepKey(ref.flow, ref.step));
         const at = steps.findIndex(s => keys.includes(s.id));
-        return at >= 0 ? at : Math.max(0, steps.findIndex(s => s.initial));
+        const entry = steps.findIndex(s => s.isEntry === true);
+        return at >= 0 ? at : entry >= 0 ? entry : Math.max(0, steps.findIndex(s => s.initial));
     };
     let content = contentAt(firstStep());
     let onScreen: PxRnContent | null = null;

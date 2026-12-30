@@ -16,6 +16,7 @@
 // | `timeline` other reads and seeks | the FIRST unit (in run order) — its current step's playback |
 // | `getTimeline(name?)` | the unit that plays that timeline (no name: the timeline with no name — 1.36, no `default` word) |
 // | `flow` · `getFlow(name?)` (1.54) | buttons — the flow's one playback; `goTo` — the stream that holds the step; `getStream(name)` — one stream's moves; `next` … — its only one |
+// | a flow that a step plays (1.56) | its streams are units too, bound at once and asleep until the step plays (core `PxPlayedFlows`) |
 // | playback events | the first unit's only; every unit tells `onFlowStepChange` |
 // | `effects.showIn` (1.31) | `PxShowInWeb`: applied at bind and on every change of step, in any unit |
 // | the player's own entries (`variable.set`, `timeline.playSegment`) | `wirePlayerActions` — once per build, wired BEFORE the units' triggers (2026-12-21) |
@@ -28,7 +29,7 @@ import { PX_DEFAULT_TIMELINE, PxDiagnosticCode, PxDiagnosticKind, getAnimatorCon
 import {
     attributeOwnersOf, stepsOfWindowSource, duplicateFlowStepIds, flowStepReferenceIssues, flowWindowDocumentOf, forwardPlaybackControls, planUnits, PxFlowLegKind, PxPlaybackWrite, shouldBlendFinish, showInTargetsOf, showNowOf, stepDocumentOf, switchStepsOf, unknownRunNames, type PxAttributeClaim, type PxFlowSwitch, type PxFlowWindowRequest, type PxFlowWindowSource, type PxRunLists, type PxShowNow, type PxUnitPlan, type PxWindowSource,
 } from '@pixodesk/svg-animator-core/engine';
-import { createFlowHandles, createUnitSwitch, describeFlowStepKey, drivenPlayheadMs, flowPlaybacksOf, flowStepInfoOf, materialKey, playedFlowOf, timelinesOf, wireUnits, type PxFlowsAtWork, type PxPlaySegmentRequest, type PxTimelineInfo, type PxUnitAtWork } from '@pixodesk/svg-animator-core/internal';
+import { createFlowHandles, createUnitSwitch, describeFlowStepKey, drivenPlayheadMs, flowPlaybacksOf, flowStepInfoOf, materialKey, playedFlowOf, timelinesOf, wireUnits, PxStreamPresence, type PxFlowsAtWork, type PxStreamAtWork, type PxPlaySegmentRequest, type PxTimelineInfo, type PxUnitAtWork } from '@pixodesk/svg-animator-core/internal';
 import type { PxFlowHolder } from '@pixodesk/svg-animator-core/internal';
 import { createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import type { PxPlayerCallbacks } from '../shared/PxAnimatorCallbacks';
@@ -264,7 +265,8 @@ function bindUnit(
     const unit = plan.units[unitIndex];
     // the finish, the stop and the change of step are the unit's to tell — a leg tells its own to the switch
     const { onPlaybackFinish: _finish, onFlowStepChange: _change, conditionSources, ...stepCallbacks } = callbacks ?? {};
-    const steps = switchStepsOf(unit, plan, getAnimatorConfig(doc)?.flatActions ?? []);
+    const config = getAnimatorConfig(doc);
+    const steps = switchStepsOf(unit, plan, config?.flatActions ?? [], config?.flatConditions ?? []);
     // a step's document — pure, so built once each; a finish that blends holds its end (the switch makes the jump)
     const stepDocs = new Map<number, PxDocument>();
     const restDocs = new Map<number, PxDocument>();
@@ -331,7 +333,7 @@ function bindUnits(
     // what holds while unit `i` shows `steps` and the others play what they play now — read when a window is built
     let units: Array<PxUnitAtWork<PxBoundPlayerApi>> = [];
     const showWith = (i: number) => (steps: ReadonlyArray<string>): PxShowNow =>
-        showNowOf(plan, plan.units.map((_, j) => j === i ? steps : units[j]?.flowSwitch.playing() ?? []));
+        showNowOf(plan, plan.units.map((_, j) => j === i ? steps : units[j]?.shownSteps() ?? []));
     units = plan.units.map((_, i) => bindUnit(doc, plan, i, claims, binder, i === 0 ? callbacks : secondaryCallbacks(callbacks), followed,
         () => showIn?.update(), showWith(i)));
     const first = units[0];
@@ -343,7 +345,7 @@ function bindUnits(
     });
     // `show` (1.31; pointers 1.35): shown while a pointer holds — the steps on screen, the material they play
     showIn = createShowInWeb(doc, () => first?.flowSwitch.currentPlayer().getRootElement() ?? lastRoot(),
-        () => showNowOf(plan, units.map(u => u.flowSwitch.playing())), hider);
+        () => showNowOf(plan, units.map(u => u.shownSteps())), hider);
     const reads = first?.flowSwitch.timeline ?? forwardPlaybackControls(() => undefined, () => {});
     const all = playbacks.map(p => p.playback.controls(reads));
     const each = (run: (t: PxTimelineControls) => void) => (): void => { for (const t of all) run(t); };
@@ -359,7 +361,10 @@ function bindUnits(
         "setSpeed": (speed) => { for (const t of all) t.setSpeed(speed); },
     };
 
-    const streams = plan.units.map((unit, i) => ({ unit, bound: units[i] })).filter(x => x.unit.flow !== undefined);
+    const flowUnits = plan.units.map((unit, i) => ({ unit, bound: units[i] })).filter(x => x.unit.flow !== undefined);
+    // the flow that plays; apart: those its steps play (1.56)
+    const streams = flowUnits.filter(x => !x.unit.within), played = flowUnits.filter(x => x.unit.within);
+    const atWork = ({ unit, bound }: typeof flowUnits[number]): PxStreamAtWork => ({ name: unit.stream ?? '', timeline: bound.flowSwitch.timeline, controls: bound.flowSwitch.controls });
     const indexOf = (name: string): number => plan.timelines.findIndex(t => t.name === name);
     const unitPlaying = (name: string): PxUnitAtWork<PxBoundPlayerApi> | undefined => {
         const at = indexOf(name);
@@ -371,7 +376,8 @@ function bindUnits(
         timeline,
         ...(flowControls ? { buttons: flowControls } : {}),
         flow: streams[0]?.unit.flow,
-        streams: streams.map(({ unit, bound }) => ({ name: unit.stream ?? '', timeline: bound.flowSwitch.timeline, controls: bound.flowSwitch.controls })),
+        streams: streams.map(atWork),
+        played: () => played.filter(x => x.bound.presence() !== PxStreamPresence.asleep).map(x => ({ flow: x.unit.flow ?? '', stream: atWork(x) })),
         timelineControls: (name) => unitPlaying(name)?.flowSwitch.timeline,
         ownSwitch: (name) => {
             const at = indexOf(name);

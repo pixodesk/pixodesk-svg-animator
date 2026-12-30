@@ -890,6 +890,7 @@ transition is the motion from one picture to the other. `playSegment` on a point
 | `name` | what entries of `actions` (`with.step`, `when.flowStep`), `effects.show` and the page call it — unique in the WHOLE flow, whatever stream it is in: a later step with a name already used there is ignored, with a warning ([PX1115](../diagnostics.md#what-the-document-says)). From outside its flow it is a pointer, `{ "flow": "button", "step": "intro" }` |
 | `timeline` | the timeline it plays, by its `name`. None: the timeline with no name (1.36 — no word stands for it) |
 | `segment` | the segment of that timeline it plays. None: the whole timeline, its own `inTime` – `outTime` |
+| `flow` | instead of a timeline: the flow it plays, by its `name` (1.56) — [A step that plays a flow](#a-step-that-plays-a-flow) |
 
 How a step is entered or left is not a step's key: it is the change's `transition`
 ([Transitions between steps](#transitions-between-steps)); an entrance or an exit is a step of its own. Where a stream
@@ -911,7 +912,7 @@ each other: a fish swims and jumps, and the sea around it rolls on.
 | Field | Means |
 |---|---|
 | `name` | what an action's `with.stream` and the page (`player.getFlow(f).getStream(name)`) call it — unique in its flow. A stream with no name is not read |
-| `initialStep` | the step it starts at, by its `name`. None: its first step (a flow's until 1.54, `initialFlowStep` until 1.35) |
+| `initialStep` | the step it starts at, by its `name`. None: its first step — or, when `actions` has ways out of its Entry, only those lead to a step ([Leaving Entry](#leaving-entry--whenentry)) (a flow's until 1.54, `initialFlowStep` until 1.35) |
 | `steps` | its steps, in order — `next` / `previous` follow it |
 
 ```json
@@ -948,6 +949,47 @@ A stream that must wait while the others play stands at a **resting step** — a
 bell in the corner whose first step is `still`, and a `flow.goTo` its step `ring`.
 
 The wire types are `PxFlow` and `PxStream`, their schemas `PxFlowSchema` and `PxStreamSchema`.
+
+### A step that plays a flow
+
+A step plays a timeline — or, with `flow`, another flow of the file (1.56). A slide show is a stream whose steps are its
+slides, each slide a flow with its own streams, steps and entries:
+
+```json
+"flows": [
+  { "name": "show", "streams": [ { "name": "slides", "steps": [
+    { "name": "intro", "flow": "intro" },
+    { "name": "chart", "flow": "chart" } ] } ] },
+  { "name": "intro", "streams": [
+    { "name": "title", "steps": [ { "name": "comes in", "timeline": "title" } ] },
+    { "name": "sun",   "steps": [ { "name": "rises", "timeline": "sun" } ] } ] },
+  { "name": "chart", "streams": [
+    { "name": "bars", "steps": [ { "name": "grow", "timeline": "bars" }, { "name": "glow", "timeline": "glow" } ] } ] }
+],
+"actions": [
+  { "name": "flow.start", "triggers": [ { "event": "load" } ] },
+  { "name": "flow.next", "with": { "flow": "show" }, "triggers": [ { "event": "flowStep.finished" } ] },
+  { "name": "flow.goTo", "with": { "flow": "chart", "step": "glow" }, "triggers": [ { "event": "click" } ],
+    "when": { "flowStep": { "flow": "chart", "step": "grow" } } }
+]
+```
+
+Read cold: the title comes in while the sun rises; when both have finished, the chart's bars grow; a click makes them glow.
+
+<!-- px-check off how a played flow follows its step, prose -->
+| The step | The flow it plays |
+|---|---|
+| starts, or a change's blend into it begins | starts with it: every stream leaves its Entry, together |
+| plays | plays; its own entries of `actions` are heard, and its steps can be shown with `effects.show` and moved from the page — `player.getFlow('chart').goTo('glow')` |
+| is left | plays on while the change's window lasts, then every stream is back at its Entry and nothing of it shows; played again, it starts anew |
+| has finished — its `flowStep.finished` entries are read | when every stream of the flow has finished. An endless step, or a stream that waits at Entry: never — an event leads out of the step then |
+
+The playback is the outer flow's: its `delay`, a start, a stop, a pause and its gate hold for everything inside. The played
+flow's own six settings are not read, and an entry — or a call — that starts, stops or pauses it does nothing
+([PX1508](../diagnostics.md#the-props-a-component-was-given)). A flow may be nested as deep as you like, but it does not
+play itself, straight or through another. More than one step of a stream may play it, but not the steps of two streams that are on
+at the same time. Two slides may move one attribute, or play one timeline — they are never on at the same time.
+A file that does not say `playByDefault` plays the first flow that no step plays.
 
 ### A step's start and its end — `flowStep.started` and `flowStep.finished`
 
@@ -1004,7 +1046,7 @@ step or the page plays it.
 | The file | Plays |
 |---|---|
 | `"playByDefault": "storm"` | the flow `storm` — a chosen flow with no step plays nothing |
-| no `playByDefault`, or one that names no flow of the file (`referenceNotFound`) | the first flow with a step |
+| no `playByDefault`, or one that names no flow of the file (`referenceNotFound`) | the first flow with a step — before those that a step of another flow plays (1.56) |
 | flows, but not one step in them | nothing — a timeline no step plays does not play |
 | no flow at all | the first timeline, whole — started, as anything else, by an entry of `actions` |
 
@@ -1111,7 +1153,7 @@ ends is shown at its end without playing, one that repeats plays. The prop's typ
 `PxFlowStepRef`), the handles' `PxFlowHandle` and `PxStreamHandle` (the moves `PxFlowControls`, their options
 `PxFlowMoveOptions`), the wire
 types `PxTimelineSegment`, `PxFlow`, `PxStream`, `PxFlowStep`, `PxStepTransition`; the action names `PxFlowAction` and `PxTimelineAction` (`timeline.playSegment`), and the schemas
-of the pointers and the new action's arguments, `PxFlowStepRefSchema`, `PxTimelineSegmentRefSchema` and
+of the pointers and the new action's arguments, `PxFlowStepRefSchema`, `PxFlowEntryRefSchema`, `PxTimelineSegmentRefSchema` and
 `PxPlaySegmentActionArgsSchema`.
 Every move takes a `transition` — how the step left hands over to the step entered, as an entry's `with.transition`:
 `player.getFlow('button').goTo('success', { transition: { starts: 'whenPreviousStepEnds', duration: 300 } })`,
@@ -1274,7 +1316,39 @@ The web player, React and Vue read it, and so does a pre-rendered SVG + JS file,
 | `when` field | The entry acts only… |
 |---|---|
 | `flowStep` | while a flow is at this step — a pointer `{ flow, step }` |
+| `entry` | while a stream is at its Entry — a pointer `{ flow, stream }`, in place of `flowStep` (1.55, [below](#leaving-entry--whenentry)) |
 | `condition` | while this formula on variables is true — `"=unlocked"`, `"=progress >= 1"` |
+
+### Leaving Entry — `when.entry`
+
+**Entry** is where a stream stands before its first step. By itself it is left at once, to the step `initialStep` names, or the
+first. With `when.entry` a stream has several ways out of it (1.55), each an entry of `actions` with its own condition or
+trigger:
+
+```json
+"flows": [ { "name": "door", "streams": [ { "name": "leaf", "initialStep": "closed", "steps": [
+  { "name": "closed", "timeline": "rest" }, { "name": "open", "timeline": "open" }, { "name": "locked", "timeline": "shake" } ] } ] } ],
+"actions": [
+  { "name": "flow.start", "triggers": [ { "event": "load" } ] },
+  { "name": "flow.goTo", "with": { "flow": "door", "step": "locked" }, "when": { "entry": { "flow": "door" }, "condition": "=isLocked" } },
+  { "name": "flow.goTo", "with": { "flow": "door", "step": "open" },   "when": { "entry": { "flow": "door" }, "condition": "=!isNight" } }
+]
+```
+
+Read cold: as the flow starts, a locked door shakes; else by day it opens; else it stands closed.
+
+`entry` is a pointer, `{ flow, stream }` (`PxFlowEntryRef`) — the stream may be left out in a flow with one. As the stream starts:
+
+1. its ways out with a condition and no trigger are tried in the order of `actions`; the first that holds is taken;
+2. none holds — the step `initialStep` names;
+3. no `initialStep` — the stream **waits at Entry**, drawn as the flow's `whenIdle` says, until one of the conditions turns true, or
+   the trigger of a way out comes: `"triggers": [ { "event": "click" } ]` beside `when.entry` is heard only there.
+
+Without a way out nothing changes: a stream starts at `initialStep`, or its first step. A `flow.stop` brings the streams back to
+Entry, and so does `flow.nextOrEntry` on a stream's last step; the next start, and that move, leave it by the same rule. While a
+stream waits there the flow **plays** — a pause, a stop and the gate work as at any step — and `player.getFlow('door').get()` is
+`undefined`. An entry with no `flowStep` — "at any step" — is not heard at Entry. The transition of a way out blends from the
+picture drawn at Entry.
 
 ### What runs — the page's lists
 
@@ -1319,7 +1393,7 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | `kind` | When | What the player does |
 |---|---|---|
 | `idDuplicate` | two timelines (also two with no name), two flows, two streams of one flow, or two segments of one timeline share a name | the first wins |
-| `referenceNotFound` | a `timeline`, `segment`, `initialStep`, `flow`, `stream` or step names nothing — on a step, a stream, an entry's `with` or `when`, a `byTimeline` entry or `playByDefault` | it is not read — a `playByDefault` that names nothing reads as not written |
+| `referenceNotFound` | a `timeline`, `segment`, `initialStep`, `flow`, `stream`, `entry` or step names nothing — on a step, a stream, an entry's `with` or `when`, a `byTimeline` entry or `playByDefault` | it is not read — a `playByDefault` that names nothing reads as not written |
 | `timelineShared` | steps of two streams are on one timeline | the first stream keeps it |
 | `partOfScrollTimeline` | a step that plays a segment of a scroll timeline | not read |
 | `flowUnnamed` | a flow with no name | its streams are not read |
@@ -1332,6 +1406,10 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | `stepOnDrivenTimeline` | a step on a timeline its `currentTime` moves (1.53) — beside other steps of its stream, or on a segment of it | not read — the variables move it, nothing ends it. The whole of it may be its stream's one step (1.54) |
 | `clockKeyNotRead` | a key of the clock (`playbackSpeed`, `iterations`, `whenFinished`, …) on a timeline its `currentTime` moves (1.53) | not read |
 | `iterationsNotWhole` | a timeline's or a segment's `iterations` that end inside a pass — `1.5` | rounded up: `2` |
+| `flowPlaysItself` | a step plays the flow it is in, straight or through other flows (1.56) | the step is not read |
+| `flowPlayedTwice` | steps of two streams that can be on at the same time play one flow (1.56) | the first stream's do; the other steps are not read |
+| `stepPlaysTwoThings` | a step names a `flow` and a `timeline` or `segment` (1.56) | it plays the flow |
+| `streamCannotBePlayed` | in a flow that a step plays: a stream on a scroll timeline, or on one its `currentTime` moves (1.56) | it does not play there — scrolling and variables follow no step |
 
 ### Accepted limits
 
@@ -1347,8 +1425,9 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | An entry applies at every step | `when.flowStep` — [Only at one step](#only-at-one-step--whenflowstep) |
 | `getState()` naming the step | the stream's `get()` beside it |
 | `timelineOptions` changing one segment | `timelineOptions` patches the file's first timeline only; segments are the file's |
+| A change into or out of a step that plays a flow does not mix values — what the flow moves switches as the change's window begins or ends | an element shown in steps still fades; or fade the slide's own first and last step |
 | Exports other than the players — SVG + CSS with no script, Lottie, video | one timeline, whole |
-| React Native | one stream — the first of the flow that plays ([PX1605](../diagnostics.md#react-native)); its steps change with a cut (the blend of a `transition` is not played, nor a `jumpTransition`); no play requests (`playFlow` and `playTimelines` warn, `getTimeline()` gives `undefined`) |
+| React Native | one stream — the first of the flow that plays ([PX1605](../diagnostics.md#react-native)); a step that plays a flow shows nothing of it and is over at once; its steps change with a cut (the blend of a `transition` is not played, nor a `jumpTransition`); no play requests (`playFlow` and `playTimelines` warn, `getTimeline()` gives `undefined`) |
 
 ## Overriding from a player
 

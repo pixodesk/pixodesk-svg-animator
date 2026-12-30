@@ -439,7 +439,7 @@ same event as `flow.pause`, or on its counterpart, collides, and so does `flow.s
 [the codes page](../diagnostics.md#what-the-document-says). See
 [Which events each action may name](./playback-and-triggers.md#which-events-each-action-may-name).
 
-**A flow action — or a `goTo()` call — does nothing.** Check five things:
+**A flow action — or a `goTo()` call — does nothing.** Check six things:
 
 - **The names.** A move names its flow — `"with": { "flow": "menu" }`: there is no default flow (1.35) — and the step
   must be one of that flow's ([PX1114](../diagnostics.md#what-the-document-says)).
@@ -448,7 +448,10 @@ same event as `flow.pause`, or on its counterpart, collides, and so does `flow.s
   ([PX1511](../diagnostics.md#the-props-a-component-was-given); in a file, `streamNotNamed`). A `goTo` needs none: a step's name is unique in the flow.
 - **The flow plays.** A flow's handle steers the flow that **plays** — on another one, or on one the `flow` prop
   replaced, it does nothing and warns ([PX1508](../diagnostics.md#the-props-a-component-was-given));
-  `player.playFlow('menu')` plays it.
+  `player.playFlow('menu')` plays it. A flow that a step plays (1.56) can be moved while that step is on; it is started,
+  stopped and paused by the flow the step is in.
+- **Entry.** A stream that waits at its Entry (1.55) is moved by its ways out only — an entry with no `when.flowStep`, "at any
+  step", is not heard there ([Leaving Entry](./playback-and-triggers.md#leaving-entry--whenentry)).
 - **The end.** `flow.next` on the last step does nothing since 1.30 — `flow.nextOrEntry` goes round.
 - **The `flowSteps` prop.** While it holds a stream's step, the file's entries for that stream rest.
 

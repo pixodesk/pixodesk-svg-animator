@@ -36,7 +36,7 @@ export { carryPrep } from './format/PxAnimatorConstants';
 export { resolveAnimatorTimeline } from './format/PxAnimatorConstants';
 export { actionTargetOf, type PxActionTarget } from './format/PxAnimatorConstants';
 // a step's KEY inside the player, material by name (1.35)
-export { flowStepKey, flowStepOfKey, describeFlowStepKey, materialKey, flowStepKeysOf, flowStepKeyOfRef, flowStepRefsOf, timelineByName, segmentByName, playedFlowOf, lonePlayedTimelineOf, writesFlow, streamsOfFlow, streamKey, flowSettingsOf, flowsWithSettings, ownFlowOf, PX_FLOW_SETTING_KEYS } from './format/PxAnimatorConstants';
+export { flowStepKey, flowStepOfKey, describeFlowStepKey, flowEntryKey, flowEntryOfKey, flowEntryKeyOfRef, flowsPlayedIn, isFlowPlayedAround, materialKey, flowStepKeysOf, flowStepKeyOfRef, flowStepRefsOf, timelineByName, segmentByName, playedFlowOf, lonePlayedTimelineOf, writesFlow, streamsOfFlow, streamKey, flowSettingsOf, flowsWithSettings, ownFlowOf, PX_FLOW_SETTING_KEYS } from './format/PxAnimatorConstants';
 export { timelinesOf, drivenPlayheadMs, drivenSmoothingMs, type PxTimelineInfo } from './playback/PxTimelineWindows';
 // Our camelCase values spelled the browser's way, where a player hands them to CSS / WAAPI (review §25).
 export { cssPlaybackDirection, cssRangeOfMoment, clampShare, type PxCssPlaybackDirection, type PxCssRangeName, type PxScrollMomentSettings, type PxScrollSettings } from './format/PxAnimatorConstants';
@@ -91,9 +91,9 @@ export { reportTriggerProblems, stepsViewOf, wireMoves, wirePlayerActions, wireT
 export type { PxActionHost, PxPlaySegmentRequest, PxStepsView, PxTriggerWiringOptions } from './playback/PxActionWiring';
 export { createFlowPlayback, flowPlaybacksOf, isClocked } from './playback/PxFlowPlayback';
 export type { PxFlowEar, PxFlowPlayback, PxPlaybackPresser } from './playback/PxFlowPlayback';
-export { createUnitSwitch, flowStepInfoOf, wireUnits } from './playback/PxUnitSwitch';
+export { createUnitSwitch, flowStepInfoOf, PxStreamPresence, wireUnits } from './playback/PxUnitSwitch';
 export type { PxUnitAtWork, PxUnitSwitchOptions, PxUnitWiringOptions } from './playback/PxUnitSwitch';
-export { isOneTimelineFlow } from './playback/PxUnits';
+export { areUnitsNeverTogether, isOneTimelineFlow } from './playback/PxUnits';
 export { createFlowHandles } from './playback/PxFlowHandles';
 export type { PxFlowsAtWork, PxStreamAtWork } from './playback/PxFlowHandles';
 export { createDrivenPlayheads } from './playback/PxDrivenPlayheads';

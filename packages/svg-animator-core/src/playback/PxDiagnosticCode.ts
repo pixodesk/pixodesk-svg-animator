@@ -179,8 +179,8 @@ export enum PxDiagnosticCode {
      * A finding about timelines, segments, flows, their streams and steps (2026-11-20; flows 2026-11-22; streams 1.54): a
      * repeated timeline, segment, flow or stream name, a reference that names nothing (also `playByDefault`), one timeline in
      * two streams of a flow, a step on a segment of a scroll-driven timeline, an attribute two streams of a flow move, plain
-     * keyframes in a file with several timelines, a flow or a stream with no name — the first one wins — or `iterations` that end
-     * inside a pass (`1.5`), rounded up. The file plays.
+     * keyframes in a file with several timelines, a flow or a stream with no name, a flow played by steps of two streams or by its own
+     * (1.56) — the first one wins — or `iterations` that end inside a pass (`1.5`), rounded up. The file plays.
      * @data the finding: `{ kind, key?, id?, at?, attribute? }` (`timelineIssues`)
      */
     timelineIssue = 1116,

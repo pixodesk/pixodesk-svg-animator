@@ -36,6 +36,19 @@
 // | a jump with a `jumpTransition` — `whenStopped` `jumpToStart` / `jumpToEnd`, `whenFinished` `jumpToStart` | a quiet window from the picture where it stands, still, to that frame; then the step rests there |
 // | a button while a jump blends | the blend ends at once (the step rests where the jump takes it), then the button acts |
 //
+// ENTRY with ways out of its own (1.55, `PxFlowSwitchStep.isEntry`) — where the stream stands before its first step; never told to the page
+// as a step. It is a step of the switch that stands LAST, holds still and has no end:
+//
+// | the stream | |
+// |---|---|
+// | starts (or a `flow.nextOrEntry` comes there) | its ways out with no trigger, in the file's order, the plain one last: the first that holds is taken — from another step straight, by that connector's transition |
+// | none holds | it waits at Entry (it plays: a pause holds it) and reads them again whenever a variable changes |
+// | a way out with a blend | from Entry's picture; the flow's `delay` is waited at Entry first |
+// | a next / previous at Entry | the first step / nothing (`previousOrLast`: the last) |
+//
+// A STEP THAT PLAYS A FLOW (1.56, `playsFlow`) holds still and has no end of its own: `finishStep` ends it, as that flow has finished. It says
+// when to start that flow (`onPlayedFlowStarts`): as the step begins — at the stream's own start once the flow's `delay` is over.
+//
 // WHEN a connector's condition is read (2026-12-20) — a step stops for good only when nothing leads out of it:
 //
 // | connector | its condition is read |
@@ -60,7 +73,7 @@
 
 import type { PxEasingOrRef, PxJumpTransition, PxPlayExecutor, PxStepTransition, PxTimelineControls } from '../format/PxAnimatorTypes';
 import {
-    PxFlowAction, PxIfInterrupted, PxPlaybackState, PxStopPlaybackBehavior, PxWhenFinished,
+    PxFlowAction, PxFlowPastEnd, PxIfInterrupted, PxPlaybackState, PxStopPlaybackBehavior, PxWhenFinished,
     flowStepIndexAfter, flowStepMoveOf, type PxFlowStepMove, type PxSameAttribute,
 } from '../format/PxAnimatorConstants';
 import { forwardPlaybackControls, PxPlaybackWrite } from './PxDeclarativePlayback';
@@ -101,6 +114,10 @@ export interface PxFlowSwitchStep {
     readonly initial: boolean;
     /** It repeats for ever — held at mount it plays; one that ends is shown at its end. */
     readonly endless: boolean;
+    /** The stream's Entry (1.55) — the LAST of the steps; its `ends` are its ways out with no trigger. */
+    readonly isEntry?: boolean;
+    /** It plays a flow (1.56): `finishStep` ends it. */
+    readonly playsFlow?: boolean;
 }
 
 /** A step's playback as its document says — what a change is laid out by. @internal */
@@ -179,6 +196,10 @@ export interface PxFlowSwitchOptions<P extends PxFlowStepPlayer = PxFlowStepPlay
     /** Told as a step BEGINS to play (its key, 1.50 `flowStep.started`): a change's hand-over into it begins (a cut: it plays) —
      *  not at the request (a change still waiting may be replaced); the flow's start: the current step. */
     readonly onStepStarted?: (flowStep: string) => void;
+    /** Told when the flow that a step plays starts (its key, 1.56): with the step — as the stream starts there, after the flow's `delay`. */
+    readonly onPlayedFlowStarts?: (flowStep: string) => void;
+    /** Told just before a step is built to stand alone (its key) — what the steps before it play besides lets go first (1.56). */
+    readonly onStepAlone?: (flowStep: string) => void;
 }
 
 /** What a stream asks its flow before it moves by itself (1.54). @internal */
@@ -198,8 +219,15 @@ export interface PxFlowSwitch<P extends PxFlowStepPlayer = PxFlowStepPlayer> ext
     currentPlayer(): P;
     /** The steps on screen now — two (or more) in a window (R2): what `show` reads. */
     playing(): Array<string>;
-    /** Back to the first step (1.54) — `start`: played from there; else at rest. A step a component holds is kept. */
+    /** Of those, the ones a window holds still (`frozen`). */
+    still(): Array<string>;
+    /** Back to Entry — the first step (1.54), or where its own ways out lead from (1.55) — `start`: played from there; else at rest. A
+     *  step a component holds is kept. */
     toEntry(start: boolean): void;
+    /** It stands at an Entry with ways out of its own (1.55) — at no step. */
+    isAtEntry(): boolean;
+    /** The flow its current step plays has finished (1.56): so has the step. */
+    finishStep(): void;
     /** What the current step shows once it finished. */
     whenFinished(): PxWhenFinished;
     /** The flow the stream is of: while it is paused the stream makes no move by itself. */
@@ -218,6 +246,15 @@ export function stepsOfWindowSource(source: PxFlowWindowSource, steps: ReadonlyA
     if (id !== undefined && !out.includes(id)) out.push(id);
     return out;
 }
+
+/** The steps a window source holds still — its `rate` 0. */
+function stillStepsOf(source: PxFlowWindowSource, steps: ReadonlyArray<{ readonly id: string }>): Array<string> {
+    if (source.rate === 0) return stepsOfWindowSource(source, steps);
+    return source.kind === PxFlowLegKind.window ? [...stillStepsOf(source.request.leaving, steps), ...stillStepsOf(source.request.entering, steps)] : [];
+}
+
+/** A step that holds still has no length of its own — a change is laid out as from (or to) a frame. */
+const HELD_STEP_INFO: PxFlowStepInfo = { totalMs: Infinity, passMs: 0, speed: 1 };
 
 /** Whether a step's finish blends to its start — `whenFinished: jumpToStart` with a `jumpTransition`: its playback holds
  *  its end (`stepDocumentOf`'s `finishHolds`), the switch makes the jump. @internal */
@@ -256,9 +293,11 @@ interface PendingMove {
 // @px-importance important
 /** A flow's switch — see the top of the file. The initial step's playback is built now, at rest. @internal */
 export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOptions<P>): PxFlowSwitch<P> {
-    const n = o.steps.length;
-    let index = Math.max(0, o.steps.findIndex(s => s.initial));
-    /** The Entry step — where a `flow.nextOrEntry` goes past the last (1.43). */
+    /** Entry's own step (1.55), after the file's `n` — -1: none, the stream starts at its first step. */
+    const entryStep = o.steps.findIndex(s => s.isEntry === true);
+    const n = entryStep >= 0 ? entryStep : o.steps.length;
+    let index = entryStep >= 0 ? entryStep : Math.max(0, o.steps.findIndex(s => s.initial));
+    /** Where the stream starts, and a `flow.nextOrEntry` goes past the last (1.43). */
     const entry = index;
     let disposed = false;
     let held = false;
@@ -275,7 +314,8 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     let watching: (() => void) | null = null;
     /** The conditions' moves that wait for their moment, in the file's order — the flow has not left; dropped by any change. */
     let pendings: Array<PendingMove> = [];
-    /** The step whose playback reached its end with no way on that held — its at-end connectors stay open while it rests. */
+    /** The step whose playback reached its end with no way on that held — its at-end connectors stay open while it rests; or Entry, as
+     *  the stream waits there. */
     let openEnd: number | null = null;
     /** A read of the open end is on its way (one a frame). */
     let rereading = false;
@@ -283,16 +323,20 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     let flowGate: PxFlowGate | undefined;
     /** A move at a step's end that found the flow paused — made as it carries on, if the step still rests there. */
     let heldMove: (() => void) | null = null;
+    /** `finishStep` ends the leg's playback: no stop the page asked for. */
+    let isEnding = false;
 
     const indexOf = (id: string): number => o.steps.findIndex(s => s.id === id);
-    const infoOf = (i: number): PxFlowStepInfo | undefined => o.stepInfo?.(i);
+    const isHoldingStill = (i: number): boolean => o.steps[i]?.isEntry === true || o.steps[i]?.playsFlow === true;
+    const infoOf = (i: number): PxFlowStepInfo | undefined => (o.stepInfo && isHoldingStill(i) ? HELD_STEP_INFO : o.stepInfo?.(i));
     const speedOf = (info: PxFlowStepInfo | undefined): number => Math.abs(pageSpeed ?? info?.speed ?? 1) || 1;
     /** A blend's real ms — 0 when no window can be built. */
     const blendMsOf = (t: { readonly duration?: number } | undefined): number => (o.bindWindow && o.stepInfo ? flowBlendMsOf(t) : 0);
     const timeOf = (p: P): number => Math.max(p.getTotalTime() ?? 0, 0);
     /** Where step `i`'s playback `p` is — what a change's start is laid out by. */
     const playbackNow = (p: P, i: number): PxStepPlaybackNow => ({
-        atMs: timeOf(p), passMs: p.timeline.getDuration() ?? 0, totalMs: p.timeline.getTotalDuration() ?? Infinity,
+        // Entry has no end to wait for: a change starts at once
+        atMs: timeOf(p), passMs: i === entryStep ? 0 : p.timeline.getDuration() ?? 0, totalMs: p.timeline.getTotalDuration() ?? Infinity,
         speed: speedOf(infoOf(i)), playing: p.playExecutor.state() === PxPlaybackState.playing,
     });
 
@@ -303,6 +347,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     let leg: Leg;
     const eventsOf = (my: number): PxFlowLegEvents => ({ onPlaybackFinish: () => legFinished(my), onPlaybackStop: () => legStopped(my) });
     const buildStep = (i: number, fromRest: boolean): P => {
+        o.onStepAlone?.(o.steps[i].id);
         const my = ++token;
         const player = o.bind(i, eventsOf(my), fromRest);
         leg = { kind: PxFlowLegKind.step, index: i, player, token: my, fromRest };
@@ -359,9 +404,15 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
 
     /** A leg's playback was stopped — the page hears it; a stop that took the step to its end may jump on to its start. */
     const legStopped = (my: number): void => {
-        if (disposed || my !== leg.token) return;
+        if (disposed || my !== leg.token || isEnding) return;
         o.onPlaybackStop?.();
         if (ownLeg()) jumpAtFinish(my);
+    };
+
+    /** Where a move from step `i` goes; Entry counts as before the first step. */
+    const stepAfter = (i: number, move: PxFlowStepMove): number | undefined => {
+        const at = i !== entryStep ? i : move.delta > 0 ? -1 : 0;
+        return move.pastEnd === PxFlowPastEnd.entry && at + move.delta >= n ? entry : flowStepIndexAfter(at, n, move, entry);
     };
 
     /** The way step `i` goes on at its end now — the first of its ends whose condition holds (2026-12-04); none: it stays (no
@@ -370,8 +421,21 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         const end = o.steps[i].ends.find(e => e.condition === undefined || (o.conditionHolds?.(e.condition) ?? false));
         if (!end) return undefined;
         const then = end.then;
-        const to = 'flowStep' in then ? indexOf(then.flowStep) : flowStepIndexAfter(i, n, then.move, entry);
+        const to = 'flowStep' in then ? indexOf(then.flowStep) : stepAfter(i, then.move);
         return to === undefined ? undefined : { to, tr: end.transition };
+    };
+
+    /** Where a move to `to` arrives (1.55): Entry is left at once by its first way out that holds — by the move's own transition, else the
+     *  way's; none holds — Entry itself. */
+    const through = (to: number, tr: PxStepTransition | undefined): { readonly to: number; readonly tr: PxStepTransition | undefined } => {
+        const way = to === entryStep && to >= 0 ? endOf(to) : undefined;
+        return way && way.to >= 0 ? { to: way.to, tr: tr ?? way.tr } : { to, tr };
+    };
+
+    /** The step a start goes to straight from Entry — its first way out that holds, a cut; none: it waits there, or blends from there. */
+    const straightOut = (): number | undefined => {
+        const way = entryStep >= 0 ? endOf(entryStep) : undefined;
+        return way && way.to >= 0 && blendMsOf(way.tr) <= 0 ? way.to : undefined;
     };
 
     /** Of the pending moves `due` — each taken off the list — the first that holds and goes somewhere. */
@@ -380,7 +444,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         for (const move of due) {
             if (!move.holds()) continue;
             const to = move.target();
-            if (to !== undefined && to >= 0 && to < n) return { move, to };
+            if (to !== undefined && to >= 0 && to < o.steps.length) return { move, to: through(to, move.tr).to };
         }
         return undefined;
     };
@@ -398,7 +462,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
 
     /** Step `i`'s playback reached its natural end. */
     const finished = (i: number): void => {
-        if (disposed || i !== index) return;
+        if (disposed || i !== index || i === entryStep) return;
         // the step's end sets its variables first (1.49) — its ways on read them
         o.onStepFinished?.(o.steps[i].id);
         if (disposed || i !== index) return;
@@ -417,20 +481,52 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         o.raf(() => whenFlowMoves(() => { if (!disposed && index === i && !change && to >= 0) request(to, tr, true); }));
     };
 
-    /** What the conditions read changed: a step resting at its end asks its at-end connectors again — the first that holds
-     *  goes, from the frame the step rests on. Not while a component holds the step, and not once it plays again. */
+    /** The ways on of a step resting at its end — or out of the Entry the stream waits at: the first that holds goes, from the frame
+     *  it rests on. Not while a component holds the step, and not once it plays again. */
+    const readOpenEnd = (): void => {
+        // a paused flow: read as it carries on
+        if (flowGate && !flowGate.hears()) return;
+        const waiting = index === entryStep ? PxPlaybackState.playing : PxPlaybackState.finished;
+        if (disposed || held || change || openEnd !== index || stateNow() !== waiting) return;
+        const end = endOf(index);
+        if (end === undefined || end.to < 0) return;
+        request(end.to, end.tr, true);
+    };
+
+    /** What the conditions read changed: the open end is read again, on the next frame. */
     const rereadOpenEnd = (): void => {
         if (disposed || rereading || openEnd === null) return;
         rereading = true;
         o.raf(() => {
             rereading = false;
-            // a paused flow: read as it carries on
-            if (flowGate && !flowGate.hears()) return;
-            if (disposed || held || change || openEnd !== index || stateNow() !== PxPlaybackState.finished) return;
-            const end = endOf(index);
-            if (end === undefined || end.to < 0) return;
-            request(end.to, end.tr, true);
+            readOpenEnd();
         });
+    };
+
+    /** The stream started and stands at Entry: its ways out are read — once the flow's `delay` is over. */
+    const waitAtEntry = (): void => {
+        const read = (): void => { openEnd = entryStep; readOpenEnd(); };
+        if (!o.waits) { read(); return; }
+        const player = leg.player;
+        watch(() => player.playExecutor.state() === PxPlaybackState.playing && timeOf(player) > 0, read);
+    };
+
+    /** Of the waits below, the last one asked for — a start drops those before it. */
+    let delayWait = 0;
+    /** The stream started at a step that plays a flow: that flow starts once the `delay` is over — a pause holds the wait, a stop or a change of
+     *  step drops it. */
+    const startPlayedFlow = (): void => {
+        const { id, playsFlow } = o.steps[index];
+        if (!playsFlow) return;
+        if (!o.waits) { o.onPlayedFlowStarts?.(id); return; }
+        const { player, token: my } = leg;
+        const wait = ++delayWait;
+        const tick = (): void => {
+            if (disposed || leg.token !== my || wait !== delayWait || player.playExecutor.state() === PxPlaybackState.off) return;
+            if (player.playExecutor.state() === PxPlaybackState.playing && timeOf(player) > 0) { o.onPlayedFlowStarts?.(id); return; }
+            o.raf(tick);
+        };
+        o.raf(tick);
     };
 
     /** The moments of the current step's playback something waits for: a pending move's (the end of the pass that plays,
@@ -438,7 +534,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
      *  under B's start). Each is read AS ITS MOMENT COMES. Armed whenever the step's playback may play; a change replaces it.
      *  `after`: the moment just read — the at-end connectors' later ones are next. */
     const armEnd = (after = -Infinity): void => {
-        if (disposed || change || jumping || !ownLeg()) return;
+        if (disposed || change || jumping || !ownLeg() || index === entryStep) return;
         const i = index;
         const player = leg.player;
         const info = infoOf(i);
@@ -513,13 +609,16 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         o.onPlayingChange?.();
         const next = queue.shift();
         if (next) { begin(to, next.to, next.tr, false, false); return; }
+        // none of Entry's ways out held as it was asked for — again now, on the next frame
+        if (to === entryStep) { openEnd = to; rereadOpenEnd(); return; }
         armEnd();
     };
 
     /** The change `c` starts now, B from `nextAtMs`: a cut, or its window — B has started (1.50). */
     const play = (c: Change, nextAtMs: number): void => {
-        o.onStepStarted?.(o.steps[c.to].id);
+        if (c.to !== entryStep) o.onStepStarted?.(o.steps[c.to].id);
         if (disposed || change !== c) return;
+        if (o.steps[c.to].playsFlow) o.onPlayedFlowStarts?.(o.steps[c.to].id);
         const ms = blendMsOf(c.tr);
         if (ms <= 0) { arrive(c.to, nextAtMs); return; }
         const nextRate = flowEnteringRateOf(c.tr, speedOf(infoOf(c.to)));
@@ -581,9 +680,10 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
 
     /** A request to go to `target`, handed over by `transition` (the connector's); `atEnd`: set off by the current step's
      *  end, its moment already come. */
-    const request = (target: number, transition?: PxStepTransition, atEnd = false): void => {
-        if (target < 0 || target >= n || disposed) return;
+    const request = (asked: number, by?: PxStepTransition, atEnd = false): void => {
+        if (asked < 0 || asked >= o.steps.length || disposed) return;
         endJump();
+        const { to: target, tr: transition } = through(asked, by);
         const running = change;
         // the current step too (2026-12-05): a go-to it plays it again from its start — a change like any other
         if (!running) { begin(index, target, transition, atEnd, true); return; }
@@ -615,7 +715,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
     /** A next / previous: counted from the step the flow is in (1.30); past an end of the flow, nothing unless it wraps. */
     const step = (action: PxFlowAction, transition?: PxStepTransition, pending?: PxFlowPending): void => {
         const move = flowStepMoveOf(action);
-        ask(() => (move ? flowStepIndexAfter(index, n, move, entry) : undefined), transition, pending);
+        ask(() => (move ? stepAfter(index, move) : undefined), transition, pending);
     };
 
     /** No change any more: the current step's playback, built if it does not play — what a start or a stop acts on. `anew`: built
@@ -712,7 +812,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         previousOrLast: (transition, pending) => step(PxFlowAction.previousOrLast, transition, pending),
         goTo: (key, transition, pending) => ask(() => indexOf(key), transition, pending),
         get: () => [o.steps[index].id],
-        getAll: () => o.steps.map(s => s.id),
+        getAll: () => o.steps.slice(0, n).map(s => s.id),
     };
 
     /** The state the playback is in — a jump's blend, a finish that jumped, else the leg's. */
@@ -727,13 +827,14 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         // ends a jump's blend first
         if (call === PxPlaybackWrite.stop) { stopPlayback(); return; }
         endJump();
+        if (index === entryStep && (call === PxPlaybackWrite.start || (call === PxPlaybackWrite.play && isAtRest()))) { executor.startPlayback(); return; }
         if (call === PxPlaybackWrite.start && (change || !ownLeg() || needsRest())) settle(true);
         if (call === PxPlaybackWrite.play && isAtRest() && needsRest()) settle(true);
         run(leg.player.timeline);
         if (call === PxPlaybackWrite.setSpeed || call === PxPlaybackWrite.setDurationAtSpeed) pageSpeed = leg.player.timeline.getSpeed();
         armEnd();
         // the page's start: the current step begins to play (1.50)
-        if (call === PxPlaybackWrite.start) o.onStepStarted?.(o.steps[index].id);
+        if (call === PxPlaybackWrite.start) { o.onStepStarted?.(o.steps[index].id); startPlayedFlow(); }
     }, () => (disposed ? PxPlaybackState.destroyed : jumping ? jumping.state : PxPlaybackState.off));
     const timeline: PxTimelineControls = { ...forwarded, "getState": () => (disposed ? PxPlaybackState.destroyed : jumping || restingFinished ? stateNow() : forwarded.getState()) };
 
@@ -741,13 +842,23 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         state: stateNow,
         startPlayback: () => {
             endJump();
+            const to = index === entryStep ? straightOut() : undefined;
+            if (to !== undefined) restAt(to);
             if (change || !ownLeg() || needsRest()) settle(true);
             leg.player.playExecutor.startPlayback();
+            if (index === entryStep) { waitAtEntry(); return; }
             armEnd();
             // the flow starts: its current step begins to play (1.50)
             o.onStepStarted?.(o.steps[index].id);
+            startPlayedFlow();
         },
-        playPlayback: () => { endJump(); if (isAtRest() && needsRest()) settle(true); leg.player.playExecutor.playPlayback(); armEnd(); },
+        playPlayback: () => {
+            endJump();
+            if (index === entryStep && isAtRest()) { executor.startPlayback(); return; }
+            if (isAtRest() && needsRest()) settle(true);
+            leg.player.playExecutor.playPlayback();
+            armEnd();
+        },
         stopPlayback: (behavior) => stopPlayback(behavior),
         pausePlayback: () => { endJump(); leg.player.playExecutor.pausePlayback(); },
         resumePlayback: () => { endJump(); leg.player.playExecutor.resumePlayback(); armEnd(); },
@@ -761,25 +872,28 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         dispose: () => {},
     };
 
+    /** The stream at rest at step `to`, whatever it did. */
+    function restAt(to: number): void {
+        stopWatching();
+        change = null;
+        queue = [];
+        leg.player.destroy();
+        moveTo(to);
+        buildStep(to, true);
+        o.onPlayingChange?.();
+    }
+
     const toEntry = (start: boolean): void => {
         endJump();
         const was = stateNow();
-        const to = held ? index : entry;
+        const to = held ? index : (start ? straightOut() : undefined) ?? entry;
         pendings = [];
         openEnd = null;
         const isThere = !change && ownLeg() && index === to;
-        if (!isThere) {
-            stopWatching();
-            change = null;
-            queue = [];
-            leg.player.destroy();
-            moveTo(to);
-            buildStep(to, true);
-            o.onPlayingChange?.();
-        }
+        if (!isThere) restAt(to);
         if (start) executor.startPlayback();
         // in place: its own stop tells the page
-        else if (isThere) { stopWatching(); leg.player.playExecutor.stopPlayback(PxStopPlaybackBehavior.jumpToStart); }
+        else if (isThere) { stopWatching(); leg.player.playExecutor.stopPlayback(PxStopPlaybackBehavior.jumpToStart); o.onPlayingChange?.(); }
         else if (was !== PxPlaybackState.off) o.onPlaybackStop?.();
     };
 
@@ -787,7 +901,18 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
         timeline,
         executor,
         controls,
+        ...(entryStep >= 0 ? { entryKey: o.steps[entryStep].id } : {}),
         toEntry,
+        isAtEntry: () => index === entryStep,
+        finishStep: () => {
+            if (disposed || leg.kind !== PxFlowLegKind.step || o.steps[leg.index].playsFlow !== true || leg.player.playExecutor.state() !== PxPlaybackState.playing) return;
+            const i = leg.index;
+            isEnding = true;
+            leg.player.playExecutor.stopPlayback(PxStopPlaybackBehavior.jumpToEnd);
+            isEnding = false;
+            // a change that waited for the step's end finds it: its watch goes on
+            if (!change) finished(i);
+        },
         whenFinished: () => o.steps[index].whenFinished ?? PxWhenFinished.hold,
         follow: (flow) => {
             flowGate = flow;
@@ -807,6 +932,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
             stepsOfWindowSource(leg.request.entering, o.steps, out);
             return out;
         },
+        still: () => (leg.kind === PxFlowLegKind.step ? [] : [...stillStepsOf(leg.request.leaving, o.steps), ...stillStepsOf(leg.request.entering, o.steps)]),
         hold: (id: string, mount: boolean) => {
             const target = indexOf(id);
             if (target < 0) return;
@@ -828,6 +954,7 @@ export function createFlowSwitch<P extends PxFlowStepPlayer>(o: PxFlowSwitchOpti
             }
             if (o.steps[target].endless) leg.player.playExecutor.startPlayback();
             else leg.player.playExecutor.seek(leg.player.timeline.getTotalDuration() ?? 0);   // a step that ends shows its end, not playing
+            if (o.steps[target].playsFlow) o.onPlayingChange?.();
         },
         isHeld: () => held,
         release: () => { held = false; },

@@ -19,6 +19,16 @@ import { createFlowSwitch, type PxFlowStepInfo, type PxFlowStepPlayer, type PxFl
 import { flowNameOfUnit } from './PxShowIn';
 import { switchStepsOf, unitConfigOf, type PxUnit, type PxUnitPlan } from './PxUnits';
 
+/** Where a stream that a step plays (1.56) is — every other stream is always `awake`. @internal */
+export enum PxStreamPresence {
+    /** its step does not play: nothing of it shows, and it hears nothing */
+    asleep,
+    /** its step is being left: it shows, and hears nothing any more */
+    leaving,
+    /** it shows, and its connectors hear */
+    awake,
+}
+
 /** One unit at work: its switch, and what others hear of it. @internal */
 export interface PxUnitAtWork<P extends PxFlowStepPlayer = PxFlowStepPlayer> {
     readonly unit: PxUnit;
@@ -29,6 +39,22 @@ export interface PxUnitAtWork<P extends PxFlowStepPlayer = PxFlowStepPlayer> {
     onStepFinished(listener: (flowStep: string) => void): () => void;
     /** Told as its step begins to play (the step's key, 1.50). */
     onStepStarted(listener: (flowStep: string) => void): () => void;
+    /** Told when the flow that a step plays starts (1.56). */
+    onPlayedFlowStarts(listener: (flowStep: string) => void): () => void;
+    /** Told when the steps on screen change. */
+    onShownChange(listener: () => void): () => void;
+    /** Told just before a step of it is built to stand alone (the step's key). */
+    onStepAlone(listener: (flowStep: string) => void): () => void;
+    /** Told on the frame after its step's playback finished and the stream did not go on. */
+    onRested(listener: () => void): () => void;
+    /** Whether it plays with its step now (1.56) — `awake` for good when no step plays it. */
+    presence(): PxStreamPresence;
+    setPresence(next: PxStreamPresence): void;
+    /** Its steps on screen, by key — none while it is asleep. */
+    shownSteps(): Array<string>;
+    /** Where it stands for what waits for a step: its step's key, or its Entry's — none while it does not hear. */
+    place(): Array<string>;
+    readonly raf: (cb: () => void) => void;
 }
 
 /** What a unit's switch is built from: the platform's playbacks, and who hears it. @internal */
@@ -69,20 +95,30 @@ export function createUnitSwitch<P extends PxFlowStepPlayer>(o: PxUnitSwitchOpti
     const moved = tellAll<[]>();
     const finished = tellAll<[string]>();
     const started = tellAll<[string]>();
+    const playsFlow = tellAll<[string]>();
+    const shown = tellAll<[]>();
+    const alone = tellAll<[string]>();
+    const rested = tellAll<[]>();
+    let presence = unit.within ? PxStreamPresence.asleep : PxStreamPresence.awake;
+    const tellShown = (): void => { o.onShownChange(); shown.tell(); };
     const flowSwitch = createFlowSwitch<P>({
         flow: flowNameOfUnit(plan, unit),
         waits: unit.settings.delay !== undefined,
-        steps: switchStepsOf(unit, plan, getAnimatorConfig(doc)?.flatActions ?? []),
+        steps: switchStepsOf(unit, plan, getAnimatorConfig(doc)?.flatActions ?? [], getAnimatorConfig(doc)?.flatConditions ?? []),
         raf: o.raf,
         onChange: (flowStep, previous, flow) => {
-            o.onShownChange();
-            // the page hears a flow's steps by name — a timeline's own steps are no flow's
+            tellShown();
+            // the page hears a flow's steps by name — a timeline's own steps are no flow's, and Entry is no step: from there, ''
             const now = flowStepOfKey(flowStep), before = flowStepOfKey(previous);
-            if (unit.flow !== undefined && now) callbacks?.onFlowStepChange?.(now.step, before?.step ?? previous, flow, unit.stream ?? '');
+            if (unit.flow !== undefined && now && presence !== PxStreamPresence.asleep) callbacks?.onFlowStepChange?.(now.step, before?.step ?? '', flow, unit.stream ?? '');
             moved.tell();
         },
-        onPlayingChange: () => o.onShownChange(),
-        onPlaybackFinish: () => callbacks?.onPlaybackFinish?.(),
+        onPlayingChange: tellShown,
+        onStepAlone: alone.tell,
+        onPlaybackFinish: () => {
+            callbacks?.onPlaybackFinish?.();
+            o.raf(rested.tell);
+        },
         // the page hears a stop from the switch — a jump's blend plays a quiet window
         onPlaybackStop: () => callbacks?.onPlaybackStop?.(),
         // a branch at a step's end (2026-12-04): its `when.condition`, read off the variables as the step ends
@@ -91,11 +127,24 @@ export function createUnitSwitch<P extends PxFlowStepPlayer>(o: PxUnitSwitchOpti
         ...(sources ? { onConditionsChange: (listener: () => void) => sources.onChange(listener) } : {}),
         onStepFinished: finished.tell,
         onStepStarted: started.tell,
+        onPlayedFlowStarts: playsFlow.tell,
         bind: o.bind,
         ...(o.stepInfo ? { stepInfo: o.stepInfo } : {}),
         ...(o.bindWindow ? { bindWindow: o.bindWindow } : {}),
     });
-    return { unit, flowSwitch, onStepChange: moved.on, onStepFinished: finished.on, onStepStarted: started.on };
+    return {
+        unit, flowSwitch, onStepChange: moved.on, onStepFinished: finished.on, onStepStarted: started.on, onPlayedFlowStarts: playsFlow.on, onShownChange: shown.on, onStepAlone: alone.on,
+        onRested: rested.on, raf: o.raf,
+        presence: () => presence,
+        setPresence: next => {
+            if (next === presence) return;
+            presence = next;
+            o.onShownChange();
+            moved.tell();
+        },
+        shownSteps: () => presence === PxStreamPresence.asleep ? [] : flowSwitch.playing(),
+        place: () => presence === PxStreamPresence.awake ? flowSwitch.controls.get() : [],
+    };
 }
 
 /** What the units of a player are wired with. @internal */
@@ -129,7 +178,7 @@ export function wireUnits<P extends PxFlowStepPlayer>(units: ReadonlyArray<PxUni
     };
     const undo = [every(flowUnits, u => u.onStepStarted(flowStep => { startedMeanwhile.push(flowStep); tellStarted(); }))];
     for (const { playback } of o.playbacks) undo.push(playback.onCarryOn(tellStarted));
-    const steps = stepsViewOf(() => flowUnits.flatMap(u => u.flowSwitch.controls.get()),
+    const steps = stepsViewOf(() => flowUnits.flatMap(u => u.place()),
         listener => every(units, u => u.onStepChange(listener)), listener => every(flowUnits, u => u.onStepFinished(listener)), started.on);
 
     const first = units.length ? o.hostOf(units[0]) : undefined;

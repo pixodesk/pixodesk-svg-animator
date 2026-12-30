@@ -785,6 +785,23 @@ export const PxFlowStepRefSchema = implementsInterface<_PxFlowStepRef>()(px.obje
 export type PxFlowStepRef = PxInfer<typeof PxFlowStepRefSchema>;
 const _ck_PxFlowStepRef: KeysMatch<PxFlowStepRef, _PxFlowStepRef> = true;
 
+/** A pointer at a stream's Entry (1.55) — where the stream stands before its first step. @public */
+export interface _PxFlowEntryRef {
+    /** A `name` of `animator.flows`. */
+    flow: string;
+    /** The `name` of one of that flow's streams. None: its only one. */
+    stream?: string;
+}
+
+/** @public @advanced */
+export const PxFlowEntryRefSchema = implementsInterface<_PxFlowEntryRef>()(px.object({
+    flow: px.string(),
+    stream: px.string().optional(),
+}));
+/** @public */
+export type PxFlowEntryRef = PxInfer<typeof PxFlowEntryRefSchema>;
+const _ck_PxFlowEntryRef: KeysMatch<PxFlowEntryRef, _PxFlowEntryRef> = true;
+
 /** A pointer at material from outside its timeline (1.35): a timeline — the whole of it — or one of its segments (a
  *  segment's `name` is unique only in its timeline). @public */
 export interface _PxTimelineSegmentRef {
@@ -812,6 +829,10 @@ export interface _PxActionWhen {
     /** The flow is at this step (1.35: pointers — a flow and a step). None: at any step. WHY one (1.38 — a list until then): an
      *  entry is one connector, one arrow from one step; from several steps — an entry each. */
     flowStep?: PxFlowStepRef;
+    /** The stream is at its Entry (1.55) — the entry is one of its ways out, instead of `flowStep`. As the stream starts, its ways out
+     *  with a condition and no trigger are tried in order: the first that holds is taken, else the stream's `initialStep`. With
+     *  neither, the stream waits at Entry until a condition turns true or a trigger comes. "Any step" (no `flowStep`) is never Entry. */
+    entry?: PxFlowEntryRef;
     /** A formula on variables that must be true — `"=unlocked"`, `"=progress >= 1"`. */
     condition?: string;
 }
@@ -819,6 +840,7 @@ export interface _PxActionWhen {
 /** @public @advanced */
 export const PxActionWhenSchema = implementsInterface<_PxActionWhen>()(px.object({
     flowStep: PxFlowStepRefSchema.optional(),
+    entry: PxFlowEntryRefSchema.optional(),
     condition: px.string().optional(),
 }));
 /** @public */
@@ -850,7 +872,7 @@ export interface _PxFlatAction {
     selector?: string;
     /** The event's own fields it must have — see {@link _PxTriggerEventFilter}. */
     with?: _PxTriggerEventFilter;
-    /** Only while a flow is at this step — its KEY (`flowStepKey`). None: at any step. */
+    /** Only while a flow is at this step — its KEY (`flowStepKey`), or a stream at its Entry (`flowEntryKey`, 1.55). None: at any step. */
     from?: string;
     /** A flow action's hand-over between the two steps — its `with.transition`. */
     transition?: PxStepTransition;
@@ -881,7 +903,7 @@ export interface _PxFlatCondition {
     flow?: string;
     /** A move's stream (1.54) — none: the flow's only one. */
     stream?: string;
-    /** Only while a flow is at this step — its key; none: at any step. */
+    /** Only while a flow is at this step — its key — or a stream at its Entry (`flowEntryKey`, 1.55); none: at any step. */
     from?: string;
     /** A flow action's hand-over between the two steps — its `with.transition`. */
     transition?: PxStepTransition;
@@ -1393,6 +1415,11 @@ export interface _PxFlowStep {
     timeline?: string;
     /** The segment of that timeline it plays — none: the whole timeline (its own `inTime` / `outTime`). */
     segment?: string;
+    /** Instead of a timeline — the flow it plays (1.56), a `name` of `animator.flows`: every stream of that flow starts as the step does and is
+     *  back at its Entry once the step is left. The step has finished when every one of them has. That flow has no playback of its own:
+     *  this one starts, stops and pauses it, and its settings are not read. Not its own flow, straight or through another; and not a flow
+     *  that a step of another stream plays at the same time. */
+    flow?: string;
 }
 
 /** @public @advanced */
@@ -1400,6 +1427,7 @@ export const PxFlowStepSchema = implementsInterface<_PxFlowStep>()(px.object({
     name: px.string(),
     timeline: px.string().optional(),
     segment: px.string().optional(),
+    flow: px.string().optional(),
 }));
 /** @public */
 export type PxFlowStep = PxInfer<typeof PxFlowStepSchema>;
@@ -1417,6 +1445,8 @@ export interface PxFlowStepView extends Partial<Pick<_PxTimeTimeline, 'inTime' |
     timeline?: string;
     /** The segment it plays — none: the whole timeline. */
     segment?: string;
+    /** The flow it plays (1.56, its own `flow`) — then no timeline: `flow` here is the one it is IN. */
+    plays?: string;
     /** Where its stream starts — the stream's `initialStep` names it. */
     initial?: boolean;
 }
@@ -1471,7 +1501,8 @@ const _ck_PxFlowSettings: KeysMatch<PxFlowSettings, _PxFlowSettings> = true;
 export interface _PxStream {
     /** What an action and the page call it (`player.getFlow(f).getStream(name)`) — and what the editor shows. Unique in its flow. */
     name: string;
-    /** The step it starts at — a `name` of its `steps`. None: its first step. WHY on the parent: the start is said once — as
+    /** The step it starts at — a `name` of its `steps`. None: its first step — or, when `actions` has ways out of its Entry (`when.entry`,
+     *  1.55), only those lead out of it. WHY on the parent: the start is said once — as
      *  dotLottie's `initial`, XState's `initial` and SCXML's `initial`. */
     initialStep?: string;
     /** Its steps, in order — `next` / `previous` follow it. A step's name is unique in the whole flow. */

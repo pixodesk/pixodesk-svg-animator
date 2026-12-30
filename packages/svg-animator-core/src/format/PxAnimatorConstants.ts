@@ -208,14 +208,30 @@ export function flowStepKey(flow: string, step: string): string {
     return flow + KEY_SEPARATOR + step;
 }
 
-/** The flow and the step a key says — none for a string that is no step's key (a timeline's own step). @internal */
+/** Between a flow and a stream in the key of its Entry — no step's name begins so. */
+const ENTRY_SEPARATOR = KEY_SEPARATOR + KEY_SEPARATOR + KEY_SEPARATOR;
+
+/** The key of the Entry of stream `stream` of flow `flow` (1.55) — among the step keys, but no step's. @internal */
+export function flowEntryKey(flow: string, stream: string): string {
+    return flow + ENTRY_SEPARATOR + stream;
+}
+
+/** The flow and the stream an Entry's key says — none for any other key. @internal */
+export function flowEntryOfKey(key: string): { readonly flow: string; readonly stream: string } | undefined {
+    const at = key.indexOf(ENTRY_SEPARATOR);
+    return at < 0 ? undefined : { flow: key.slice(0, at), stream: key.slice(at + ENTRY_SEPARATOR.length) };
+}
+
+/** The flow and the step a key says — none for a string that is no step's key (a timeline's own step, an Entry). @internal */
 export function flowStepOfKey(key: string): { readonly flow: string; readonly step: string } | undefined {
     const at = key.indexOf(KEY_SEPARATOR);
-    return at < 0 ? undefined : { flow: key.slice(0, at), step: key.slice(at + KEY_SEPARATOR.length) };
+    return at < 0 || flowEntryOfKey(key) ? undefined : { flow: key.slice(0, at), step: key.slice(at + KEY_SEPARATOR.length) };
 }
 
 /** A key as a person reads it — `flow › step`; anything else as it is. @internal */
 export function describeFlowStepKey(key: string): string {
+    const entry = flowEntryOfKey(key);
+    if (entry) return entry.flow + ' › ' + (entry.stream ? entry.stream + ' › ' : '') + 'Entry';
     const ref = flowStepOfKey(key);
     return ref ? ref.flow + ' › ' + ref.step : key;
 }
@@ -240,6 +256,19 @@ export function flowStepKeyOfRef(ref: unknown): string | undefined {
     if (!ref || typeof ref !== 'object') return undefined;
     const { flow, step } = ref as { flow?: unknown; step?: unknown };
     return typeof flow === 'string' && typeof step === 'string' && flow !== '' && step !== '' ? flowStepKey(flow, step) : undefined;
+}
+
+/** An Entry pointer's key (an entry's `when.entry`, 1.55) — undefined: not one. No stream: the only one of its flow in `flows`. @internal */
+export function flowEntryKeyOfRef(ref: unknown, flows?: ReadonlyArray<PxFlow>): string | undefined {
+    if (!isRecordValue(ref) || typeof ref.flow !== 'string' || ref.flow === '') return undefined;
+    if (typeof ref.stream === 'string' && ref.stream !== '') return flowEntryKey(ref.flow, ref.stream);
+    const streams = streamsOfFlow((Array.isArray(flows) ? flows : []).find(f => isRecordValue(f) && f.name === ref.flow));
+    return flowEntryKey(ref.flow, streams.length === 1 ? streams[0].name : '');
+}
+
+/** Where an entry holds, from its `when`: a step's key, an Entry's; none — any step. */
+function fromKeyOf(when: PxActionEntry['when'], flows: ReadonlyArray<PxFlow> | undefined): string | undefined {
+    return flowEntryKeyOfRef(when?.entry, flows) ?? flowStepKeyOfRef(when?.flowStep);
 }
 
 /** Step pointers again from their keys — a key of no step is left out. @internal */
@@ -1313,12 +1342,12 @@ export function actionTargetOf(entry: PxActionEntry): PxActionTarget {
 
 /** `actions` laid flat — one action per trigger of each entry, in order (1.33). An entry with no triggers gives none. What
  *  the engines read: the runtime view's `flatActions`. @public @advanced */
-export function flatActionsOf(entries: PxActionsInput | undefined): Array<PxFlatAction> {
+export function flatActionsOf(entries: PxActionsInput | undefined, flows?: ReadonlyArray<PxFlow>): Array<PxFlatAction> {
     const out: Array<PxFlatAction> = [];
     for (const entry of Array.isArray(entries) ? entries : []) {
         if (!entry || typeof entry !== 'object' || typeof entry.name !== 'string') continue;
         const target = actionTargetOf(entry);
-        const from = flowStepKeyOfRef(entry.when?.flowStep);
+        const from = fromKeyOf(entry.when, flows);
         const condition = entry.when?.condition;
         for (const trigger of Array.isArray(entry.triggers) ? entry.triggers : []) {
             if (!trigger || typeof trigger !== 'object' || typeof trigger.event !== 'string') continue;
@@ -1344,7 +1373,7 @@ export function flatActionsOf(entries: PxActionsInput | undefined): Array<PxFlat
 
 /** The entries that act when their `when` becomes true — no triggers, a `when.condition` (1.33, D5); in order. What the
  *  engines watch: the runtime view's `flatConditions`. @public @advanced */
-export function flatConditionsOf(entries: PxActionsInput | undefined): Array<PxFlatCondition> {
+export function flatConditionsOf(entries: PxActionsInput | undefined, flows?: ReadonlyArray<PxFlow>): Array<PxFlatCondition> {
     const out: Array<PxFlatCondition> = [];
     for (const entry of Array.isArray(entries) ? entries : []) {
         if (!entry || typeof entry !== 'object' || typeof entry.name !== 'string') continue;
@@ -1358,7 +1387,7 @@ export function flatConditionsOf(entries: PxActionsInput | undefined): Array<PxF
         if (target.flowStep !== undefined) action.flowStep = target.flowStep;
         if (target.flow !== undefined) action.flow = target.flow;
         if (target.stream !== undefined) action.stream = target.stream;
-        const from = flowStepKeyOfRef(entry.when?.flowStep);
+        const from = fromKeyOf(entry.when, flows);
         if (from !== undefined) action.from = from;
         if (target.transition !== undefined) action.transition = target.transition;
         if (target.variable !== undefined) action.variable = target.variable;
@@ -1380,10 +1409,12 @@ export function actionEntryOf(action: PxFlatAction): PxActionEntry {
     if (action.element !== undefined) trigger.element = action.element;
     if (action.selector !== undefined) trigger.selector = action.selector;
     if (action.with !== undefined) trigger.with = action.with;
-    const when: { flowStep?: { flow: string; step: string }; condition?: string } = {};
+    const when: { flowStep?: { flow: string; step: string }; entry?: { flow: string; stream?: string }; condition?: string } = {};
     const from = fromStepOf(action);
     const fromRef = from !== undefined ? flowStepOfKey(from) : undefined;
     if (fromRef) when.flowStep = { flow: fromRef.flow, step: fromRef.step };
+    const entryRef = from !== undefined ? flowEntryOfKey(from) : undefined;
+    if (entryRef) when.entry = { flow: entryRef.flow, ...(entryRef.stream ? { stream: entryRef.stream } : {}) };
     if (action.condition !== undefined) when.condition = action.condition;
     const rest = { triggers: [trigger], ...(Object.keys(when).length ? { when } : {}) };
     switch (action.name) {
@@ -1462,6 +1493,12 @@ export function flowStepViewsOf(flows: ReadonlyArray<PxFlow> | undefined, timeli
             if (!isRecordValue(step) || typeof step.name !== 'string' || (step.timeline !== undefined && typeof step.timeline !== 'string')) continue;
             const key = flowStepKey(flow.name, step.name);
             if (seen.has(key)) continue;
+            // it plays a flow (1.56): no timeline of its own
+            if (typeof step.flow === 'string' && step.flow !== '') {
+                seen.add(key);
+                out.push({ id: key, name: step.name, flow: flow.name, stream: stream.name, plays: step.flow, ...(stream.initialStep === step.name ? { initial: true } : {}) });
+                continue;
+            }
             // left out: the timeline with no name — its name is none (PX_DEFAULT_TIMELINE) to the engines
             const timelineName = typeof step.timeline === 'string' ? step.timeline : PX_DEFAULT_TIMELINE;
             const timeline = timelineByName(timelines, timelineName);
@@ -1534,7 +1571,7 @@ export function writesFlow(animator: unknown): boolean {
  * | the file | plays |
  * |---|---|
  * | `playByDefault` names a flow it has | that one — with no step in it, nothing |
- * | it names no flow of the file, or is not written | the first flow that has a step |
+ * | it names no flow of the file, or is not written | the first flow that has a step — before those a step of another flow plays (1.56) |
  * | no flow has a step | nothing (`undefined`) |
  * | it writes no flow | `undefined` — its first timeline plays ({@link lonePlayedTimelineOf}) |
  * @internal
@@ -1544,8 +1581,24 @@ export function playedFlowOf(animator: unknown): string | undefined {
     const flows = recordsOf(animator.flows).filter(f => nameIn(f) !== undefined);
     const pick = animator.playByDefault;
     if (typeof pick === 'string' && flows.some(f => nameIn(f) === pick)) return pick;
-    const first = flows.find(f => streamStepsOf(f).length > 0);
+    const withSteps = flows.filter(f => streamStepsOf(f).length > 0);
+    const played = new Set(flows.flatMap(f => flowsPlayedIn(f)));
+    const first = withSteps.find(f => !played.has(nameIn(f) ?? '')) ?? withSteps[0];
     return first ? nameIn(first) : undefined;
+}
+
+/** The names of the flows the steps of `flow` play (1.56) — not its own. @internal */
+export function flowsPlayedIn(flow: unknown): Array<string> {
+    const own = isRecordValue(flow) ? nameIn(flow) : undefined;
+    return streamStepsOf(flow).flatMap(({ step }) => isRecordValue(step) && typeof step.flow === 'string' && step.flow !== '' && step.flow !== own ? [step.flow] : []);
+}
+
+/** Whether flow `flow` is `other`, or plays it by a step — straight or through flows its steps play (1.56): a step of `other` cannot play
+ *  `flow` then. @internal */
+export function isFlowPlayedAround(flows: unknown, flow: string, other: string, seen: ReadonlyArray<string> = []): boolean {
+    if (flow === other) return true;
+    if (seen.includes(flow)) return false;
+    return flowsPlayedIn(recordsOf(flows).find(f => nameIn(f) === flow)).some(next => isFlowPlayedAround(flows, next, other, [...seen, flow]));
 }
 
 /** The timeline a file with NO flow plays, by name — `''` (`PX_DEFAULT_TIMELINE`): the one with no name (also a file that writes
@@ -2163,7 +2216,7 @@ export function deriveRuntimeView(doc: PxDocument): PxAnimatorRuntimeConfig | un
     // folded down here, so the engines/effects/drivers never branch on it; the entries of `actions` and the steps are
     // laid flat beside it (1.33) — `flatActions`, `flowStepViews`.
     let view = resolveAnimatorTimeline(source as PxAnimatorRuntimeConfig);
-    view = { ...view, flatActions: flatActionsOf(view.actions), flatConditions: flatConditionsOf(view.actions), flowStepViews: flowStepViewsOf(view.flows, (cfg as PxAnimatorConfig).timelines) };
+    view = { ...view, flatActions: flatActionsOf(view.actions, view.flows), flatConditions: flatConditionsOf(view.actions, view.flows), flowStepViews: flowStepViewsOf(view.flows, (cfg as PxAnimatorConfig).timelines) };
     // Resolve the window (first-use review §4) — the ONE place, so every engine just reads
     // `duration`: an absent `outTime` means the max raw keyframe time, else the old default;
     // a `playbackSpeed` that is not a positive finite number is ignored (it would stall or reverse the playback); a `delay`

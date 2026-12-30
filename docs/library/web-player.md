@@ -377,7 +377,7 @@ interface PxFlowControls {
     previous(options?: PxFlowMoveOptions): void;       // the previous one; on the first, nothing
     nextOrEntry(options?: PxFlowMoveOptions): void;     // as next(); after the last, the first
     previousOrLast(options?: PxFlowMoveOptions): void; // as previous(); before the first, the last
-    get(): string | undefined;             // the current step's name — none while the flow does not play
+    get(): string | undefined;             // the current step's name — none while the flow does not play, or waits at Entry
     getAll(): Array<string>;               // its steps' names, in order
 }
 
@@ -819,7 +819,7 @@ interface PxActionEntry {
                                            //   transition } · a set's { variable, value }
     triggers?: Array<PxTriggerEventObject>; // any one of them sets it off: { event, element?, selector?, with? } —
                                            //   a page event, or a step's moment (flowStep.started, flowStep.finished)
-    when?: PxActionWhen;                   // all of it must hold: { flowStep?, condition? }
+    when?: PxActionWhen;                   // all of it must hold: { flowStep? or entry?, condition? }
 }
 ```
 

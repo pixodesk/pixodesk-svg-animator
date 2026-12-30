@@ -3756,6 +3756,9 @@
                           },
                           "segment": {
                             "type": "string"
+                          },
+                          "flow": {
+                            "type": "string"
                           }
                         },
                         "required": [
@@ -3874,6 +3877,21 @@
                         ],
                         "additionalProperties": false
                       },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
+                        ],
+                        "additionalProperties": false
+                      },
                       "condition": {
                         "type": "string"
                       }
@@ -3978,6 +3996,21 @@
                         ],
                         "additionalProperties": false
                       },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
+                        ],
+                        "additionalProperties": false
+                      },
                       "condition": {
                         "type": "string"
                       }
@@ -4078,6 +4111,21 @@
                         "required": [
                           "flow",
                           "step"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
                         ],
                         "additionalProperties": false
                       },
@@ -4185,6 +4233,21 @@
                         ],
                         "additionalProperties": false
                       },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
+                        ],
+                        "additionalProperties": false
+                      },
                       "condition": {
                         "type": "string"
                       }
@@ -4286,6 +4349,21 @@
                         "required": [
                           "flow",
                           "step"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
                         ],
                         "additionalProperties": false
                       },
@@ -4397,6 +4475,21 @@
                         "required": [
                           "flow",
                           "step"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
                         ],
                         "additionalProperties": false
                       },
@@ -4597,6 +4690,21 @@
                         ],
                         "additionalProperties": false
                       },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
+                        ],
+                        "additionalProperties": false
+                      },
                       "condition": {
                         "type": "string"
                       }
@@ -4790,6 +4898,21 @@
                         "required": [
                           "flow",
                           "step"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
                         ],
                         "additionalProperties": false
                       },
@@ -4989,6 +5112,21 @@
                         ],
                         "additionalProperties": false
                       },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
+                        ],
+                        "additionalProperties": false
+                      },
                       "condition": {
                         "type": "string"
                       }
@@ -5182,6 +5320,21 @@
                         "required": [
                           "flow",
                           "step"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
                         ],
                         "additionalProperties": false
                       },
@@ -5381,6 +5534,21 @@
                         ],
                         "additionalProperties": false
                       },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
+                        ],
+                        "additionalProperties": false
+                      },
                       "condition": {
                         "type": "string"
                       }
@@ -5506,6 +5674,21 @@
                         "required": [
                           "flow",
                           "step"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "entry": {
+                        "type": "object",
+                        "properties": {
+                          "flow": {
+                            "type": "string"
+                          },
+                          "stream": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "flow"
                         ],
                         "additionalProperties": false
                       },

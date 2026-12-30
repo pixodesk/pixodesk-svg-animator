@@ -1337,7 +1337,7 @@ describe('1.54 (2026-12-28) — a flow holds streams; stories, a choice of a sto
         const r = convertWireDocument(at153());
         expect(r.applied.map(st => st.to)).toEqual(['1.54']);
         expect(rawAnimator(r.doc)).toEqual({
-            version: '1.54.0', timelines: [{ name: 't', outTime: 1000 }, { name: 'u' }],
+            version: PX_WIRE_SCHEMA_VERSION + '.0', timelines: [{ name: 't', outTime: 1000 }, { name: 'u' }],
             flows: [{ name: 'fish', streams: [{ name: 'Stream1', initialStep: 'b', steps: [{ name: 'a', timeline: 't' }, { name: 'b', timeline: 't' }] }] },
                 { name: 'sea', streams: [{ name: 'Stream1', steps: [{ name: 'w', timeline: 'u' }] }] }],
             actions: [{ name: 'flow.next', with: { flow: 'fish' }, triggers: [{ event: 'click' }] }],
@@ -1349,5 +1349,32 @@ describe('1.54 (2026-12-28) — a flow holds streams; stories, a choice of a sto
         const back = downgradeWireDocument(convertWireDocument(at153()).doc, { a: 1, b: 53, c: 0 });
         expect(back.ok).toBe(false);
         if (!back.ok) expect(back.blocking.map(st => st.code)).toEqual([PxSchemaChangeCode.flowStreams]);
+    });
+});
+
+describe('1.55 and 1.56 (2026-12-29) — ways out of a stream\'s Entry; a step that plays a flow', () => {
+    const at = (version: string, step: object, when: object) => ({
+        type: 'svg', animator: {
+            version, timelines: [{ name: 't', outTime: 1000 }],
+            flows: [{ name: 'Show', streams: [{ name: 'Slides', steps: [{ name: 'a', ...step }, { name: 'b', timeline: 't' }] }] }, { name: 'Intro', streams: [{ name: 'S', steps: [{ name: 'c' }] }] }],
+            actions: [{ name: 'flow.goTo', with: { flow: 'Show', step: 'b' }, when, triggers: [{ event: 'click' }] }],
+        }, children: [],
+    });
+
+    it('up: nothing to convert; what each adds validates', () => {
+        const old = at('1.54.0', { timeline: 't' }, { flowStep: { flow: 'Show', step: 'a' } });
+        const r = convertWireDocument(old);
+        expect(r.applied).toEqual([]);
+        expect(rawAnimator(r.doc)).toMatchObject({ flows: old.animator.flows, actions: old.animator.actions });
+        expect(validateDocument(at('1.56.0', { flow: 'Intro' }, { entry: { flow: 'Show', stream: 'Slides' } })).findings).toEqual([]);
+    });
+
+    it('down: a file that uses neither goes back as it is; one that does is refused at the step that added it', () => {
+        const plain = at('1.56.0', { timeline: 't' }, { flowStep: { flow: 'Show', step: 'a' } });
+        const back = downgradeWireDocument(plain, { a: 1, b: 54, c: 0 });
+        expect(back.ok).toBe(true);
+        expect(downgradeWireDocument(at('1.56.0', { timeline: 't' }, { entry: { flow: 'Show' } }), { a: 1, b: 55, c: 0 }).ok).toBe(true);
+        expect(downgradeWireDocument(at('1.56.0', { timeline: 't' }, { entry: { flow: 'Show' } }), { a: 1, b: 54, c: 0 }).ok).toBe(false);
+        expect(downgradeWireDocument(at('1.56.0', { flow: 'Intro' }, {}), { a: 1, b: 55, c: 0 }).ok).toBe(false);
     });
 });

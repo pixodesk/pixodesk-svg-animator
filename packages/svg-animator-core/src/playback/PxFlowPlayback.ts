@@ -25,6 +25,8 @@
 //
 // ONE TIMELINE (`isOneTimelineFlow`; a timeline that plays by itself too) is that playback itself: its stop looks as `whenStopped` says.
 //
+// The flows its steps play (1.56, `PxPlayedFlows`) go with it: a pause, a resume, the screen and the speed reach them too.
+//
 // The connectors beside it (`PxFlowEar`): a flow the event finds paused, or that it pauses or stops, does not hear it — a paused flow
 // moves no stream until it carries on; then the conditions are read again.
 // ============================================================================
@@ -32,7 +34,8 @@
 import type { PxPlayExecutor, PxTimelineControls } from '../format/PxAnimatorTypes';
 import { PxOutOfViewBehavior, PxPlaybackState, PxStopPlaybackBehavior, PxWhenFinished } from '../format/PxAnimatorConstants';
 import type { PxFlowGate, PxFlowSwitch } from './PxFlowSwitch';
-import type { PxUnitAtWork } from './PxUnitSwitch';
+import { followPlayedFlows, streamsPlayedBy } from './PxPlayedFlows';
+import { PxStreamPresence, type PxUnitAtWork } from './PxUnitSwitch';
 import { isOneTimelineFlow, type PxUnitPlan } from './PxUnits';
 
 /** The buttons an event presses and the gate's two edges — an executor's, or a whole flow's. @internal */
@@ -54,6 +57,8 @@ export interface PxFlowPlayback extends PxFlowEar {
     readonly presser: PxPlaybackPresser;
     /** Its streams are being started, one after another — a step's start is told once all of them are at their first step. */
     isStarting(): boolean;
+    /** Starts several streams as one — those of a flow that a step plays (1.56). */
+    startTogether(start: () => void): void;
     /** What a finished flow shows: `hold` — a last frame; else every picture went back to its start. */
     whenFinished(): PxWhenFinished;
     /** The page's buttons, the state and the speed — over `reads`, the timeline the other reads and the seeks are of. */
@@ -64,11 +69,20 @@ type PxStreamSwitch = Pick<PxFlowSwitch, 'executor' | 'timeline' | 'toEntry' | '
 
 const STATE_ORDER: ReadonlyArray<PxPlaybackState> = [PxPlaybackState.playing, PxPlaybackState.paused, PxPlaybackState.returning, PxPlaybackState.finished];
 
+/** The streams of the flows its steps play (1.56), as the playback reaches them. @internal */
+export interface PxPlayedStreams {
+    /** Those that show now. */
+    now(): ReadonlyArray<PxStreamSwitch>;
+    readonly all: ReadonlyArray<PxStreamSwitch>;
+}
+
 /** The playback of `streams` — a flow's streams a clock drives. `isOneTimeline`: they are one playback already. @internal */
-export function createFlowPlayback(streams: ReadonlyArray<PxStreamSwitch>, isOneTimeline: boolean, flow?: string): PxFlowPlayback {
+export function createFlowPlayback(streams: ReadonlyArray<PxStreamSwitch>, isOneTimeline: boolean, flow?: string, played?: PxPlayedStreams): PxFlowPlayback {
     const listeners = new Set<() => void>();
     const carriedOn = (): void => { for (const listener of [...listeners]) listener(); };
     const each = (run: (s: PxStreamSwitch) => void): void => { for (const s of streams) run(s); };
+    /** Every stream of it, and what their steps play now. */
+    const eachShown = (run: (s: PxStreamSwitch) => void): void => { each(run); for (const s of played?.now() ?? []) run(s); };
     /** Out of view stopped it: it starts again on its return — unless a button was pressed meanwhile. */
     let owesStart = false;
 
@@ -76,13 +90,16 @@ export function createFlowPlayback(streams: ReadonlyArray<PxStreamSwitch>, isOne
         const states = streams.map(s => s.executor.state());
         return STATE_ORDER.find(st => states.includes(st)) ?? PxPlaybackState.off;
     };
-    let isStarting = false;
+    let starting = 0;
+    const startTogether = (run: () => void): void => {
+        starting++;
+        run();
+        starting--;
+        if (!starting) carriedOn();
+    };
     const start = (): void => {
         owesStart = false;
-        isStarting = true;
-        each(s => { if (isOneTimeline) s.executor.startPlayback(); else s.toEntry(true); });
-        isStarting = false;
-        carriedOn();
+        startTogether(() => each(s => { if (isOneTimeline) s.executor.startPlayback(); else s.toEntry(true); }));
     };
     const presser: PxPlaybackPresser = {
         state,
@@ -93,20 +110,21 @@ export function createFlowPlayback(streams: ReadonlyArray<PxStreamSwitch>, isOne
             if (!isOneTimeline && was !== PxPlaybackState.paused) { start(); return; }
             owesStart = false;
             each(s => { if (isOneTimeline || s.executor.state() !== PxPlaybackState.finished) s.executor.playPlayback(); });
+            for (const s of played?.now() ?? []) s.executor.resumePlayback();
             carriedOn();
         },
         stopPlayback: (behavior?: PxStopPlaybackBehavior) => {
             owesStart = false;
             each(s => { if (isOneTimeline) s.executor.stopPlayback(behavior); else s.toEntry(false); });
         },
-        pausePlayback: () => { owesStart = false; each(s => s.executor.pausePlayback()); },
+        pausePlayback: () => { owesStart = false; eachShown(s => s.executor.pausePlayback()); },
         resumePlayback: () => {
             owesStart = false;
-            each(s => s.executor.resumePlayback());
+            eachShown(s => s.executor.resumePlayback());
             carriedOn();
         },
         leaveView: (behavior) => {
-            if (isOneTimeline || behavior !== PxOutOfViewBehavior.stop) { each(s => s.executor.leaveView(behavior)); return; }
+            if (isOneTimeline || behavior !== PxOutOfViewBehavior.stop) { eachShown(s => s.executor.leaveView(behavior)); return; }
             const was = state();
             if (was !== PxPlaybackState.playing && was !== PxPlaybackState.finished) return;
             each(s => s.toEntry(false));
@@ -118,7 +136,7 @@ export function createFlowPlayback(streams: ReadonlyArray<PxStreamSwitch>, isOne
                 if (state() === PxPlaybackState.off) start();
                 return;
             }
-            each(s => s.executor.returnToView());
+            eachShown(s => s.executor.returnToView());
             carriedOn();
         },
     };
@@ -135,7 +153,8 @@ export function createFlowPlayback(streams: ReadonlyArray<PxStreamSwitch>, isOne
     return {
         ...(flow !== undefined ? { flow } : {}),
         presser,
-        isStarting: () => isStarting,
+        isStarting: () => starting > 0,
+        startTogether,
         whenFinished: () => streams.length > 0 && streams.every(s => s.whenFinished() !== PxWhenFinished.hold) ? PxWhenFinished.jumpToStart : PxWhenFinished.hold,
         note,
         silence: e => { note(e); if (e !== undefined) isDeaf = true; },
@@ -154,7 +173,7 @@ export function createFlowPlayback(streams: ReadonlyArray<PxStreamSwitch>, isOne
                 "stop": () => presser.stopPlayback(),
                 "pause": () => presser.pausePlayback(),
                 "resume": () => presser.resumePlayback(),
-                "setSpeed": speed => each(s => s.timeline.setSpeed(speed)),
+                "setSpeed": speed => { each(s => s.timeline.setSpeed(speed)); for (const s of played?.all ?? []) s.timeline.setSpeed(speed); },
                 "getState": now,
                 "isPlaying": () => now() === PxPlaybackState.playing,
                 "isActive": () => { const st = now(); return st === PxPlaybackState.playing || st === PxPlaybackState.paused || st === PxPlaybackState.finished; },
@@ -166,17 +185,22 @@ export function createFlowPlayback(streams: ReadonlyArray<PxStreamSwitch>, isOne
 /** A unit the scrolling or a variable moves has no clock: no button acts on it. @internal */
 export const isClocked = (u: PxUnitAtWork): boolean => !u.unit.scroll && !u.unit.driven;
 
-/** The playbacks of what plays: one for the flow — all its clocked streams — and one per timeline that plays by itself, in the plan's
- *  order; with the units each drives. @internal */
+/** The playbacks of what plays: one for the flow — all its clocked streams, and those of the flows their steps play (1.56) — and one per
+ *  timeline that plays by itself, in the plan's order; with the units each drives, its own first. @internal */
 export function flowPlaybacksOf<U extends PxUnitAtWork>(units: ReadonlyArray<U>, plan: PxUnitPlan): Array<{ readonly playback: PxFlowPlayback; readonly units: ReadonlyArray<U> }> {
     const out: Array<{ playback: PxFlowPlayback; units: ReadonlyArray<U> }> = [];
     for (const u of units) {
-        if (!isClocked(u) || out.some(g => g.units.includes(u))) continue;
+        if (!isClocked(u) || u.unit.within || out.some(g => g.units.includes(u))) continue;
         const { flow } = u.unit;
         const own = flow === undefined ? [u] : units.filter(x => isClocked(x) && x.unit.flow === flow);
-        const playback = createFlowPlayback(own.map(x => x.flowSwitch), isOneTimelineFlow(plan, u.unit), flow);
-        for (const x of own) x.flowSwitch.follow(playback);
-        out.push({ playback, units: own });
+        const played = streamsPlayedBy(own, units, plan);
+        const playback = createFlowPlayback(own.map(x => x.flowSwitch), isOneTimelineFlow(plan, u.unit), flow, {
+            now: () => played.filter(x => x.presence() !== PxStreamPresence.asleep).map(x => x.flowSwitch), all: played.map(x => x.flowSwitch),
+        });
+        const all = [...own, ...played];
+        for (const x of all) x.flowSwitch.follow(playback);
+        for (const x of all) followPlayedFlows(x, units, plan, playback);
+        out.push({ playback, units: all });
     }
     return out;
 }

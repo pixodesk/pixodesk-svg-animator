@@ -646,7 +646,42 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         kind: PxWireStepKind.converted,
         up: upFlowStreams,
     },
+    {
+        from: '1.54',
+        to: '1.55',
+        code: PxSchemaChangeCode.waysOutOfEntry,
+        kind: PxWireStepKind.additive,
+        // every 1.54 file reads the same; a way out of Entry cannot be said in 1.54 — refused
+        down: (doc) => { refuseWaysOutOfEntry(doc); },
+    },
+    {
+        from: '1.55',
+        to: '1.56',
+        code: PxSchemaChangeCode.stepPlaysFlow,
+        kind: PxWireStepKind.additive,
+        // every 1.55 file reads the same; a step that plays a flow cannot be said in 1.55 — refused
+        down: (doc) => { refuseStepsThatPlayAFlow(doc); },
+    },
 ];
+
+/** 1.54 ← 1.55: an entry that is a way out of a stream's Entry has no 1.54 word. */
+function refuseWaysOutOfEntry(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    const actions = isWireObject(animator) ? animator['actions'] : undefined;
+    if (!Array.isArray(actions)) return;
+    for (const entry of actions) {
+        const when = isWireObject(entry) ? entry['when'] : undefined;
+        if (isWireObject(when) && when['entry'] !== undefined) throw new Error('an entry of `actions` leaves a stream\'s Entry — 1.54 has no when.entry');
+    }
+}
+
+/** 1.55 ← 1.56: a step that plays a flow has no 1.55 word. */
+function refuseStepsThatPlayAFlow(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    const list = (v: unknown): Array<Record<string, unknown>> => Array.isArray(v) ? v.filter(isWireObject) : [];
+    const steps = list(isWireObject(animator) ? animator['flows'] : undefined).flatMap(flow => list(flow['streams'])).flatMap(stream => list(stream['steps']));
+    if (steps.some(step => step['flow'] !== undefined)) throw new Error('a step plays a flow — 1.55 has no such step');
+}
 
 /** 1.53 → 1.54 (see the step's `code`) — what 1.54 has no word for is DROPPED, not converted (nothing was published with it): the
  *  stories, a `playByDefault` that is not a flow's name, a timeline's when-settings, the entries of the five `timeline.*` playback

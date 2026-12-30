@@ -45,7 +45,7 @@ export type PxPlaySegmentRequest = (timeline: string | undefined, segment: strin
 /** Where the flows are (2026-12-21) — every flow that plays, read by whoever hears an action with a step limit (`when.flowStep`):
  *  an action of one flow (or the player's) may wait for a step of another. @internal */
 export interface PxStepsView {
-    /** The current step of every flow that plays (their KEYS) — as they were when the event `e` came: read ONCE per
+    /** The current step of every flow that plays (their KEYS), or a stream's Entry (`flowEntryKey`, 1.55) — as they were when the event `e` came: read ONCE per
      *  event, by the first listener, before any entry acts on it (2026-12-08: a toggle drawn as two go-tos on one click fired
      *  both — the first moved the flow, the second read the new step and moved it back). No event (`load`, a condition): now. */
     stepsWhen(e?: object): ReadonlyArray<string>;
@@ -278,6 +278,12 @@ export function wireTriggers(host: PxActionHost, executor: PxPlaybackPresser, co
 /**
  * One stream's connectors over its switch (2026-11-22; apart from the playback, which is its flow's, 1.54). `ear`: the flow's playback
  * — an event it paused or stopped by, or that found it paused, moves nothing (none: always heard). Returns the disposer.
+ *
+ * | the stream stands at | what moves it |
+ * |---|---|
+ * | a step | the connectors from it, and from any step |
+ * | its Entry (1.55) | those from its Entry only — with no trigger: the switch reads them as the stream starts |
+ * | nowhere: the step that plays it is not on (1.56) | nothing |
  * @internal
  */
 export function wireMoves(host: PxActionHost, flows: PxFlowRuntime, config: PxAnimatorRuntimeConfig, steps: PxStepsView, sources?: PxConditionSources, ear?: PxFlowEar): () => void {
@@ -286,7 +292,12 @@ export function wireMoves(host: PxActionHost, flows: PxFlowRuntime, config: PxAn
     const ownActions = (config.flatActions ?? []).filter(r => isFlowAction(r.name));
     const trigger = resolveTriggers(ownActions, (config.flowStepViews ?? []).map(s => s.id));
     const read = (name: string): ReturnType<PxConditionSources['read']> => sources?.read(name);
-    const isAtStep = (from: string | undefined): boolean => from === undefined || steps.stepsWhen().includes(from);
+    const ownKeys = flows.controls.getAll();
+    /** Whether a connector from `from` (none: any step) leads on from where the streams stand, `at`. */
+    const isFrom = (from: string | undefined, at: ReadonlyArray<string>): boolean => {
+        if (from !== undefined && !at.includes(from)) return false;
+        return (flows.entryKey !== undefined && from === flows.entryKey) || ownKeys.some(key => at.includes(key));
+    };
     /** The steps an entry already moved a flow from during `movedEvent` — a step takes ONE move per event, the first entry from
      *  it that holds, in the file's order (2026-12-09: Shift + key up matched both entries from `charge`; both moved it). */
     let movedEvent: object | undefined;
@@ -295,7 +306,7 @@ export function wireMoves(host: PxActionHost, flows: PxFlowRuntime, config: PxAn
         if (e !== undefined && e !== movedEvent) { movedEvent = e; movedFrom = new Set(); }
         return steps.stepsWhen(e);
     };
-    const holdsNow = (action: PxFlatCondition): boolean => isAtStep(action.from) && isConditionTrue(action.condition, read);
+    const holdsNow = (action: PxFlatCondition): boolean => isFrom(action.from, steps.stepsWhen()) && isConditionTrue(action.condition, read);
 
     /** An entry's move — a component holding the step keeps the flow where it is. `pending`: a move set off by a condition
      *  (2026-12-20) — while its transition waits, the switch reads `when` again at its moment. */
@@ -316,15 +327,15 @@ export function wireMoves(host: PxActionHost, flows: PxFlowRuntime, config: PxAn
         const at = stepsWhen(cause);
         if (ear && !ear.hears(cause)) return;
         const spec = trigger.specs.get(event);
-        if (spec?.from !== undefined && (!at.includes(spec.from) || movedFrom.has(spec.from))) return;
+        if (!isFrom(spec?.from, at) || (spec?.from !== undefined && movedFrom.has(spec.from))) return;
         if (spec?.condition !== undefined && !isConditionTrue(spec.condition, read)) return;
         // it moves a flow from its step: no other entry from that step moves it on this event
         if (cause && spec?.from !== undefined) movedFrom.add(spec.from);
         for (const s of trigger.flows) if (s.keys.includes(event)) perform(s, undefined);
     };
 
-    // the entries with no triggers (1.33, D5) — on a paused flow read again as it carries on
-    const watched = (config.flatConditions ?? []).filter(r => isFlowAction(r.name));
+    // the entries with no triggers (1.33, D5) — on a paused flow read again as it carries on; the ways out of Entry are the switch's
+    const watched = (config.flatConditions ?? []).filter(r => isFlowAction(r.name) && (flows.entryKey === undefined || r.from !== flows.entryKey));
     if (watched.length) cleanups.push(watchConditions(watched, {
         actOnStart: sources?.actOnStart !== false, act: (action, order) => perform(action, { order, holds: () => holdsNow(action) }), holdsNow, sources,
         onStepChange: steps.onStepChange, raf: host.raf,
@@ -341,7 +352,7 @@ export function wireMoves(host: PxActionHost, flows: PxFlowRuntime, config: PxAn
     cleanups.push(...hearMoments(ownActions.filter(r => isStepEvent(r.event) && !isWayOn(r)), steps, condition => isConditionTrue(condition, read), (r, flowStep) => {
         // a go-to the step that just started would start it again, and again
         if (r.event === PxStepEvent.started && r.name === PxFlowAction.goTo && r.flowStep === flowStep) return;
-        perform(r, undefined);
+        if (isFrom(undefined, steps.stepsWhen())) perform(r, undefined);
     }));
 
     for (const key of triggerKeys(trigger)) {

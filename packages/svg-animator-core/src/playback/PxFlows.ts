@@ -22,7 +22,7 @@
 
 import type { PxActionObject, PxFlatAction, PxAnimatorRuntimeConfig, PxFlow, PxFlowStepRef, PxStepTransition } from '../format/PxAnimatorTypes';
 import type { PxRunLists } from './PxUnits';
-import { PxFlowAction, PxStepEvent, flowStepKey, fromStepOf, isFlowAction, streamsOfFlow } from '../format/PxAnimatorConstants';
+import { PxFlowAction, PxStepEvent, flowEntryOfKey, flowStepKey, fromStepOf, isFlowAction, streamsOfFlow } from '../format/PxAnimatorConstants';
 
 /** How a move hands over — the connector's `transition` of the file's actions; none: a cut. @public */
 export interface PxFlowMoveOptions {
@@ -184,7 +184,8 @@ export interface PxFlowStepReferenceIssue {
  *  no step of the file (the runtime view's `flowStepViews`). @public @advanced */
 export function flowStepReferenceIssues(cfg: Pick<PxAnimatorRuntimeConfig, 'flowStepViews' | 'flatActions'>, showInSteps: ReadonlyArray<string> = []): Array<PxFlowStepReferenceIssue> {
     const ids = (cfg.flowStepViews ?? []).map(st => st.id);
-    const unknown = (target: string | undefined): target is string => target !== undefined && !ids.includes(target);
+    // a stream's Entry (1.55) is no step: `timelineIssues` checks what it names
+    const unknown = (target: string | undefined): target is string => target !== undefined && !flowEntryOfKey(target) && !ids.includes(target);
     const issues: Array<PxFlowStepReferenceIssue> = [];
     for (const action of cfg.flatActions ?? []) {
         // a `when.flowStep` naming no step: the action waits there for nothing (1.29)
@@ -211,6 +212,8 @@ export interface PxFlowRuntime {
     /** The component let go (its prop gone): the file's actions are read again; nothing moves. */
     release(): void;
     dispose(): void;
+    /** The key of the stream's Entry (1.55) — none: it has no ways out of its own, and starts at its first step. */
+    readonly entryKey?: string;
 }
 
 /** The runtime a lever holds — one flow, or a picture of several (each step goes to its own). Steps by KEY. @internal */

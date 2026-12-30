@@ -6,7 +6,7 @@
 
 import { getAnimatorConfig, PxTimelineEngine, PxFillMode, type PxDocument, type PxEngineCallbacks, type PxAnimatorRuntimeConfig, type PxCompiledAnimation, type PxCompiledKeyframe, PxDiagnosticCode, PxDiagnosticKind } from '@pixodesk/svg-animator-core';
 import { normalizeBindings, PxValueKind, type PxRuntimeAnimation, clampSeekMs, isValidPlaybackRate, seekCeilingMs, shouldWireOwnTriggers } from '@pixodesk/svg-animator-core/engine';
-import { cssPlaybackDirection, PX_DEFAULT_ITERATIONS, mapChannelKeyframes, type PxChannelLerp } from '@pixodesk/svg-animator-core/internal';
+import { cssPlaybackDirection, PX_DEFAULT_DURATION_MS, PX_DEFAULT_ITERATIONS, mapChannelKeyframes, type PxChannelLerp } from '@pixodesk/svg-animator-core/internal';
 import { bezierToSvgPath, camelCaseToKebabWordIfNeeded, clamp, composeTransformParts, cubicBezier, kebabToCamelCaseWord, splitEasing, toRGBA, createDiagnostics } from '@pixodesk/svg-animator-core/internal';
 import { getSelector } from './PxAnimatorFrameLoop';
 import { setupEngineTriggers } from '../triggers/PxAnimatorTriggers';
@@ -294,6 +294,55 @@ export function createWebApiAnimator(
         return null;
     }
 
+    // Delay handling:
+    // - Positive delay (e.g., 500): Wait before starting → use delay option (`delayMs`)
+    // - Negative delay (e.g., -500): Start mid-animation → use currentTime to seek
+    //   (Web Animations API doesn't reliably support negative delay values)
+    // WAAPI `currentTime` spans ALL iterations, so a finite timeline clamps
+    // the seek to duration × iterations (seeking to exactly the end must
+    // land on the final frame, not wrap to 0); an infinite timeline wraps
+    // within one iteration instead.
+    let seekPosition: number | undefined;
+    if (config.delay && config.delay < 0 && config.duration) {
+        const rawSeek = -config.delay;
+        seekPosition = iterations === Infinity
+            ? rawSeek % config.duration
+            : Math.min(rawSeek, config.duration * (iterations ?? PX_DEFAULT_ITERATIONS));
+    }
+
+    const effectOptions: KeyframeEffectOptions = {
+        duration: config.duration,
+        delay: delayMs || undefined,
+        // Default to 'forwards' so elements hold their final state after the
+        // animation ends — consistent with Lottie and other animation runtimes.
+        // Without this, seeking to the last frame reverts elements to their
+        // pre-animation state (the Web Animations API "after" phase with fill:'none').
+        fill: config.fill ?? 'forwards',
+        direction: config.direction ? cssPlaybackDirection(config.direction) : undefined,
+        iterations: measuredTiming?.iterations ?? iterations,
+        iterationStart: measuredTiming?.iterationStart,
+    };
+
+    /** Takes an animation in: its end and its removal are told once for all, a negative delay stands where it starts. */
+    const keep = (anim: Animation): void => {
+        if (callbacks?.onFinish) anim.onfinish = () => {
+            if (finishNotified) return;
+            finishNotified = true;
+            callbacks.onFinish?.();
+        };
+        if (callbacks?.onDestroy) anim.onremove = () => {
+            if (removeCalled) return;
+            removeCalled = true;
+            callbacks.onDestroy?.();
+        };
+
+        // Seek forward for negative delay (e.g., delay=-500 → seek to 500ms).
+        // `!== undefined` — a seek of exactly 0 is still a seek.
+        if (seekPosition !== undefined) anim.currentTime = seekPosition;
+
+        animations.push(anim);
+    };
+
     // Pass 2 — the effects
     for (const { id, keyframesMap } of prepared) {
         const selector = getSelector(id);
@@ -305,35 +354,6 @@ export function createWebApiAnimator(
             diag.warn(PxDiagnosticKind.host, PxDiagnosticCode.noElementsForSelector, selector);
         }
 
-
-        // Delay handling:
-        // - Positive delay (e.g., 500): Wait before starting → use delay option (`delayMs`)
-        // - Negative delay (e.g., -500): Start mid-animation → use currentTime to seek
-        //   (Web Animations API doesn't reliably support negative delay values)
-        // WAAPI `currentTime` spans ALL iterations, so a finite timeline clamps
-        // the seek to duration × iterations (seeking to exactly the end must
-        // land on the final frame, not wrap to 0); an infinite timeline wraps
-        // within one iteration instead.
-        let seekPosition: number | undefined;
-        if (config.delay && config.delay < 0 && config.duration) {
-            const rawSeek = -config.delay;
-            seekPosition = iterations === Infinity
-                ? rawSeek % config.duration
-                : Math.min(rawSeek, config.duration * (iterations ?? PX_DEFAULT_ITERATIONS));
-        }
-
-        const effectOptions: KeyframeEffectOptions = {
-            duration: config.duration,
-            delay: delayMs || undefined,
-            // Default to 'forwards' so elements hold their final state after the
-            // animation ends — consistent with Lottie and other animation runtimes.
-            // Without this, seeking to the last frame reverts elements to their
-            // pre-animation state (the Web Animations API "after" phase with fill:'none').
-            fill: config.fill ?? 'forwards',
-            direction: config.direction ? cssPlaybackDirection(config.direction) : undefined,
-            iterations: measuredTiming?.iterations ?? iterations,
-            iterationStart: measuredTiming?.iterationStart,
-        };
 
         for (let i = 0; i < elements.length; i++) {
             const element = elements[i];
@@ -354,24 +374,7 @@ export function createWebApiAnimator(
                             if (rangeEnd) Object.assign(anim, { rangeEnd });
                         }
 
-                        if (callbacks?.onFinish) anim.onfinish = () => {
-                            if (finishNotified) return;
-                            finishNotified = true;
-                            callbacks.onFinish?.();
-                        };
-                        if (callbacks?.onDestroy) anim.onremove = () => {
-                            if (removeCalled) return;
-                            removeCalled = true;
-                            callbacks.onDestroy?.();
-                        };
-
-                        // Seek forward for negative delay (e.g., delay=-500 → seek to 500ms).
-                        // `!== undefined` — a seek of exactly 0 is still a seek.
-                        if (seekPosition !== undefined) {
-                            anim.currentTime = seekPosition;
-                        }
-
-                        animations.push(anim);
+                        keep(anim);
                     } catch (e) {
                         // Was a bare dump of the error object; the channel carries it as the
                         // DETAIL so a handler gets something it can act on (review §5).
@@ -380,6 +383,13 @@ export function createWebApiAnimator(
                 }
             }
         }
+    }
+
+    // a flow's step that moves nothing takes its time all the same — a stream waiting at its Entry (1.55), a step that plays a flow (1.56):
+    // the clock is an animation of no element (a page with no such animations: the frame loop's)
+    if (!animations.length && flowStep && !scrollTimeline) {
+        if (typeof Animation === 'undefined' && !forceEvenIfHasUnsupportedAttrs) return null;
+        keep(new Animation(new KeyframeEffect(null, null, { ...effectOptions, duration: config.duration || PX_DEFAULT_DURATION_MS }), document.timeline));
     }
 
     // a range the sizes decide (1.52): every animation moved to the new range and passes when they change
