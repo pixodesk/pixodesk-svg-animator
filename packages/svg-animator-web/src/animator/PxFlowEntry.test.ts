@@ -199,6 +199,27 @@ describe('the ways out of Entry (1.55)', () => {
         expect([api.timeline.getState(), x()]).toEqual(['off', 100]);
     });
 
+    it('`whenIdle: firstFrame` with a condition or a trigger on every way: the first frame of the first way the file lists', () => {
+        play(door(twoWays, {}, { whenIdle: 'firstFrame' }));
+        run(50);
+        // it stands on a moment of 1 ms
+        expect(x()).toBeCloseTo(500, 0);
+        document.body.innerHTML = '<div id="box"></div>';
+        // in the order of the file — a trigger and a condition alike
+        play(door([load, outOn('open', 'click'), out('locked', '=isLocked')], {}, { whenIdle: 'firstFrame' }));
+        run(50);
+        expect(x()).toBeCloseTo(300, 0);
+        click();
+        run(500);
+        expect(x()).toBeGreaterThan(330);
+    });
+
+    it('`whenIdle: static` with no plain way: the picture as drawn', () => {
+        play(door(twoWays, {}, { whenIdle: 'static' }));
+        run(50);
+        expect(x()).toBe(7);
+    });
+
     it('next at Entry goes to the first step, previous nowhere, `previousOrLast` to the last', () => {
         const api = play(door(twoWays));
         api.flow.previous();

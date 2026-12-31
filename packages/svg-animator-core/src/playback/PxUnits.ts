@@ -19,7 +19,12 @@
 // | `attributeOwnersOf` | which unit moves each attribute (the clash rule) |
 //
 // ENTRY (1.55): a stream some move leads out of (`when.entry`) has a step of its own for it, the LAST — it holds still, showing the picture
-// as drawn, or the first frame of the step `initialStep` names when its flow's `whenIdle` is `firstFrame`.
+// as drawn, or — its flow's `whenIdle` is `firstFrame` — the first frame of the step it goes to: the one `initialStep` names, else (every
+// way out has a condition or a trigger) the first the file's `actions` list.
+//
+// THE ELEMENT'S OWN VALUE of a pre-rendered file (`sharesOf`): the page may be drawn as its Entry shows it, so what an attribute is on a
+// timeline that does not move it is the `value` its animation says beside the tracks — a step's document holds it. Accepted limit: a page
+// that sets `whenIdle: 'static'` on such a file sees the picture as it is drawn, that first frame, while nothing plays.
 //
 // A STEP THAT PLAYS A FLOW (1.56) holds still too; that flow's streams are units `within` its unit, asleep until the step plays
 // (`PxPlayedFlows`). Two units that never play at one time (`areNeverTogether`) may move one attribute, and use one timeline.
@@ -55,7 +60,7 @@
 // ============================================================================
 
 import { isCompiledAnimation, PxEffectsSchema, PxJumpTransitionSchema, PxNodeBaseSchema, type PxJumpTransition, type PxActionObject, type PxFlatAction, type PxFlatCondition, type PxAnimationDefinition, type PxCompiledAnimation, type PxDefinitions, type PxDocument, type PxFlowStepView, type PxNode } from '../format/PxAnimatorTypes';
-import { PX_DEFAULT_TIMELINE, PxActionOwner, PxFlowAction, PxPlaybackDirection, actionEntryOf, actionOwnerOf, trackKeyframesOf, conditionEntryOf, flowStepViewsOf, isFlowAction, lonePlayedTimelineOf, materialKey, ownFlowOf, playedFlowOf, flowSettingsOf, streamsOfFlow, writesFlow, PxStepEvent, PxStopPlaybackBehavior, PxTimelineAction, PxWhenFinished, PxWhenIdle, flowEntryKey, isFlowPlayedAround, flowStepIndexAfter, flowStepMoveOf, getAnimatorConfig, resolveTimelineEngine } from '../format/PxAnimatorConstants';
+import { PX_DEFAULT_TIMELINE, PxActionOwner, PxFlowAction, PxPlaybackDirection, actionEntryOf, actionOwnerOf, actionTargetOf, trackKeyframesOf, conditionEntryOf, flowStepViewsOf, isFlowAction, lonePlayedTimelineOf, materialKey, ownFlowOf, playedFlowOf, flowSettingsOf, streamsOfFlow, writesFlow, PxStepEvent, PxStopPlaybackBehavior, PxTimelineAction, PxWhenFinished, PxWhenIdle, flowEntryKey, flowEntryKeyOfRef, isFlowPlayedAround, flowStepIndexAfter, flowStepMoveOf, getAnimatorConfig, resolveTimelineEngine } from '../format/PxAnimatorConstants';
 import { atEndActionsOf } from './PxFlows';
 import { showInTargetsOf } from './PxShowIn';
 import type { PxFlowStepEnd, PxFlowSwitchStep } from './PxFlowSwitch';
@@ -63,7 +68,7 @@ import { timelinesOf, timelineWindowsOf, type PxTimelineInfo } from './PxTimelin
 import { animatorOf } from '../format/PxDocStage';
 import { schemaKeys } from '../schema/PxSchema';
 import { timelineTrackOf } from '../animation/PxRuntimeChannel';
-import { compileAnimationDefinition, STEP_JUMP_MS, type PxCompileContext } from '../animation/PxDefinitions';
+import { compileAnimationDefinition, compileStaticChannel, STEP_JUMP_MS, type PxCompileContext } from '../animation/PxDefinitions';
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -94,6 +99,8 @@ export interface PxPlannedStep {
     readonly implied: boolean;
     /** The stream's Entry (1.55) — no step of the file; it stands last. */
     readonly isEntry?: boolean;
+    /** Entry, its flow's `whenIdle` being `firstFrame`: the step whose first frame it shows. */
+    readonly firstFrameOf?: string;
 }
 
 /** Where a stream that a step plays (1.56) belongs. @internal */
@@ -380,6 +387,20 @@ function hasWayOut(doc: PxDocument, key: string): boolean {
     return [...config?.flatActions ?? [], ...config?.flatConditions ?? []].some(a => isFlowAction(a.name) && a.from === key);
 }
 
+/** The step a stream goes to from its Entry — the plain way (`initialStep`), else the first that `actions` lists. */
+function firstStepFromEntry(unit: PxUnit, doc: PxDocument, entryKey: string): PxPlannedStep | undefined {
+    const plain = unit.steps.find(s => s.initial);
+    if (plain) return plain;
+    const config = getAnimatorConfig(doc);
+    // the entries as they are listed: the flat forms part the ones with a trigger from the ones with a condition
+    for (const way of Array.isArray(config?.actions) ? config.actions : []) {
+        if (!isRecord(way) || !isFlowAction(way.name) || flowEntryKeyOfRef(way.when?.entry, config?.flows) !== entryKey) continue;
+        const to = unit.steps.find(s => s.id === actionTargetOf(way).flowStep);
+        if (to) return to;
+    }
+    return undefined;
+}
+
 /** `unit` with its stream's Entry as its last step (1.55) — when something leads out of it; a stream the scrolling or a variable moves has
  *  none. */
 function withEntryStep(unit: PxUnit, doc: PxDocument, timelines: ReadonlyArray<PxTimelineInfo>, hold: PxTimelineInfo): PxUnit {
@@ -387,9 +408,10 @@ function withEntryStep(unit: PxUnit, doc: PxDocument, timelines: ReadonlyArray<P
     const id = flowEntryKey(unit.flow, unit.stream);
     if (!hasWayOut(doc, id)) return unit;
     const view = { id, name: '', flow: unit.flow, stream: unit.stream };
-    const plain = unit.settings.whenIdle === PxWhenIdle.firstFrame ? unit.steps.find(s => s.initial && s.step.plays === undefined) : undefined;
-    const entry: PxPlannedStep = plain
-        ? { id, timeline: plain.timeline, step: firstFrameStepOf(plain, timelines[plain.timeline], view), implied: false, initial: false, isEntry: true }
+    const first = unit.settings.whenIdle === PxWhenIdle.firstFrame ? firstStepFromEntry(unit, doc, id) : undefined;
+    // one that plays a flow has no frame of its own: the picture as drawn
+    const entry: PxPlannedStep = first && first.step.plays === undefined
+        ? { id, timeline: first.timeline, step: firstFrameStepOf(first, timelines[first.timeline], view), implied: false, initial: false, isEntry: true, firstFrameOf: first.id }
         : { id, timeline: hold.index, step: view, implied: false, initial: false, isEntry: true };
     return { ...unit, steps: [...unit.steps, entry], timelines: unit.timelines.includes(entry.timeline) ? unit.timelines : [...unit.timelines, entry.timeline] };
 }
@@ -537,6 +559,19 @@ function ownsOf(claims: ReadonlyArray<PxAttributeClaim>, unit: number): (node: P
         const id = element ?? (typeof node?.id === 'string' ? node.id : undefined);
         const owners = (node ? byNode.get(node)?.get(group) : undefined) ?? (id !== undefined ? byElement.get(id)?.get(group) : undefined);
         return owners === undefined || owners.includes(unit);
+    };
+}
+
+/** Whether unit `unit`, on its step `stepId`, is the one that shows an element's own value of `prop` where the step's timeline does not move
+ *  it: the unit that moves it on another step — but not while a flow that step plays moves it; one nothing moves: the first unit. */
+function sharesOf(claims: ReadonlyArray<PxAttributeClaim>, plan: PxUnitPlan, unit: number, stepId: string): (prop: string, element: string) => boolean {
+    const isPlayedByStep = (other: number): boolean => {
+        for (let within = plan.units[other].within; within; within = plan.units[within.unit].within) if (within.unit === unit) return within.steps.includes(stepId);
+        return false;
+    };
+    return (prop, element) => {
+        const claim = claims.find(c => c.element === element && c.attribute === attributeGroupOf(prop));
+        return claim ? claim.owners.includes(unit) && !claim.owners.some(isPlayedByStep) : unit === 0;
     };
 }
 
@@ -716,12 +751,14 @@ function nodesById(root: PxNode): Map<string, PxNode> {
 }
 
 /** The shared animations (`definitions.animations` — the pre-rendered path) with every compiled entry replaced by
- *  `project(entry, node, prop)`, `node` the element a binding plays it on, or none. `undefined` when there are none. */
+ *  `project(entry, node, prop)`, `node` the element a binding plays it on, or none. An element with no node (a pre-rendered file) holds the
+ *  entry's own `value` where `project` drops it and `shares` says so. `undefined` when there are none. */
 function projectDefinitions(
     doc: PxDocument,
     animator: Record<string, unknown>,
     plan: PxUnitPlan,
     project: (ch: PxCompiledAnimation, node: PxNode | undefined, prop: string, element: string | undefined) => PxCompiledAnimation | undefined,
+    shares: (prop: string, element: string) => boolean,
 ): Record<string, unknown> | undefined {
     const defs = isRecord(animator.definitions) ? animator.definitions : undefined;
     const animations = defs && isRecord(defs.animations) ? defs.animations : undefined;
@@ -745,15 +782,19 @@ function projectDefinitions(
     const out: Record<string, unknown> = {};
     for (const [name, animation] of Object.entries(animations)) {
         if (!isRecord(animation)) { out[name] = animation; continue; }
-        const node = nodeOf(name);
+        const node = nodeOf(name), element = elementOf(name);
         const projected: Record<string, unknown> = {};
         const entries: Record<string, unknown> = {};
         for (const [prop, entry] of Object.entries(animation)) (isRecord(entry) ? entries : projected)[prop] = entry;
         // the whole definition at once, as a player without steps compiles it: an entry is read beside the others — a transform
         // along an `offsetPath` is left out when its `offsetDistance` moves the element
         for (const [key, ch] of Object.entries(compileAnimationDefinition(entries as PxAnimationDefinition, node?.transform, ctx))) {
-            const kept = project(ch, node, key, elementOf(name));
+            const kept = project(ch, node, key, element);
             if (kept) projected[key] = kept;
+        }
+        if (!node && element !== undefined) for (const [prop, entry] of Object.entries(entries)) {
+            const own = projected[prop] === undefined && isRecord(entry) && entry.value !== undefined && shares(prop, element) ? compileStaticChannel(prop, entry.value) : undefined;
+            if (own) projected[prop] = own;
         }
         out[name] = projected;
     }
@@ -802,7 +843,7 @@ export function stepDocumentOf(doc: PxDocument, plan: PxUnitPlan, unitIndex: num
         return kept;
     };
     const tree = projectTree(doc as PxNode, promote);
-    const definitions = projectDefinitions(doc, base, plan, promote);
+    const definitions = projectDefinitions(doc, base, plan, promote, sharesOf(claims, plan, unitIndex, planned.id));
     if (definitions) base.definitions = definitions;
     // a segment rests on its value just BEFORE its out (2026-12-09: segments touching a sprite's keys rested one face too far)
     if (restAt !== undefined) timeline.outTime = restAt;

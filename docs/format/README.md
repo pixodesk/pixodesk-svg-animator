@@ -294,7 +294,7 @@ interface SVG_JSON extends NODE {
                                                    // delay is: at playbackSpeed 2 a delay of 500 waits 250 ms
             whenIdle?: 'static' | 'firstFrame';    // what shows while OFF — before the first start, after a move back to the
                                                    // start: the SVG as authored (default 'static'), or the first frame's values of the
-                                                   // steps it stands at — hand-authored files only (`showWhenStopped` until 1.18).
+                                                   // steps it goes to first (`showWhenStopped` until 1.18).
                                                    // CSS animation-fill-mode split in two: 'firstFrame' = backwards, whenFinished 'hold' = forwards
             whenStopped?: 'jumpToStart' | 'animateToStart' | 'jumpToEnd' | 'animateToEnd' | 'animateToEndAndBack';
                                                    // how EVERY stop looks — written once here, honoured by the actions, a component's
@@ -602,7 +602,8 @@ interface ANIMATE {
         tangentOut?: [number, number];        // motion-path delta tangent at this kf
         tangentIn?:  [number, number];        // motion-path delta tangent at this kf
     }>;
-    value?: any;                              // optional static baseline (rarely needed — the node's own attribute is the baseline)
+    value?: any;                              // optional static baseline (rarely needed — the node's own attribute is the baseline; an SVG
+                                              // file with the player inside says it here when its elements are drawn as the first frame)
     autoOrient?: boolean;                     // translate-only: rotate element to face the path tangent
     alongPathMode?: 'sampled' | 'offsetPath'; // transform-only: how a motion path is rendered — pre-sampled keyframes (default) or CSS offset-path
     // pre-processes keyframes to fill the timeline window by repeating a segment

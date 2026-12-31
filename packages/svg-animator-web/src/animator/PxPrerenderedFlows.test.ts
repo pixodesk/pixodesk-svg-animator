@@ -29,6 +29,27 @@ const DOC: PxDocumentJson = {
     },
 };
 
+/** Drawn as its Entry shows it — `A` starts with opacity 0 and x 100 — while its own look is opacity 1 at x 5: `B` moves neither, `Other` is
+ *  another flow, on a timeline of its own. */
+const DRAWN_AT_ENTRY = (engine: 'js' | 'native' = 'js'): PxDocumentJson => ({
+    id: 'pic', type: 'svg',
+    animator: {
+        timelines: [{ name: 'A', engine, outTime: 1000 }, { name: 'B', engine, outTime: 1000 }, { name: 'C', engine, outTime: 1000 }],
+        flows: [
+            { name: 'Main', whenIdle: 'firstFrame', streams: [{ name: 'S', initialStep: 'a', steps: [{ name: 'a', timeline: 'A' }, { name: 'b', timeline: 'B' }] }] },
+            { name: 'Other', streams: [{ name: 'S', steps: [{ name: 'c', timeline: 'C' }] }] },
+            { name: 'Holds', streams: [{ name: 'S', steps: [{ name: 'plays', flow: 'Main' }, { name: 'after', timeline: 'C' }] }] },
+        ],
+        actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
+        definitions: { animations: {
+            fade: { opacity: { value: 1, byTimeline: [{ timeline: 'A', keyframes: [{ time: 0, value: 0 }, { time: 1000, value: 1 }] }] } },
+            move: { x: { value: 5, byTimeline: [{ timeline: 'A', keyframes: [{ time: 0, value: 100 }, { time: 1000, value: 200 }] }] },
+                y: { value: 2, byTimeline: [{ timeline: 'B', keyframes: [{ time: 0, value: 30 }, { time: 1000, value: 40 }] }, { timeline: 'C', keyframes: [{ time: 0, value: 60 }, { time: 1000, value: 70 }] }] } },
+        } },
+        bindings: [{ element: '#a', animateWith: ['fade'] }, { element: '#b', animateWith: ['move'] }],
+    },
+});
+
 const attr = (id: string, name: string): number => Number(document.getElementById(id)?.getAttribute(name));
 
 describe('the pre-rendered player — streams side by side (2026-11-22)', () => {
@@ -54,6 +75,42 @@ describe('the pre-rendered player — streams side by side (2026-11-22)', () => 
         // `flow` is the flow that plays; each of its streams by its name (1.54)
         expect(api.flow.getStream('ambient')?.get()).toEqual('glow');
         expect(api.getFlow('both')?.getStream('pulse')?.get()).toEqual('beat');
+    });
+
+    describe('drawn as its Entry shows it: an element\'s own value is the `value` beside its tracks (2026-12-31)', () => {
+        beforeEach(() => { document.body.innerHTML = '<svg id="pic" viewBox="0 0 10 10"><rect id="a" opacity="0"/><rect id="b" x="100" y="2"/></svg>'; });
+        const seen = (): Array<number> => [attr('a', 'opacity'), attr('b', 'x'), attr('b', 'y')];
+
+        it('a step on a timeline that does not move it shows it; stopped, the drawn picture is back', () => {
+            api = createPrerenderedAnimator({ document: DRAWN_AT_ENTRY(), flow: 'Main' });
+            vi.advanceTimersByTime(500);
+            expect(attr('a', 'opacity')).toBeCloseTo(0.5, 1);
+            api.flow.goTo('b');
+            vi.advanceTimersByTime(500);
+            expect(seen().slice(0, 2)).toEqual([1, 5]);
+            expect(attr('b', 'y')).toBeGreaterThan(33);
+            api.flow.stop();
+            vi.advanceTimersByTime(50);
+            expect(seen()).toEqual([0, 100, 2]);
+        });
+
+        it('another flow, which moves neither', () => {
+            api = createPrerenderedAnimator({ document: DRAWN_AT_ENTRY(), flow: 'Other' });
+            vi.advanceTimersByTime(500);
+            expect(seen().slice(0, 2)).toEqual([1, 5]);
+            expect(attr('b', 'y')).toBeGreaterThan(63);
+        });
+
+        it('a step that plays a flow leaves what that flow moves to it, and shows the rest itself', () => {
+            api = createPrerenderedAnimator({ document: DRAWN_AT_ENTRY(), flow: 'Holds' });
+            vi.advanceTimersByTime(500);
+            expect(attr('a', 'opacity')).toBeCloseTo(0.5, 1);
+            expect(attr('b', 'x')).toBeGreaterThan(130);
+            expect(attr('b', 'y')).toBe(2);
+            api.flow.goTo('after');
+            vi.advanceTimersByTime(500);
+            expect(attr('b', 'y')).toBeGreaterThan(63);
+        });
     });
 
     it('the page says what runs: `flow: "pulseOnly"` — the default timeline holds nothing', () => {

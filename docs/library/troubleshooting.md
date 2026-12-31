@@ -389,7 +389,7 @@ For a still picture pass `showAsStatic`; for a player your code starts, `disable
 **It holds the last frame — I want it to go back to the start.** Set `timeline.whenFinished: "jumpToStart"` —
 once finished the animation jumps back to the rest pose (`"animateToStart"` plays back to it instead; the
 default `"hold"` keeps the last frame). Only the picture moves: the state reads `finished` either way, until the
-next start or stop. The rest pose is the SVG as authored; a hand-authored
+next start or stop. The rest pose is the SVG as authored; a
 file whose static attributes differ from its first keyframe can show the first frame instead with the stream's
 `whenIdle: "firstFrame"`
 (see [Once finished](./playback-and-triggers.md#once-finished--whenfinished)).

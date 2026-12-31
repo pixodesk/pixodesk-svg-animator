@@ -530,8 +530,8 @@ export type PxOutOfViewBehavior = typeof PxOutOfViewBehavior[keyof typeof PxOutO
 
 /** `timeline.whenIdle` — what is shown while there is no playback (`off`, {@link PxPlaybackState}): before the first playback,
  *  after a stop that went back to the start. `static` (default) = the SVG as it is in
- *  the file, no animation applied; `firstFrame` = the first frame's values (hand-authored files; the Editor never
- *  writes it — its static look IS the first frame). It is CSS's `animation-fill-mode` split in two: `whenIdle:
+ *  the file, no animation applied; `firstFrame` = the first frame's values — of a flow, the first frame of the step it goes to
+ *  first. It is CSS's `animation-fill-mode` split in two: `whenIdle:
  *  'firstFrame'` = `backwards`, `whenFinished: 'hold'` = `forwards`, both = `both` ({@link fillModeOf}). WHY `whenIdle`:
  *  `idle` is WAAPI's word for exactly this state — `beforeStart` (until 1.14) read as the first start only,
  *  `showWhenStopped` (until 1.18) as played-then-stopped; the playback state reads `off` since 1.24, the key keeps its

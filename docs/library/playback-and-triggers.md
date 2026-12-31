@@ -686,13 +686,15 @@ In a file: `"timelines": [{ "whenFinished": "hold" }]` (a step ends as its timel
 ### What shows while off — `whenIdle`
 
 `jumpToStart` and `animateToStart` land on ONE picture wherever they appear: the **rest pose** — by
-default the SVG as authored. A hand-authored file whose static attributes differ from its first
+default the SVG as authored. A file whose static attributes differ from its first
 keyframe can ask for the **first frame** instead with the flow's `whenIdle`, which governs the whole
 **off** state — before the first start, after a stop that went back to the start (a paused animation shows its
 paused frame, a finished one whatever `whenFinished` shows).
 
 It is CSS's `animation-fill-mode`, split in two: what shows **before** the playback is `whenIdle`, what
-stays **after** it is `whenFinished`. In a stream of several steps the first frame is that of the step it stands at.
+stays **after** it is `whenFinished`. In a stream of several steps the first frame is that of the step it goes to first:
+the one `initialStep` names — or, when every way out of its [Entry](#leaving-entry--whenentry) has a condition or a trigger,
+the first of them that `actions` lists. A step that plays a flow has no frame of its own: the SVG as authored shows.
 
 <!-- px-check off the fill-mode correspondence, prose -->
 | CSS `animation-fill-mode` | SVGA |
@@ -711,7 +713,12 @@ what shows while there is no playback:
 | `whenIdle` | What is shown while off |
 |---|---|
 | `static` (default) | the SVG as authored |
-| `firstFrame` | the first frame's values. The editor never writes it: in its files the two are the same picture |
+| `firstFrame` | the first frame's values |
+
+An SVG file with the player inside is painted before its script runs. When such a file starts from its first frame, its
+elements are drawn as that frame, so nothing blinks; what an element looks like on a timeline that does not move it stands
+as `value` beside its tracks, and the player shows it there. A page that sets `whenIdle: 'static'` on such a file sees the
+picture as it is drawn: the first frame.
 
 A **one-shot document** driven by a component's `playback` prop reads these settings too:
 `playback="on"` is a start (it plays to the end, and the picture then follows `whenFinished` — the last frame
@@ -1341,7 +1348,7 @@ Read cold: as the flow starts, a locked door shakes; else by day it opens; else 
 
 1. its ways out with a condition and no trigger are tried in the order of `actions`; the first that holds is taken;
 2. none holds — the step `initialStep` names;
-3. no `initialStep` — the stream **waits at Entry**, drawn as the flow's `whenIdle` says, until one of the conditions turns true, or
+3. no `initialStep` — the stream **waits at Entry**, drawn as the flow's `whenIdle` says (`firstFrame`: the first frame of the first way out that `actions` lists), until one of the conditions turns true, or
    the trigger of a way out comes: `"triggers": [ { "event": "click" } ]` beside `when.entry` is heard only there.
 
 Without a way out nothing changes: a stream starts at `initialStep`, or its first step. A `flow.stop` brings the streams back to
@@ -1375,7 +1382,7 @@ A name in `flow` or `timelines` the file does not have is ignored, with a warnin
 | `player.timeline` | its buttons and speed act on everything that plays; its reads and seeks are of the first stream — its current step. `player.getTimeline(name)` is the same kind of handle for that timeline — its steering calls act on the stream that plays it, its `start()` and `playSegment()` are play requests when it does not play by itself (`getTimeline()`: the default timeline; `undefined` for a name the file lacks) |
 | The callbacks | `onPlaybackStart` … `onPlaybackFinish` report the first stream; `onFlowStepChange` reports every stream. A step that goes on at its end reports no finish |
 | Key events | heard on the page, only while the picture is in view and not while typing in a field |
-| What shows before anything plays | as the flow's `whenIdle` says: the drawing as it is in the file, or the first frame of the step it stands at; an attribute no running step moves: the node's own value |
+| What shows before anything plays | as the flow's `whenIdle` says: the drawing as it is in the file, or the first frame of the step it goes to first; an attribute no running step moves: the node's own value |
 | A flow's `delay` | waited each time the flow starts from rest — never between two steps, nor after a pause |
 | A timeline the page plays by itself (`playTimelines`, `getTimeline(name).start()`) | goes by the settings of the flow that has a step on it — the default flow first; with none, the defaults |
 | A scroll timeline | an entry with `"type": "scroll"`. The whole of it is a step, moved by the scrolling while the others go on; it has no segments |
