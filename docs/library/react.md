@@ -77,9 +77,10 @@ export function Player() {
 ```
 
 What `playerRef.current` gives you — the web API minus `destroy` / `getRootElement` / `isReady`,
-because the component owns the element's lifetime: `playback`, everything a page does to the animation. It is
+because the component owns the element's lifetime: `timeline`, everything a page does to the playback, `flow` and the
+other timelines ([Flows](#flows-flowsteps)), and `variables` ([Variables](#variables)). It is
 core's `PxAnimationPlayerHandle`, under that one name in every framework package, so the three cannot drift
-apart; `playback` is the same `PxTimelineControls` the web player hands out — [every member is listed
+apart; `timeline` is the same `PxTimelineControls` the web player hands out — [every member is listed
 there](./web-player.md#the-playback-api). The five buttons take no arguments: `timeline.start()` always plays from
 the start, `timeline.play()` starts or carries on (a Play button), `timeline.stop()`, `timeline.pause()` and
 `timeline.resume()`. How a stop looks is written once, in the flow's `whenStopped`
@@ -201,6 +202,23 @@ same picture, with no remount.
 <SvgAnimationPlayer document={weather} flow={raining ? 'storm' : 'calm'} />
 ```
 
+**One timeline of several.** A file may hold several timelines — here a bird's `idle` and `jump`. Ask for one by its name:
+through the ref it has the same controls as `timeline`, and as a prop it alone runs:
+
+```tsx
+// the bird jumps on a press — what played before stops
+<SvgAnimationPlayer document={bird} playerRef={playerRef} />
+<button onClick={() => playerRef.current?.getTimeline('jump')?.start()}>Jump</button>
+
+// only the jump, from your own state
+<SvgAnimationPlayer document={bird} timelines={['jump']} playback={isJumping ? 'on' : 'off'} />
+```
+
+The rules are in Playback & triggers: [which call stops what played](./playback-and-triggers.md#what-plays--the-pages-requests),
+[several streams at the same time](./playback-and-triggers.md#streams--what-plays-at-the-same-time),
+[a first step chosen by conditions](./playback-and-triggers.md#leaving-entry--whenentry) and
+[a step that plays a whole flow](./playback-and-triggers.md#a-step-that-plays-a-flow).
+
 ### The picture as drawn (`showAsStatic`)
 
 `showAsStatic` shows the SVG as drawn and nothing else, whatever the file says: no triggers, no scroll, and
@@ -313,20 +331,20 @@ it is ignored ([PX1506](../diagnostics.md#the-props-a-component-was-given)).
 
 > **Example:** [`playback/override-react`](../../examples/docs-examples/src/cases/playback/override-react/) — `pnpm example:docs`, then open `#playback/override-react`.
 
-The same document can play differently in each place you mount it. Three props, the same on every
+The same document can play differently in each place you mount it. Two props, the same on every
 player ([Overriding from a player](./playback-and-triggers.md#overriding-from-a-player)), and
 the document you passed is never modified:
 
 - `timelineOptions` — corrections to how the file runs and when: the keys of a timeline — `iterations`,
-  `playbackSpeed`, `whenFinished` … — for the file's first one, and a flow's settings — `delay`, `whenStopped` (how a
-  stop looks), `whenOutOfView`, the gate numbers — for every stream of the flow the file plays; whoever needs more edits
+  `playbackSpeed`, `whenFinished` … — for the file's first one, and a flow's settings — `delay`, `whenIdle`, `whenStopped`
+  (how a stop looks), `whenOutOfView`, the gate numbers — for whichever flow of the file plays; whoever needs more edits
   the document.
 - `actions` — the whole `actions` list to use instead of the file's
   ([Action triggers](#action-triggers-actions)). To have your code drive instead, pass
   `disableActions` — the file's triggers are then switched off and `playerRef` is the driver.
 
 (Until 1.29 there were three: the list was `actionTriggers`, and the `actions` prop was the timeline's block —
-`actions={{ 'flow.stop': 'animateToStart' }}` is `timelineOptions={{ whenStopped: 'animateToStart' }}` now.)
+`actions={{ 'timeline.stop': 'animateToStart' }}` is `timelineOptions={{ whenStopped: 'animateToStart' }}` now.)
 
 Merge or replace — the one rule for the two:
 
@@ -393,7 +411,8 @@ in [Playback & triggers → How the merge works](./playback-and-triggers.md#how-
 
 ## Variables
 
-A file can declare variables — a colour, a size, a caption — and your app gives them values. Pass them as a
+A file can declare variables — a number, a colour, a text, yes or no, one of a list — and its drawing, its timing and its
+conditions read them, as they are or through a formula. Your app gives them values. Pass them as a
 prop: a change is drawn on the player's next frame, with no React render of the SVG and no new player, and the
 animation keeps playing:
 
@@ -403,7 +422,36 @@ animation keeps playing:
 
 A name that leaves `variables` goes back to the file's value; `variant` picks a named set of defaults from the
 file; `cssVariables` lets the page's stylesheet set them. From code, `playerRef.current.variables.set('size', 60)`.
-Everything else — who wins, the stylesheet, the predefined `player.pointer`: [Variables](./variables.md).
+
+`onVariableChange` tells you when the file changes one itself. Here a click on the door sets its variable `isOpen` — an entry
+of the file's `actions`, `variable.set` — and the page shows the same answer:
+
+```tsx
+import { useState } from 'react';
+import { SvgAnimationPlayer } from '@pixodesk/svg-animator-react';
+import door from './door.json';   // a boolean variable `isOpen`; a click sets it: `variable.set`, "=!isOpen"
+
+export function Door() {
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <>
+      <SvgAnimationPlayer
+        document={door}
+        variables={{ isOpen }}
+        onVariableChange={(name, value) => { if (name === 'isOpen') setOpen(value === true); }}
+      />
+      <p>{isOpen ? 'Come in' : 'Closed'}</p>
+    </>
+  );
+}
+```
+
+A variable the prop names is your app's: the file asks, your state answers. One it does not name is set by the file, and
+you are told ([who owns a variable](./variables.md#the-file-sets-a-variable--variableset)). You are also told of an animated
+value the file marks for the page — a counter, a mark that is reached
+([The page and its variables](./variables.md#the-page-and-its-variables)).
+Everything else — who wins, [variants](./variables.md#variants), the stylesheet, formulas, the predefined `player.pointer`:
+[Variables](./variables.md).
 
 ## Props
 
@@ -446,7 +494,7 @@ interface SvgAnimationPlayerProps {
     playback?: 'off' | 'on' | 'paused';    // a LEVER (`PxPlayback`): its position is held, a change presses one
                                           //   button — off → on timeline.start(), on → paused timeline.pause(), paused → on
                                           //   timeline.resume(), → off timeline.stop() — how a stop looks is the
-                                          //   stream's whenStopped; a mount with 'off' presses nothing, with
+                                          //   flow's whenStopped; a mount with 'off' presses nothing, with
                                           //   'paused' starts the playback frozen
 
     // Variables — `PxVariablesOptions` (Variables above); never a new player, never a React render of the SVG
@@ -457,7 +505,8 @@ interface SvgAnimationPlayerProps {
                                           //   stylesheet sets them; a change builds the player again
     onVariableChange?: (name: string, value: PxVariableValue, previous: PxVariableValue | undefined) => void;
                                           // the file's own `variable.set` (1.49): a variable `variables` gives is the
-                                          //   app's — it is not set, you are asked; set your state, the prop brings it in
+                                          //   app's — it is not set, you are asked; set your state, the prop brings it in.
+                                          //   And a told variable's animated value changed (`tellPage`, 1.52)
 
     // Lifecycle — no arguments
     onReady?: () => void;    // the player exists and the SVG is rendered — fires once, async;
@@ -471,7 +520,7 @@ interface SvgAnimationPlayerProps {
                              //   or the gate's `pause` when it left the screen
     onPlaybackFinish?: () => void; // the last pass ended by playing — the state is 'finished', whatever whenFinished then
                              //   shows; never for a stop that goes to the end (onPlaybackStop), never for an endless loop
-    onDestroy?: () => void;   // the player was destroyed — unmount, or new `document` content re-created it
+    onDestroy?: () => void;   // the player was destroyed — unmount, or a change that builds a new one (below)
     onPlaybackStop?: () => void;  // the playback was stopped — a `flow.stop` trigger, playback="off", timeline.stop(), the
                              //   gate's `stop`; at once, or on arrival for the stops that finish the pass first. A pause
                              //   is onPlaybackPause, the end onPlaybackFinish, a removal onDestroy; a seek reports nothing
@@ -492,9 +541,11 @@ the player degraded) · `usage` (fix the props you passed) · `internal` (report
 can route rather than just log — surface `document` problems in a build check, for instance. Once
 you know what a document has to say and tolerate it, `suppressWarnings` keeps it out of the console.
 
-Passing a different `document` (or changing `className` / `style` / the control mode) throws the
+Passing a different `document` (or changing the content of `timelineOptions`, `actions`, `cssVariables`, `className` or
+`style`, or the control mode) throws the
 old player away and builds a new one; the old instance emits `onDestroy` on its
-way out. Changing `showAtProgress` / `showAtTime`, `variables` or `variant` does not recreate anything.
+way out. Changing `showAtProgress` / `showAtTime`, `playback`, `flowSteps`, `flow`, `timelines`, `variables` or `variant` does
+not recreate anything.
 
 ## CSS-flavor SVGs — `SvgCssAnimationPlayer`
 
@@ -584,7 +635,7 @@ the shape every player shares — [the API at a glance](./README.md#the-api-at-a
 
 <!-- px-check exports @pixodesk/svg-animator-react -->
 Also exported: **●** `SvgAnimationPlayerProps`, `SvgCssAnimationPlayerProps` (derived from it),
-`PxAnimationPlayerHandle` and its `PxTimelineControls` (what `playback` is), the [variables](./variables.md) types `PxVariableValue`, `PxVariablesApi`, `PxVariablesOptions`, `SvgAnimationPlayerCallbacks` (the `on*` props as a standalone type), and `PxDocument`
-(the document type, for casting a JSON import — [TypeScript](./installation.md#typescript)).
+`PxAnimationPlayerHandle` and its `PxTimelineControls` (what `timeline` is), the [variables](./variables.md) types `PxVariableValue`, `PxVariablesApi`, `PxVariablesOptions`, `SvgAnimationPlayerCallbacks` (the `on*` props as a standalone type), and `PxDocument`
+(the strict document type, for a document built in code — [TypeScript](./installation.md#typescript)).
 
 [← Web player](./web-player.md) · [Contents](../../README.md#documentation) · Next: [Next.js →](./nextjs.md)

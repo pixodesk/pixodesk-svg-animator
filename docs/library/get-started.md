@@ -247,6 +247,7 @@ does not run it), parse it, hand it over as `document`:
 ```bash
 npm install @pixodesk/svg-animator-rn
 npx expo install react-native-svg react-native-reanimated   # if your app does not have them yet
+npx expo install react-native-worklets                      # with Reanimated 4 and later
 ```
 
 Reanimated needs its Babel plugin — one line in `babel.config.js`, spelled out in
@@ -281,8 +282,13 @@ page shows the new animation; refresh if it does not.
   [Playback settings & triggers](./playback-and-triggers.md).
 - **Let the scrolling drive it** — the playhead follows the animation on its way across the screen, or how far
   the page is scrolled; also saved in the file: [Following the scroll](./playback-and-triggers.md#following-the-scroll).
+- **Move it between named steps** — idle, loading, done — from your app's state:
+  [React](./react.md#flows-flowsteps) · [Vue](./vue.md#flows-flowsteps) ·
+  [Web player](./web-player.md#flows-timelines-and-segments) · [React Native](./react-native.md#flows-and-timelines).
+- **Change a colour, a size or a text while it plays** — give the file's [variables](./variables.md) values from your app,
+  and hear when the file changes one.
 - **Play, pause, jump to a time from your code** — the handle every player gives you:
-  [React](./react.md#imperative-api-playerref) · [Vue](./vue.md) ·
+  [React](./react.md#imperative-api-playerref) · [Vue](./vue.md#imperative-api-template-ref) ·
   [Web player](./web-player.md#the-playback-api).
 - **No JavaScript at all** — save a pre-rendered SVG instead of JSON and drop the file into any
   page or CMS: [Pre-rendered SVG](https://pixodesk.com/docs/svga/prerendered-svg).

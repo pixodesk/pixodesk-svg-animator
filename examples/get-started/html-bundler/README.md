@@ -7,5 +7,5 @@ npm install
 npm run dev      # then open the URL it prints
 ```
 
-Plain JavaScript, the same code as the guide. In TypeScript, cast the JSON import once —
-see [Installing the players › TypeScript](https://github.com/pixodesk/pixodesk-svg-animator/blob/main/docs/library/installation.md#typescript).
+Plain JavaScript, the same code as the guide. In TypeScript the JSON import needs no cast, only
+`"resolveJsonModule": true` in `tsconfig.json` — see [Installing the players › TypeScript](https://github.com/pixodesk/pixodesk-svg-animator/blob/main/docs/library/installation.md#typescript).

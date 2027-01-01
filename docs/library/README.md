@@ -15,10 +15,11 @@ share. (Playing a **pre-rendered SVG** needs no library — see
 6. [Vue (`@pixodesk/svg-animator-vue`)](./vue.md) — the player component, props, events
 7. [Nuxt](./nuxt.md) — the Vue component in a Nuxt app
 8. [React Native (`@pixodesk/svg-animator-rn`)](./react-native.md) 🧪 — *in development*; install, props, feature support, limitations
-9. [Playback settings & triggers](./playback-and-triggers.md) — the `animator` configuration: timing, triggers, flows with their streams and steps, several timelines and their segments, following the scroll — and overriding it from props or the player API
-10. [Variables](./variables.md) — values the page changes while it plays: from code, a named variant, or the stylesheet
-11. [Minification & property mangling](./minification.md) — safe by default; what to do if your build renames object keys
-12. [Troubleshooting & FAQ](./troubleshooting.md) — nothing plays, React/TypeScript/React Native gotchas, playback behavior
+9. [Flows and variables in one example](./flows-and-variables.md) — a like button from start to end: states, a value from your app, and the code for each stack
+10. [Playback settings & triggers](./playback-and-triggers.md) — the `animator` configuration: timing, triggers, flows with their streams and steps, several timelines and their segments, following the scroll — and overriding it from props or the player API
+11. [Variables](./variables.md) — values the page changes while it plays: from code, a named variant, or the stylesheet
+12. [Minification & property mangling](./minification.md) — safe by default; what to do if your build renames object keys
+13. [Troubleshooting & FAQ](./troubleshooting.md) — nothing plays, React/TypeScript/React Native gotchas, playback behavior
 
 Below is what every player has in common — the same props under the same names, the same
 callbacks, the same rule for who controls playback, the same meaning of time — so what you learn
@@ -36,12 +37,15 @@ file needs no package at all.
 | Job | Call |
 |---|---|
 | Play a JSON file in a page | `createSvgAnimationPlayer({ document, container })` (web) |
-| Play it in React / Vue | `<SvgAnimationPlayer :document … />` |
+| Play it in React / Vue | `<SvgAnimationPlayer document={…} />` (React) · `<SvgAnimationPlayer :document="…" />` (Vue) |
 | Play it in React Native | `<SvgAnimationPlayer document={…} />` (rn) |
-| Change a colour, a size or a text from your app while it plays | `variables={{ … }}` · `player.variables.set(name, value)` — [Variables](./variables.md) |
+| Change a colour, a size or a text from your app while it plays | `variables={{ … }}` · `player.variables.set(name, value)` — [Variables](./variables.md); a named set of them: the `variant` prop — [Variants](./variables.md#variants) |
+| Hear that the file changed a variable — a click on the fish chose it | `onVariableChange(name, value, previous)` — [The file sets a variable](./variables.md#the-file-sets-a-variable--variableset) · [The page and its variables](./variables.md#the-page-and-its-variables) |
 | Move a picture between its named steps — idle · loading · success | `flowSteps={[{ flow, step }]}` · `player.getFlow(name).goTo(step)` — [Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation) |
 | Play one timeline of several, or one named part of it | `player.getTimeline(name).start()` · `.playSegment(segment)` · the `timelines` prop — [What plays](./playback-and-triggers.md#what-plays--the-pages-requests) |
 | Play two things at the same time — a fish and the sea around it | two streams of one flow, in the file — [Streams](./playback-and-triggers.md#streams--what-plays-at-the-same-time); a pause holds both: `player.getFlow().pause()` |
+| Leave the start only when something is true, or play a whole flow as one step | in the file — [Leaving Entry](./playback-and-triggers.md#leaving-entry--whenentry) · [A step that plays a flow](./playback-and-triggers.md#a-step-that-plays-a-flow) |
+| Let the scroll move the picture | in the file: a timeline of `"type": "scroll"` — [Following the scroll](./playback-and-triggers.md#following-the-scroll) |
 | Play another flow than the file's own | `player.playFlow(name)` · the `flow` prop; by default: `"playByDefault": name` — [What plays](./playback-and-triggers.md#what-plays--playbydefault) |
 | Which call is which entry of the file's `actions` | [The player's functions](./playback-and-triggers.md#the-players-functions--and-the-same-calls-in-a-file) |
 | Check a generated document before shipping it | `validateDocument(doc)` |
@@ -136,7 +140,9 @@ a number when it differs — the note with that number, under the table, says ho
 13. React Native plays ONE stream — the first of the flow that plays (PX1605): `flowSteps` holds that stream's step,
     `onFlowStepChange` tells its changes, and its steps change with a cut (`getTimeline()` answers `undefined`). Flows run in
     full on the web players, React and Vue included.
-14. Vue emits it: `@variable-change="(name, value, previous) => …"` — the file's own `variable.set` (1.49).
+14. Vue emits it: `@variable-change="(name, value, previous) => …"`. On every player it is called for the file's own
+    `variable.set` (1.49); on the web, React and Vue also for an animated variable
+    [the file tells the page about](./variables.md#the-page-and-its-variables) (1.52).
 
 What some of the names mean:
 
@@ -194,7 +200,8 @@ What some of the names mean:
   React Native). The pre-rendered `bind` takes none of them: its values were written in at export.
 - **`playerRef`** is the handle for calling `timeline.start()`, `timeline.play()`, `timeline.pause()`, `timeline.stop()` and the
   rest from your code, and `variables.set()` for the variables. Having it never changes how the component is controlled.
-- **`onDestroy`** fires when the player is thrown away: `destroy()`, an unmount, or a new `document`.
+- **`onDestroy`** fires when the player is thrown away: `destroy()`, an unmount, or a component putting a new player in
+  its place — for a new `document`, and for new content of `timelineOptions` or `actions`.
   **`onPlaybackStop`** fires when the built-in stop is performed — at once, or on arrival for the stops that
   finish the pass first — not on a pause (`onPlaybackPause`), the end (`onPlaybackFinish`) or a removal (`onDestroy`).
   **`onPlaybackFinish`** fires when the last pass ends by playing — never for a stop that goes to the end, never
@@ -293,7 +300,8 @@ interface PxAnimationPlayerCallbacks {
                               //   or the gate's out-of-view pause
     onPlaybackFinish?: () => void;  // the last pass ended by playing — the state is `finished`, whatever `whenFinished`
                               //   then shows; never for a stop that goes to the end, never on a loop without end
-    onDestroy?: () => void;  // destroy() was called, the component unmounted, or a new `document` arrived
+    onDestroy?: () => void;  // destroy() was called, the component unmounted, or it made a new player — a new
+                              //   `document`, new content of `timelineOptions` / `actions`
     onPlaybackStop?: () => void;   // the playback was stopped — at once, or on arrival for the stops that finish the
                               //   pass first; the gate's stop too. A seek reports nothing
     onFlowStepChange?: (flowStep: string, previous: string, flow: string, stream: string) => void;  // a stream went
@@ -353,7 +361,7 @@ per kind.
 Every engine on every player implements the same meaning of time, written on `PxAnimationPlayerApi`
 and implemented once in core, over two clocks — **model time** (content ms, as authored) and
 **playback time** (model time ÷ the speed): **every plain ms is model ms inside the iteration;
-`total…` counts the whole playback; the `playback…` family is playback time.**
+`total…` counts the whole playback; the `…AtSpeed` names are playback time.**
 
 - `timeline.getCurrentTime()` / `timeline.setCurrentTime()` are the frame on screen inside the **current
   iteration** — `0..getDuration()`; `showAtTime` is the same axis. One pass is always finite, so no read has an
@@ -367,11 +375,11 @@ and implemented once in core, over two clocks — **model time** (content ms, as
   and `timeline.getTotalProgress()` the 0–1 of the playback (`null` when endless); `timeline.getCurrentIteration()` says which
   pass is on screen. "Total" means including repeats — GSAP's words exactly: `time` / `totalTime`,
   `duration` / `totalDuration`, `progress` / `totalProgress`;
-- the **`playback…` family is playback time**: `playbackSpeed` (the file's key, the
+- the **speed, and the `…AtSpeed` names, are playback time**: `playbackSpeed` (the file's key, the
   `timelineOptions` key and `timeline.getSpeed()` / `timeline.setSpeed()` — 1 normal, 2 double; a
   negative speed on the handle plays backwards and multiplies with `iterationDirection`),
   `timeline.getDurationAtSpeed()` / `timeline.setDurationAtSpeed()` (one pass; the setter sets the speed),
-  `timeline.getTotalDurationAtSpeed()`, `timeline.getCurrentTimeAtSpeed()` and `timeline.getTotalTimeAtSpeed()`. `delay` is
+  `timeline.getTotalDurationAtSpeed()`, `timeline.getCurrentTimeAtSpeed()` and `timeline.getTotalTimeAtSpeed()`. A flow's `delay` is
   ms scaled by the speed, as WAAPI's is;
 - a seek **clamps** — to the pass or to the playback — and follows one rule: while `playing` it keeps playing
   from there; in every other state the playback becomes `paused` at that frame, and `timeline.resume()` plays on
@@ -404,7 +412,7 @@ these are the props and calls of the players:
 | `disableActions` | manual gets its own flag: `actions={[]}` says the same, but alone it reads as a mistake. It names what it does to the file — the triggers are switched off — and code presses the buttons |
 | `showAsStatic` | `show…` like `showAtProgress` / `showAtTime`: it shows a picture and never plays; `static` is the SVG as drawn, `whenIdle`'s word. A pure still, not manual by another name — manual has its own spelling — so a playback call on it warns instead of moving it |
 | `playback` | one lever, three positions — `off` · `on` · `paused` (`PxPlayback`): a prop holds a position, and each change of position is exactly one button (`flow.start` · `flow.pause` · `flow.resume` · `flow.stop`). It is the media word for what it switches; `playRun` in 1.24, where "run" read as a verb. `play` / `pause` / `playState` until 1.23: two booleans had an impossible pair (`pause` without `play`), and the one word mixed the request with the readout |
-| `player.timeline` | ONE home for everything a page does to the animation, so every act has one spelling: the media verbs under the noun they act on (`timeline.start()`), no `…Playback` suffix on thirteen methods, and the content / at-speed pairs explain themselves (`timeline.getDuration()` vs `timeline.getDurationAtSpeed()`). The noun is the one media players use — "start / stop / pause / resume playback" — and `timeline.state.timeline` of the layered design; `player.flow.*` follows the same shape. Flat until 1.25 (`startPlayback()`; `startRun()` in 1.24) |
+| `player.timeline` | ONE home for everything a page does to the animation, so every act has one spelling: the media verbs under the noun they act on (`timeline.start()`), no `…Playback` suffix on thirteen methods, and the content / at-speed pairs explain themselves (`timeline.getDuration()` vs `timeline.getDurationAtSpeed()`). `timeline` is also the file's noun, and a flow's handle (`player.getFlow()`) has the same buttons under the same names. Flat until 1.25 (`startPlayback()`; `startRun()` in 1.24) |
 | `timeline.start()` · `timeline.stop()` · `timeline.pause()` · `timeline.resume()` | the buttons — two for the playback, two for the freeze inside it; one family, so `resume` cannot be read as "start again". One job each: `start()` always plays from the start (until 1.25 it carried on by default), `resume()` continues a pause |
 | `timeline.play()` | start, or carry on — what a Play button wants, and the media word for it: nothing while playing, a resume while paused, a turn-around while the picture goes back, a start otherwise. Not an alias: no other button does that. The file's `"flow.play"` list is the same act (since 1.26) |
 | `"flow.start"` … in `actions` | the file names the same act the way the handle does: `{ "name": "flow.start" }` ↔ `player.getFlow().start()`, `{ "name": "flow.goTo", "with": { "flow": "pointer", "step": "hover" } }` ↔ `player.getFlow('pointer').goTo('hover')` — the entry's `with` names what the call names. They are ACTION NAMES — the `name` of an entry (its `action` until 1.33) — not fields of a structure, the VS Code settings pattern (`"editor.fontSize"`); the dot marks a built-in (`<noun>.<verb>`), which a custom action name (layer 2) never has: the two can never collide. `start` until 1.23, `startRun` in 1.24, `timeline.start` until 1.54 — when something plays is said by a flow, so the flow is the noun |
@@ -419,8 +427,8 @@ these are the props and calls of the players:
 | `onPlaybackStart` · `onPlaybackStop` · `onPlaybackPause` · `onPlaybackResume` | one event per button, told when the act is performed (MediaRecorder's set); noun first for events, verb first for methods. `onPlay` (until 1.23) fired for a start AND a resume. The visibility gate presses the same buttons, so its pause and stop report too (since 1.26). `onPlaybackStop` says "the stop was performed" — at once, or on arrival for the stops that finish the pass first; no `onReset` (until 1.22): it fired for a mix no page could act on; the state is `timeline.getState() === 'off'` |
 | `timeline.getDuration()` | one iteration, as WAAPI's `duration`, CSS `animation-duration` and lottie-web's `getDuration()` are; `getTotalDuration()` for the whole playback — `null` when infinite, the honest slider maximum |
 | `timeline.getCurrentTime()` / `getTotalTime()`, `getCurrentProgress()` / `getTotalProgress()` | plain time names are model ms INSIDE the iteration, `total…` the playback, including repeats — GSAP's `time` / `totalTime`, `duration` / `totalDuration`, `progress` / `totalProgress`; lottie-web's `currentFrame` and Three.js `action.time` are per iteration too. Progress counts iterations (1.26): one number says the pass and the place in it, so a value read can be written back, and nothing wraps (`0 … 1` of the iteration until 1.25); until 1.21 `getCurrentTime()` was run ms on the web and iteration ms on React Native |
-| `playbackSpeed`, `timeline.getSpeed()` / `timeline.setSpeed()` | a factor, as every player spells speed (lottie-web `setSpeed`, WAAPI `playbackRate`, GSAP `timeScale`), and a factor needs no knowledge of the content's length; "playback speed" is how media players say it — the file key keeps it in full, on the handle `playback.` already says it. The file key was `playDuration` until 1.15 and `playSpeed` until 1.21; the method `setPlaybackRate` until 1.21 — "rate" reads as a frequency next to `frameRate` |
-| `…AtSpeed` (`timeline.getDurationAtSpeed()` …) | the same five values as their content-time twins, divided by the speed. Flat, "Playback" told the two clocks apart (`getDuration()` vs `getPlaybackDuration()`); inside `playback` that word is the namespace, so the plain names keep content time (the common one — sliders, WAAPI's and GSAP's words) and the rarer reads say what they are, sorting beside their twin |
+| `playbackSpeed`, `timeline.getSpeed()` / `timeline.setSpeed()` | a factor, as every player spells speed (lottie-web `setSpeed`, WAAPI `playbackRate`, GSAP `timeScale`), and a factor needs no knowledge of the content's length; "playback speed" is how media players say it — the file key keeps it in full, on the handle `timeline.` already says what the speed is of. The file key was `playDuration` until 1.15 and `playSpeed` until 1.21; the method `setPlaybackRate` until 1.21 — "rate" reads as a frequency next to `frameRate` |
+| `…AtSpeed` (`timeline.getDurationAtSpeed()` …) | the same five values as their content-time twins, divided by the speed. Flat, "Playback" told the two clocks apart (`getDuration()` vs `getPlaybackDuration()`); under `timeline.` a prefix would only repeat itself, so the plain names keep content time (the common one — sliders, WAAPI's and GSAP's words) and the rarer reads say what they are, sorting beside their twin |
 | `timeline.getState()` | the playback's state, one flat word (`getPlayState()` with `idle` until 1.23): `off` says there is no playback, where WAAPI's `idle` could be read as "waiting"; `returning` names the leg where the lever is off but the picture still moves (SVGator's `rollback`); `finished` is a state, not a picture — it holds whatever `whenFinished` shows; `destroyed` so a call after `destroy()` has an answer |
 
 ## See also

@@ -65,8 +65,8 @@ hand-taken COPY of the editor's fixtures, so when a case changes there, the copy
 to be refreshed by hand.
 
 The documents are the editor's data with two edits: this repo's MIT header, and a
-2026-09-09 re-spelling to the current wire format (playback settings moved into
-`animator.timeline`, plus the `fonts.*.fontStyle`, gradient `start/end/center/radius/focal`,
+re-spelling to the current wire format (playback settings in `animator.timelines` and
+`animator.flows`, plus the `fonts.*.fontStyle`, gradient `start/end/center/radius/focal`,
 `maskedBy.source`, `clone.source` and `strokeTrim.subPaths` renames). Five cases still
 carry a pre-rename ANIMATED-gradient payload that cannot be re-spelled mechanically —
 those want a fresh export from the editor.
@@ -109,7 +109,7 @@ every player fix, so it is obvious on-device which build is running.
 Failures are shown, not fatal:
 
 - a case that fails to compile or render prints the error under its own row and
-  leaves the other 117 playing
+  leaves the other 121 playing
 - every failure, plus any uncaught JS error, is collected into a tappable
   **⚠ N errors** panel under the header, with a *clear* button
 - a throw that escapes everything else still lands on an on-device error screen
@@ -130,5 +130,5 @@ itself; see [Known limitations](../../packages/svg-animator-rn/README.md#known-l
   `…linear.anim`, and `elem.marker` / `elem.pattern` demo elements rather than
   motion). Those rows correctly show a single frame.
 - The fixtures are typed loosely (see [`src/caseTypes.ts`](src/caseTypes.ts)):
-  they are data exported from the editor and carry a couple of keys the player's
-  schema does not declare, such as `animator.timeline`.
+  they are data exported from the editor, and a few carry keys the player's
+  schema does not declare — the animated gradients named above.

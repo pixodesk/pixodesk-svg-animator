@@ -37,14 +37,16 @@ file loaded but is not an animation document: the JSON must have `"type": "svg"`
 [the codes page](../diagnostics.md#building-a-player)). Calls made before the load finishes are
 queued, so `timeline.start()` is not lost.
 
-**Scroll trigger never fires.** The element may already be fully in view at load (then it
-starts immediately), or `inViewThreshold` may be higher than the element can ever
-reach on a small viewport. Inside an `<iframe>`, visibility is measured relative to the iframe.
+**Scroll trigger never fires.** There is no scroll event: a `load` entry waits until enough of the element is on screen.
+So the element may already be in view at load (then it starts immediately), or the flow's `inViewThreshold` may be higher
+than the element can ever reach on a small viewport. Inside an `<iframe>`, visibility is measured relative to the iframe.
+A picture that moves WITH the scrolling is a scroll timeline — [Following the scroll](./playback-and-triggers.md#following-the-scroll).
 
 ## React
 
 **The animation restarts when the parent re-renders.** The player is recreated only when the
-`document` *content* changes (the comparison is deep — Vue and React Native compare the same way), so a
+*content* of `document`, `timelineOptions`, `actions` or `cssVariables` changes — `className` and `style` too — or the
+control mode does (the comparison is deep — Vue and React Native compare the same way), so a
 re-created but identical object is fine.
 Restarts usually come from a `document` that really is different each render — for example built
 inline with a changing value. Build the document once (module level or `useMemo`).
@@ -53,7 +55,8 @@ inline with a changing value. Build the document once (module level or `useMemo`
 late frame after teardown. Safe to ignore.
 
 **`onDestroy` fires when I pass a different `document`.** Expected: a new
-document means a new player; the old one is thrown away and reports it on its way out.
+document means a new player; the old one is thrown away and reports it on its way out. The same goes for every change
+named just above that builds a new player.
 
 **Next.js: "useRef is not a function" / hooks error.** The component must be used from a client
 component — add `'use client'` at the top of the file that renders it.
@@ -240,8 +243,8 @@ says what happens on an event, and a timeline's own keys say what it does by its
 | Was | Is |
 |---|---|
 | `"animator": { "actionTriggers": [ … ] }` | `"animator": { "actions": [ … ] }` — the same rules |
-| a timeline's `"actions": { "timeline.stop": "animateToStart" }` | `"whenStopped": "animateToStart"` on the timeline (on the stream since 1.54) |
-| a timeline's `"actions": { "outOfView": "continue" }` | `"whenOutOfView": "continue"` on the timeline (on the stream since 1.54) |
+| a timeline's `"actions": { "timeline.stop": "animateToStart" }` | `"whenStopped": "animateToStart"` on the timeline (on the flow since 1.54) |
+| a timeline's `"actions": { "outOfView": "continue" }` | `"whenOutOfView": "continue"` on the timeline (on the flow since 1.54) |
 | a step's `"whenFinished": { "action": "flow.next" }` | an entry `{ "name": "flow.nextOrEntry", "with": { "flow": "‹the flow›" }, "triggers": [{ "event": "flowStep.finished" }], "when": { "flowStep": { "flow": "‹the flow›", "step": "‹the step›" } } }` (`flow.next` since 1.30 stops on the last step) — the step's `whenFinished` takes only the picture words |
 | the `actionTriggers` prop / option · `disableActionTriggers` | `actions` · `disableActions` |
 | the `actions` prop `{ 'timeline.stop': 'animateToEnd' }` | `timelineOptions={{ whenStopped: 'animateToEnd' }}` — merged, like the rest of the timing |
@@ -310,7 +313,7 @@ component's `playerRef`: `startPlayback()` → `timeline.start()`, `stopPlayback
 → `timeline.pause()`, `resumePlayback()` → `timeline.resume()`, `getPlaybackState()` → `timeline.getState()`,
 `isPlaybackActive()` → `timeline.isActive()`, `isPlaying()` → `timeline.isPlaying()` (`playOnce()`, `jumpToStart()`
 and `jumpToEnd()` are gone since 1.26 — above); the
-content-time reads and seeks keep their names under `playback.` (`timeline.getDuration()`, `timeline.getCurrentTime()`,
+content-time reads and seeks keep their names under `timeline.` (`timeline.getDuration()`, `timeline.getCurrentTime()`,
 `timeline.setTotalTime(ms)` …); the speed is `timeline.getSpeed()` / `timeline.setSpeed(s)`, and the speed-adjusted
 reads say so: `getPlaybackDuration()` → `timeline.getDurationAtSpeed()`, `setPlaybackDuration(ms)` →
 `timeline.setDurationAtSpeed(ms)`, `getTotalPlaybackDuration()` → `timeline.getTotalDurationAtSpeed()`,
@@ -390,12 +393,12 @@ For a still picture pass `showAsStatic`; for a player your code starts, `disable
 once finished the animation jumps back to the rest pose (`"animateToStart"` plays back to it instead; the
 default `"hold"` keeps the last frame). Only the picture moves: the state reads `finished` either way, until the
 next start or stop. The rest pose is the SVG as authored; a
-file whose static attributes differ from its first keyframe can show the first frame instead with the stream's
+file whose static attributes differ from its first keyframe can show the first frame instead with the flow's
 `whenIdle: "firstFrame"`
 (see [Once finished](./playback-and-triggers.md#once-finished--whenfinished)).
 For one mount only, pass the same thing as an override: `timelineOptions={{ whenFinished: 'jumpToStart' }}`.
 
-**How do I stop after the current pass, not mid-beat?** `whenStopped: 'animateToEnd'` on the stream (or in `timelineOptions`) — a stop
+**How do I stop after the current pass, not mid-beat?** `whenStopped: 'animateToEnd'` on the flow (or in `timelineOptions`) — a stop
 plays on to the end of the pass; there the playback is `finished` and `whenFinished` applies (`hold` rests there).
 To play back to the start after that pass, `whenStopped: 'animateToEndAndBack'`.
 
@@ -406,7 +409,7 @@ than a start.
 
 **How do I play backwards?** `player.timeline.setSpeed(-1); player.timeline.start();` (on a `reverse` pass the two
 multiply, so it plays forwards) — or let a stop play back by itself: `whenStopped: 'animateToStart'`
-on the stream, with an entry for the event that stops it (`{ "name": "flow.stop", "triggers": [{ "event": "hoverOut" }] }`); `timeline.stop()` and
+on the flow, with an entry for the event that stops it (`{ "name": "flow.stop", "triggers": [{ "event": "hoverOut" }] }`); `timeline.stop()` and
 `playback="off"` play back the same way (the state reads `returning` on the way).
 
 **How do I play faster or slower?** `timeline.playbackSpeed` in the file (`2` = twice as fast), the same

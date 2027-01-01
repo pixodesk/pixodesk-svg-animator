@@ -16,7 +16,7 @@ pre-rendered file cannot be inlined twice on one page — different files are fi
 | `@pixodesk/svg-animator-web` | browsers, vanilla JavaScript / any framework via the DOM | `npm install @pixodesk/svg-animator-web` |
 | `@pixodesk/svg-animator-react` | React 18+ / Next.js | `npm install @pixodesk/svg-animator-react` |
 | `@pixodesk/svg-animator-vue` | Vue 3 / Nuxt | `npm install @pixodesk/svg-animator-vue` |
-| `@pixodesk/svg-animator-rn` 🧪 | React Native / Expo *(in development)* | `npm install @pixodesk/svg-animator-rn` — plus `react-native-svg` and `react-native-reanimated`, see [React Native](./react-native.md#install) |
+| `@pixodesk/svg-animator-rn` 🧪 | React Native / Expo *(in development)* | `npm install @pixodesk/svg-animator-rn` — plus `react-native-svg` and `react-native-reanimated` (Reanimated 4 also needs `react-native-worklets`), see [React Native](./react-native.md#install) |
 | `@pixodesk/svg-animator-core` | schema, utils; no DOM | `npm install @pixodesk/svg-animator-core` |
 
 
@@ -100,28 +100,29 @@ import animation from './animation.json';
 
 Importing a `.json` file at all requires `"resolveJsonModule": true` in your `tsconfig.json`,
 under `compilerOptions`. `PxDocumentJson` names what the type is — the shape a JSON import has,
-literals widened to `string`, tuples to arrays (`PxDocumentInput` until 1.21, which said nothing
-about JSON). Every package also exports the strict `PxDocument` — the
-type to use when you BUILD a document in code (literal unions, autocomplete) — and
+literals widened to `string`, tuples to arrays. Every package also exports the strict `PxDocument` — the
+type to use when you BUILD a document in code (literal unions, autocomplete). The core package has
 `toPxDocument(animation)`, which names the one narrowing from a JSON import to that
-strict type when an advanced API asks for it (values are validated at runtime); import it
-from the one you installed.
+strict type when an advanced API asks for it (values are validated at runtime). (`PxDocumentJson` was
+`PxDocumentInput` until 1.21, which said nothing about JSON.)
 
 Other types you may want by name:
 
-- `PxPageAnimationPlayerOptions` — the options `createSvgAnimationPlayersFromPage` takes.
-- `PxPrerenderedAnimationPlayerOptions` — the options the pre-rendered builds take.
-- `PxAnimationPlayerHandle` — the handle the components give you through `playerRef` (every framework
-  package exports this one name).
-- `PxPlaybackOverride` — the playback override every player accepts.
+- `PxPageAnimationPlayerOptions` — the options `createSvgAnimationPlayersFromPage` takes (web).
+- `PxPrerenderedAnimationPlayerOptions` — the options the pre-rendered builds take (web).
+- `PxAnimationPlayerHandle` — the handle the components give you through `playerRef`, in Vue the template ref (every
+  framework package exports this one name).
+- `PxPlaybackOverride` — the playback override every player accepts (web, core).
 - `PxPlayback` — what the components' `playback` prop accepts: `'off' | 'on' | 'paused'`, the positions a
   host can ask for; `PxPlaybackState` is what the player reports back through `timeline.getState()` (`finished`,
-  `returning`, `scrubbing` and `destroyed` are reached by the player alone).
+  `returning`, `scrubbing` and `destroyed` are reached by the player alone). Both come from the core package.
+- `PxVariableValue` — a value of a [variable](./variables.md): a number, a text (a colour is one), yes / no or a list of
+  numbers.
 
 Hearing back from it: `PxAnimationPlayerCallbacks` is the single callback shape — the playback lifecycle
 plus `onWarning` / `onError` — and `PxDiagnosticsConfig` is the diagnostics half of it on its own. A
 handler receives a `PxDiagnostic`, whose `kind` is a `PxDiagnosticKind` saying who can act on it,
-and `PxDiagnostics` is the channel object a player reports through.
+and `PxDiagnostics` is the channel object a player reports through. The web and core packages export these.
 
 ## Requirements
 
@@ -130,6 +131,6 @@ and `PxDiagnostics` is the channel object a player reports through.
 - **React:** 18 or newer.
 - **Vue:** 3.
 - **React Native:** 0.76 or newer, with `react-native-svg` 15 or newer and
-  `react-native-reanimated` 3.16 or newer.
+  `react-native-reanimated` 3.16 or newer (version 4 with its `react-native-worklets`).
 
 [← Get started with the player library](./get-started.md) · [Contents](../../README.md#documentation) · Next: [Web player →](./web-player.md)

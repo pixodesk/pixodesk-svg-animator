@@ -1,6 +1,6 @@
 # React Native — `@pixodesk/svg-animator-rn` 🧪 (in development)
 
-[← Nuxt](./nuxt.md) · [Contents](../../README.md#documentation) · Next: [Playback settings & triggers →](./playback-and-triggers.md)
+[← Nuxt](./nuxt.md) · [Contents](../../README.md#documentation) · Next: [Flows and variables in one example →](./flows-and-variables.md)
 
 > **In development.** This player is not finished yet. The API may change without a major
 > version change, and some things are unimplemented or not yet verified on real devices — see
@@ -10,7 +10,8 @@
 Use this in a React Native or Expo app. Give `<SvgAnimationPlayer document={…} />` the **same
 JSON the web player uses** and it renders native SVG (`react-native-svg`), driven on the UI
 thread by `react-native-reanimated`. There is no JavaScript frame loop: once a document is
-compiled, the JS thread stays idle while it plays, so your app stays responsive. The props are
+compiled, the JS thread has next to nothing to do while it plays ([How playback works](#how-playback-works)), so your app
+stays responsive. The props are
 the same as on the [React web component](./react.md), so a component you wrote for
 a React website works in the React Native app with little change — and the other way round.
 
@@ -98,6 +99,9 @@ Common variations. Each line is the `<SvgAnimationPlayer>` element inside a comp
 // Do something when it finishes
 <SvgAnimationPlayer document={animation} onPlaybackFinish={() => setDone(true)} />
 ```
+
+Steps your app moves, one timeline of several, and variables: [Flows and timelines](#flows-and-timelines) and
+[Variables](#variables).
 
 TypeScript: `document` accepts `import animation from './animation.json'` as-is (it is typed
 `PxDocumentJson` — the shape a JSON import produces); enable `"resolveJsonModule"` in
@@ -196,9 +200,9 @@ export function Imperative() {
 }
 ```
 
-`PxAnimationPlayerHandle` has `timeline`, `flow` and `variables` — `variables` is the document's variables, the same API
-as on the web ([Variables](./variables.md#react-native)); `flow` the flow that plays, with its one stream
-([what React Native plays](#props)); `timeline` the same `PxTimelineControls` as the web player
+`PxAnimationPlayerHandle` has `timeline`, `flow`, `getFlow(name)` and `variables` — `variables` is the document's variables, the same API
+as on the web ([Variables](#variables)); `flow` the flow that plays, with its one stream, and `getFlow(name)` a flow by
+its name ([Flows and timelines](#flows-and-timelines)); `timeline` the same `PxTimelineControls` as the web player
 ([every member](./web-player.md#the-playback-api)): the five buttons `timeline.start()` (always from the start, in
 every state), `timeline.play()` (start, or carry on — a paused playback resumes, a picture on its way back turns
 around, nothing while playing), `timeline.stop()` (the configured stop, `whenStopped`),
@@ -214,13 +218,13 @@ the flow's `whenStopped`, the same as on the web. (Until 1.25 the methods sat fl
 `setCurrentProgress()` say the same.)
 
 One time contract, the same as the web players: `timeline.getCurrentTime()` is the frame on screen inside
-the current iteration, `0..getDuration()` (until 1.21 the web counted whole-playback ms here and React Native
-iteration ms, so a slider behaved differently per platform); progress counts iterations in the order they play —
+the current iteration, `0..getDuration()`; progress counts iterations in the order they play —
 `timeline.getCurrentProgress()` is `1.2` 20 % into the second
 ([Moving the playhead](./playback-and-triggers.md#moving-the-playhead)); the `total…` names count the whole
 playback — `timeline.getTotalTime()` / `timeline.getTotalDuration()` for a slider that must not wrap on a finite file,
 `null` as the maximum when `iterations` is `'infinite'`; the `…AtSpeed` names are the same values at the
-current speed ([Two clocks](./playback-and-triggers.md#two-clocks)).
+current speed ([Two clocks](./playback-and-triggers.md#two-clocks)). (Until 1.21 `getCurrentTime()` counted whole-playback
+ms on the web and iteration ms on React Native, so a slider behaved differently per platform.)
 
 **Controlled time:**
 
@@ -241,6 +245,75 @@ export function Scrubber() {
   );
 }
 ```
+
+## Flows and timelines
+
+A file can hold several timelines and a **flow** — named steps, one after another, each playing one of the timelines
+([Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation)). The file's own `actions` move its steps;
+so can your app, with the `flowSteps` prop:
+
+```tsx
+import { View } from 'react-native';
+import { SvgAnimationPlayer } from '@pixodesk/svg-animator-rn';
+import saveIcon from './save-icon.json';   // a flow `button` with the steps `idle`, `saving` and `success`
+
+export function SaveIcon({ status }: { status: 'idle' | 'saving' | 'success' }) {
+  return (
+    <View style={{ width: 48, height: 48 }}>
+      <SvgAnimationPlayer document={saveIcon} flowSteps={[{ flow: 'button', step: status }]} />
+    </View>
+  );
+}
+```
+
+Or ask once, through the ref, and let the file's own `actions` go on from there. And to play one timeline of a file that has
+several, name it:
+
+```tsx
+// the same file, moved from code: the step plays from its start
+playerRef.current?.getFlow('button')?.goTo('success');
+
+// a bird with the timelines `idle` and `jump`: only the jump plays
+<SvgAnimationPlayer document={bird} timelines={['jump']} playback={isJumping ? 'on' : 'off'} />
+```
+
+React Native plays **one stream** — the first of the flow that plays, or the first name in `timelines` — so there is no
+`getTimeline()` here, and `playFlow()` / `playTimelines()` only warn: the `flow` and `timelines` props say what runs
+([What runs](./playback-and-triggers.md#what-runs--the-pages-lists)). The full list is in
+[Playback and triggers](#playback-and-triggers) below.
+
+## Variables
+
+A file can declare variables — a number, a colour, a text, yes or no, one of a list — and its drawing, its timing and its
+conditions read them, as they are or through a formula ([Variables](./variables.md)). `variables` gives them values and
+`onVariableChange` tells you when the file changes one itself. Here a tap on the door sets its variable `isOpen`, and the app
+shows the same answer:
+
+```tsx
+import { useState } from 'react';
+import { Text, View } from 'react-native';
+import { SvgAnimationPlayer } from '@pixodesk/svg-animator-rn';
+import door from './door.json';   // a boolean variable `isOpen`; a tap sets it: `variable.set`, "=!isOpen"
+
+export function Door() {
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <View style={{ width: 200, height: 300 }}>
+      <SvgAnimationPlayer
+        document={door}
+        variables={{ isOpen }}
+        onVariableChange={(name, value) => { if (name === 'isOpen') setOpen(value === true); }}
+      />
+      <Text>{isOpen ? 'Come in' : 'Closed'}</Text>
+    </View>
+  );
+}
+```
+
+A variable the prop names is your app's: the file asks, your state answers. One it does not name is set by the file, and
+you are told ([who owns a variable](./variables.md#the-file-sets-a-variable--variableset)). `variant="dark"` picks a named
+set of values the file carries ([Variants](./variables.md#variants)), and `playerRef.current?.variables.set('size', 60)` sets
+one from code. What differs from the web: [Variables → React Native](./variables.md#react-native).
 
 ## Props
 
@@ -286,12 +359,13 @@ interface SvgAnimationPlayerProps {
                                           //   timeline.start(), on → paused timeline.pause(), paused → on timeline.resume(), → off timeline.stop();
                                           //   how a stop looks is whenStopped; a mount with 'off' presses nothing
     showAtProgress?: number;              // a position counted in iterations — 1.2 = 20 % into the second
-    showAtTime?: number;                  // ms inside one iteration, 0..playback.getDuration()
+    showAtTime?: number;                  // ms inside one iteration, 0..timeline.getDuration()
 
-    playerRef?: React.RefObject<PxAnimationPlayerHandle | null>;   // `{ timeline, flow, getTimeline, variables }` — the same
+    playerRef?: React.RefObject<PxAnimationPlayerHandle | null>;   // `{ timeline, flow, getFlow, variables }` — the same
                                           //   `PxTimelineControls` as on the web, the same meanings: iteration time, `total…`
                                           //   for the playback, the `…AtSpeed` reads at the current speed, clamped seeks,
-                                          //   speed 0 rejected. What plays only: getTimeline() answers undefined
+                                          //   speed 0 rejected. What plays only: getTimeline() answers undefined, playFlow()
+                                          //   and playTimelines() warn (PX1605)
 
     // Variables — `PxVariablesOptions` minus `cssVariables` (no stylesheet here). A change compiles the document
     // again on the next frame; the playback goes on, paused stays paused
@@ -309,7 +383,8 @@ interface SvgAnimationPlayerProps {
     onPlaybackFinish?: () => void;        // the last pass ended by playing — never for a stop that goes to the end
     onFlowStepChange?: (flowStep: string, previous: string, flow: string, stream: string) => void;  // the stream went
                                           //   to another step: the step's name, the one it left, the flow's, the stream's
-    onDestroy?: () => void;                // unmount, or a `document` swap
+    onDestroy?: () => void;                // the player is thrown away: an unmount, another `document`, or another content
+                                          //   of `timelineOptions` / `actions` (a new player takes its place)
 
     // Diagnostics — the shared channel (the API at a glance): onError means THIS INSTANCE WILL NOT
     // PLAY — the compile or the render threw; d.error is the Error, and d.data carries the
@@ -323,8 +398,9 @@ interface SvgAnimationPlayerProps {
 ```
 
 The package exports the component (`SvgAnimationPlayer`, also its default export), its props
-(`SvgAnimationPlayerProps`), its handle (`PxAnimationPlayerHandle`) and the document type
-`PxDocument` (a JSON import — [TypeScript](./installation.md#typescript)); nothing else.
+(`SvgAnimationPlayerProps`), its handle (`PxAnimationPlayerHandle`) with the types of its `timeline` and `variables`
+(`PxTimelineControls`, `PxVariablesApi`), the variables' types (`PxVariableValue`, `PxVariablesOptions`) and the document
+type `PxDocument` — the strict one, for a document built in code ([TypeScript](./installation.md#typescript)); nothing else.
 
 With none of the control props set, the file's own triggers drive it — a file saved with
 `{ "name": "flow.start", "triggers": [{ "event": "load" }] }` plays on mount. React Native plays **one stream** — the
@@ -371,10 +447,10 @@ it (`timelineOptions={{ delay: 0 }}`).
 `loop` prop. A `loop` inside a file means something narrower: it repeats part of one property's
 keyframes ([per-property loops](../format/README.md#per-property-loops)).
 
-How a stop looks goes in `actions` — the stop and out-of-view behaviors. Every other playback setting —
-`whenFinished` included — is a timeline key and goes inside `timelineOptions` — `iterationDirection` and the gate
-numbers `inViewThreshold` and `inViewDebounce`; the triggers are the `actions` prop's alone. Full merge rules are in
-[Playback & triggers → How the merge works](./playback-and-triggers.md#how-the-merge-works).
+Every playback setting goes inside `timelineOptions` — the timeline's (`iterations`, `iterationDirection`, `whenFinished` …)
+and the flow's (how a stop looks, `whenStopped`; what happens out of view, `whenOutOfView`; `delay`, `whenIdle`, and the gate
+numbers `inViewThreshold` and `inViewDebounce`). What sets it off goes in `actions`, and nothing else does. Full merge rules
+are in [Playback & triggers → How the merge works](./playback-and-triggers.md#how-the-merge-works).
 
 ### Differences from the React package
 
@@ -382,9 +458,9 @@ numbers `inViewThreshold` and `inViewDebounce`; the triggers are the `actions` p
 | Prop | Why it differs |
 |---|---|
 | `timeline.engine` | accepted — in the file, or inside `timelineOptions` — but ignored — there is no Web Animations API on React Native; playback is always native-driven |
-| `timeline.frameRate` | ignored — the screen's own refresh rate is used. On React Native the player does not compute values frame by frame; when the document loads it works out the animated values in advance, as a list of snapshots — 60 per second of animation — and while playing, each screen refresh shows the nearest one. The closest thing to a frame rate is how many snapshots per second are prepared, which the player fixes at 60 |
+| `timeline.frameRate` | ignored — the screen's own refresh rate is used. On React Native the player does not compute values frame by frame; when the document loads it works out the animated values in advance, as a list of snapshots — 60 per second of animation, and no more than 600 for one pass — and while playing, each screen refresh shows the nearest one. The closest thing to a frame rate is how many snapshots per second are prepared, which the player decides: 60 for a pass of up to 10 s, fewer for a longer one |
 | `hoverIn` / `hoverOut`, `keyDown` / `keyUp`, an event on one `element` | a touch screen has none of them: the entry does nothing and is reported ([PX1606](../diagnostics.md#react-native)). `load`, `click` (a tap), `pointerDown` and `pointerUp` on the whole picture work as they do on the web, from the file or from `actions` |
-| `variables` / `variant` | accepted; a change compiles the document again with the new values (the web writes only the bound attributes). The predefined `player.…` variables are not fed yet, and there is no `cssVariables` — see [Variables](./variables.md#react-native) |
+| `variables` / `variant` | accepted; a change compiles the document again with the new values (the web writes only the bound attributes). Of the predefined `player.…` variables only `player.random` has a value of its own — the others are not fed yet — and there is no `cssVariables`: see [Variables](./variables.md#react-native) |
 | `className` / `style` | not accepted — you cannot style the component itself. It fills whatever `View` you put it in, so to set its size, give that `View` a `width` and `height` (see [Quick start](#quick-start)). Styling *inside* the document — `style` on an element in the JSON — is supported |
 
 ### Failure handling
@@ -422,14 +498,17 @@ very light one repeated on every screen refresh while it plays.
    first turns everything special in the document into plain SVG elements and attributes —
    effects, property loops, motion along a path, animated `<use>` copies. Then, for every
    animated property, it works out the value at each moment of the animation in advance and
-   stores them as a list of snapshots, 60 per second of animation. It uses the same value
-   calculation as the web player's frame loop, so the animation looks exactly the same as on
+   stores them as a list of snapshots: 60 per second of animation, and no more than 600 for one
+   pass, so a pass longer than 10 s has fewer per second. It uses the same value
+   calculation as the web player's frame loop, so the animation looks the same as on
    the web.
 2. **On every screen refresh while playing.** A single number — how far along the animation
    is — is advanced by `react-native-reanimated` directly on the UI thread, the part of the app
    that draws the screen. Each animated element runs a tiny piece of code there that picks the
-   snapshot for the current moment and applies it. No JavaScript in your app runs per frame,
-   which is why playback stays smooth even while your app is busy.
+   snapshot for the current moment and applies it. Your app's JavaScript does not run per frame,
+   which is why playback stays smooth even while your app is busy. One exception: an animated
+   gradient cannot be moved there, so it alone is drawn again from JavaScript, about 30 times a
+   second.
 
 Anything `react-native-svg` cannot draw directly — motion along a path, text on a path — is
 converted into plain positions and values in stage 1, so stage 2 never has to deal with it.
@@ -452,10 +531,10 @@ not supported.
 | `text`, `tspan`, `textPath` | ✅ | |
 | `image` | ✅ | `data:` URIs only — the player has a built-in safety check that removes remote image URLs |
 | `use`, `symbol` | ✅ | an animated target is copied into a real clone before rendering |
-| `linearGradient`, `radialGradient`, `stop` | ✅ | |
+| `linearGradient`, `radialGradient`, `stop` | ✅ | an animated one is drawn from JavaScript, about 30 times a second ([How playback works](#how-playback-works)) |
 | `mask`, `clipPath` | ✅ | |
 | `pattern`, `marker` | ⚠️ | static use verified; complex cases not yet checked on a device |
-| `filter` and all 22 `fe*` primitives | ⚠️ | compiles and renders; visual result not yet checked on a device |
+| `filter` and all `fe*` primitives | ⚠️ | compiles and renders; visual result not yet checked on a device |
 | `foreignObject`, `script` | ❌ | removed |
 
 ### Animatable attributes
@@ -489,8 +568,8 @@ not supported.
 | Animated `gradientTransform` | ❌ | not implemented in the shared core, so unavailable on every player; a static `gradientTransform` works | <!-- px skip -->
 | `textPath` | ✅ | incl. animated `startOffset` |
 | `text.useGlyphs` | ✅ | |
-| `show` | ✅ | the first flow's current step; every other flow at its start (React Native plays one flow) |
-| `showOneChild` | ✅ | the other children are not drawn |
+| `show` | ✅ | reads the step the stream that plays is at; every other stream counts as at its start (React Native plays one stream) |
+| `showOneChild` | ✅ | the other children stay, with opacity 0 |
 
 ### Motion, timing, references
 
@@ -504,8 +583,9 @@ not supported.
 | Cubic-bezier and named easings | ✅ | |
 | `definitions.animations` / `easings` / `fonts` | ✅ | |
 | `node.style` (inline record) | ✅ | |
-| Variables: `variables`, `variant`, bindings and formulas, variants | ✅ | a change compiles the document again — [Variables](./variables.md#react-native) |
-| Predefined variables (`player.pointer`, `player.timeline.…`, `player.prefers.…`) | ❌ | not fed yet — they read their defaults unless your code sets them |
+| Variables of every type: `variables`, `variant`, bindings and formulas, variants, `onVariableChange` | ✅ | a change compiles the document again — [Variables](./variables.md#react-native) |
+| Predefined variables (`player.pointer`, `player.timeline.…`, `player.prefers.…`, `player.place`) | ❌ | not fed yet — they read their defaults unless your code sets them. `player.random` works |
+| Variables told to the page (`tellPage`) | ❌ | `onVariableChange` hears the file's own `variable.set` only ([The page and its variables](./variables.md#the-page-and-its-variables)) |
 | `cssVariables` | ❌ | no stylesheet on React Native |
 
 ### Playback and triggers
@@ -518,17 +598,21 @@ not supported.
 | `whenStopped`: the stop presets, `whenFinished` | ✅ | `animateToStart` plays back natively; the run clock behind `timeline.getTotalTime()` / `timeline.getCurrentTime()` is approximate while it plays back |
 | `timeline.start()` / `play()` / `stop()` / `pause()` / `resume()` | ✅ | |
 | Seeking to any time, also while playing | ✅ | |
-| Playback speed (`playback.setSpeed`): faster, slower, reverse | ✅ | |
+| Playback speed (`timeline.setSpeed`): faster, slower, reverse | ✅ | |
 | Trigger events `load`, `click` (a tap), `pointerDown`, `pointerUp`, in the lists that may name them | ✅ | on the whole picture |
 | `when.flowStep`, `when.condition`, `variable.set`, entries with no trigger, entries on `flowStep.started` / `flowStep.finished` | ✅ | |
 | The gate: `whenOutOfView`, `inViewThreshold`, `inViewDebounce` | ✅ | visibility measured against the window every 200 ms — React Native has no `IntersectionObserver`; an app in the background is out of view |
 | `whenIdle` | ✅ | at rest and through the delay: the picture as drawn, or the first frame. A colour or a path the file does not write on the element shows its first frame |
 | A timeline moved by a variable (`currentTime`, `smoothing`) | ✅ | |
-| The `flowSteps` prop, `onFlowStepChange` | ✅ | |
+| A flow's steps: `flow.goTo`, `flow.next` … in the file, the `flowSteps` prop, `player.flow` and `getFlow(name)`, `onFlowStepChange` | ✅ | |
+| Leaving Entry by conditions (`when.entry`) | ✅ | a stream waits at its Entry as on the web ([Leaving Entry](./playback-and-triggers.md#leaving-entry--whenentry)) |
+| The `flow` and `timelines` props | ✅ | the flow's first stream, or the first timeline named |
 | The phone's Reduce Motion | – | not read: the animation plays, as on the web. Ask `AccessibilityInfo` and pass `showAsStatic` to respect it |
-| Trigger events `hoverIn` / `hoverOut`, `keyDown` / `keyUp`, an event on one `element` or a `selector` | ❌ | reported (PX1606) |
+| Trigger events `hoverIn` / `hoverOut`, `keyDown` / `keyUp`, an event on one `element` or a `selector`, or with a key held | ❌ | reported (PX1606) |
 | `timeline.frameRate`, `timeline.engine` | ❌ | see [Differences from the React package](#differences-from-the-react-package) |
-| Several streams at once; the blend of a `transition` between steps and of a `jumpTransition` | ❌ | one stream — the first of the flow that plays (PX1605); its steps change with a cut; `getTimeline()` answers `undefined` ([Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation)) |
+| Several streams at once; the blend of a `transition` between steps and of a `jumpTransition` | ❌ | one stream — the first of the flow that plays (PX1605); its steps change with a cut ([Streams](./playback-and-triggers.md#streams--what-plays-at-the-same-time)) |
+| A step that plays a flow | ❌ | it shows nothing of that flow and is over at once (PX1605) — [A step that plays a flow](./playback-and-triggers.md#a-step-that-plays-a-flow) |
+| Play requests: `playFlow()`, `playTimelines()`, `getTimeline()`, the action `timeline.playSegment` | ❌ | `getTimeline()` answers `undefined`, the others only warn (PX1605) — use the `flow` and `timelines` props |
 | Following the scroll (`timeline.type: 'scroll'`) | ❌ | reported (PX1606). Measure your `ScrollView` and pass the progress with `showAtProgress`, on a clock timeline — `timelineOptions={{ type: 'time' }}` for a file saved to follow the scroll ([Following the scroll](./playback-and-triggers.md#following-the-scroll)) |
 
 ## Monorepo setup
@@ -576,4 +660,4 @@ pnpm example:rn:explorer   # feature explorer
 
 See [`examples/react-native-preview-player`](../../examples/react-native-preview-player).
 
-[← Nuxt](./nuxt.md) · [Contents](../../README.md#documentation) · Next: [Playback settings & triggers →](./playback-and-triggers.md)
+[← Nuxt](./nuxt.md) · [Contents](../../README.md#documentation) · Next: [Flows and variables in one example →](./flows-and-variables.md)

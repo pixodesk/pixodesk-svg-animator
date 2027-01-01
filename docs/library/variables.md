@@ -2,12 +2,12 @@
 
 [← Playback settings & triggers](./playback-and-triggers.md) · [Contents](../../README.md#documentation) · Next: [Minification →](./minification.md)
 
-A file can declare **variables** — named, typed values such as a colour, a size or a caption — and bind any
-static value to them. The file draws its defaults on its own; your page changes them while it runs: from
+A file can declare **variables** — named, typed values such as a colour, a size or a choice of a few words — and
+bind static values to them. The file draws its defaults on its own; your page changes them while it runs: from
 code, by picking a named **variant**, or from its **stylesheet**. A change never restarts, seeks or pauses the
-animation. Since schema 1.27.
+animation (the two exceptions are in the [limits](#accepted-limits)).
 
-`card.json` — a ball that bounces while its colour, size and caption come from variables:
+`card.json` — a ball that rolls to and fro while its colour, its size and the cloud above it come from variables:
 
 ```json
 {
@@ -17,13 +17,13 @@ animation. Since schema 1.27.
     "actions": [ { "name": "flow.start", "triggers": [ { "event": "load" } ] } ],
     "definitions": {
       "variables": {
-        "bg":    { "type": "color",  "defaultValue": "#2a7fff", "description": "Ball colour" },
-        "size":  { "type": "number", "defaultValue": 40 },
-        "title": { "type": "string", "defaultValue": "Hello" }
+        "bg":      { "type": "color",  "defaultValue": "#2a7fff", "description": "Ball colour" },
+        "size":    { "type": "number", "defaultValue": 40 },
+        "weather": { "type": "enum",   "values": ["sun", "rain"], "defaultValue": "sun" }
       },
       "variableVariants": {
-        "dark": { "bg": "#111827" },
-        "fr":   { "title": "Bonjour" }
+        "dark":  { "bg": "#111827" },
+        "rainy": { "weather": "rain" }
       }
     }
   },
@@ -31,10 +31,17 @@ animation. Since schema 1.27.
     { "type": "circle", "cx": 100, "cy": 100, "r": "=size", "fill": "=bg",
       "animate": { "transform": { "keyframes": [
         { "time": 0, "value": { "translate": [0, 0] } }, { "time": 1000, "value": { "translate": [200, 0] } } ] } } },
-    { "type": "text", "x": 200, "y": 190, "fontSize": 24, "textContent": "=title" }
+    { "type": "ellipse", "id": "cloud", "cx": 200, "cy": 30, "rx": 60, "ry": 20, "fill": "#94a3b8",
+      "opacity": "=weather == 'rain' ? 1 : 0" }
   ]
 }
 ```
+
+- `bg` and `size` are bound as they are: `"=bg"`, `"=size"`.
+- `weather` is an **enum**: it takes only the values it lists. A formula turns the word into a number — the cloud
+  shows when it is `rain`.
+- The words of a text cannot come from a variable: `textContent` is always drawn as written. Draw one text per
+  wording, and let a variable pick which one shows — [`showOneChild`](#what-else-a-variable-decides).
 
 How to declare variables and write bindings — `"=name"`, `"=size / 2"`, where they may
 stand, what validation checks — is on the [JSON format page](../format/README.md#variables).
@@ -59,19 +66,19 @@ import { createSvgAnimationPlayer } from '@pixodesk/svg-animator-web';
 const player = createSvgAnimationPlayer({
   document: '/card.json',
   container: '#card',
-  variables: { bg: '#ef4444', title: 'Hi' },   // applied before the first paint
-  variant: 'dark',                             // a named set of defaults from the file
+  variables: { bg: '#ef4444', weather: 'rain' },   // applied before the first paint
+  variant: 'dark',                                 // a named set of defaults from the file
 });
 
-player.variables.set('size', 60);                                 // drawn on the next frame
-player.variables.setVariables({ bg: '#10b981', title: 'Hey' });   // two at once, one frame; the others stay
-player.variables.get('bg');                                       // '#10b981'
-player.variables.reset('bg');                                     // back to what the file says; reset() for all
-player.variables.setVariant('fr');                                // null: back to the defaults
+player.variables.set('size', 60);                                   // drawn on the next frame
+player.variables.setVariables({ bg: '#10b981', weather: 'sun' });   // two at once, one frame; the others stay
+player.variables.get('bg');                                         // '#10b981'
+player.variables.reset('bg');                                       // back to what the file says; reset() for all
+player.variables.setVariant('rainy');                               // null: back to the defaults
 ```
 
 `createSvgAnimationPlayersFromPage(options)` takes the same three options, for every player it creates. Each tag may
-give its own values in its HTML (1.52) — `data-px-var--<name>`, read once when its player is made, by the variable's
+give its own values in its HTML — `data-px-var--<name>`, read once when its player is made, by the variable's
 type (see [The page and its variables](#the-page-and-its-variables)):
 
 ```html
@@ -93,7 +100,8 @@ interface PxVariablesOptions {
     variant?: string | null;                                 // a set from `definitions.variableVariants`; null: none
     cssVariables?: boolean | Readonly<Record<string, string>>;   // deliver as CSS custom properties — below
     onVariableChange?: (name: string, value: PxVariableValue, previous: PxVariableValue | undefined) => void;
-                                                             // the file's own `variable.set` — below
+                                                             // the file's own `variable.set`, and an animated
+                                                             //   `tellPage` variable — below
 }
 
 // `player.variables`, and `variables` on every component handle.
@@ -105,8 +113,9 @@ interface PxVariablesApi {
     getAll(): Record<string, PxVariableValue>;        // every declared variable's current value
     getKeys(): Array<string>;                         // the declared names, in the file's order
     reset(name?: string): void;                       // back to what the file says — one, or (no name) all
-    getDefinitions(): Record<string, PxVariableDefinition>;   // the type, default, description and
-                                                      //   defaultSource of each declared variable
+    getDefinitions(): Record<string, PxVariableDefinition>;   // each declared variable as the file declares it: type,
+                                                      //   defaultValue, values (an enum's), description,
+                                                      //   defaultSource, tellPage
     setVariant(name: string | null): void;            // show a named set of defaults; null: back to the defaults
     getVariant(): string | null;                      // the variant shown, or null
     getVariantKeys(): Array<string>;                  // the variants the file has
@@ -115,7 +124,8 @@ interface PxVariablesApi {
 
 - `get()` and `getAll()` answer at once; the picture follows on the next frame.
 - A value that does not fit the variable's type is ignored with a warning
-  ([PX1703](../diagnostics.md#variables)); so is a name the file does not declare and the player does not provide
+  ([PX1703](../diagnostics.md#variables)); so is a value an enum does not list
+  ([PX1707](../diagnostics.md#variables)), a name the file does not declare and the player does not provide
   ([PX1701](../diagnostics.md#variables)), and a variant the file does not have ([PX1704](../diagnostics.md#variables)).
 - A predefined variable is a variable: `get`, `set` and `reset` it by its name (`'player.pointer'`).
   `getAll()` and `getKeys()` list the declared ones only.
@@ -133,11 +143,11 @@ import { useRef } from 'react';
 import { SvgAnimationPlayer, type PxAnimationPlayerHandle } from '@pixodesk/svg-animator-react';
 import card from './card.json';
 
-export function Card({ accent, name }: { accent: string; name: string }) {
+export function Card({ accent, weather }: { accent: string; weather: 'sun' | 'rain' }) {
   const playerRef = useRef<PxAnimationPlayerHandle>(null);
   return (
     <>
-      <SvgAnimationPlayer document={card} variables={{ bg: accent, title: name }} variant="dark" playerRef={playerRef} />
+      <SvgAnimationPlayer document={card} variables={{ bg: accent, weather }} variant="dark" playerRef={playerRef} />
       <button onClick={() => playerRef.current?.variables.set('size', 60)}>Bigger</button>
     </>
   );
@@ -160,12 +170,12 @@ import { ref } from 'vue';
 import { SvgAnimationPlayer, type PxAnimationPlayerHandle } from '@pixodesk/svg-animator-vue';
 import card from './card.json';
 const player = ref<PxAnimationPlayerHandle | null>(null);
-const title = ref('Hello');
+const weather = ref('sun');
 </script>
 
 <template>
-  <SvgAnimationPlayer :document="card" :variables="{ title }" variant="dark" ref="player" />
-  <input v-model="title" />
+  <SvgAnimationPlayer :document="card" :variables="{ weather }" variant="dark" ref="player" />
+  <select v-model="weather"><option>sun</option><option>rain</option></select>
   <button @click="player?.variables.set('size', 60)">Bigger</button>
 </template>
 ```
@@ -186,8 +196,8 @@ or `cssVariables` builds a new one.
 - no `cssVariables` — there is no stylesheet;
 - a change compiles the document again with the new values on the next frame — the playback goes on, paused stays
   paused (the web writes only the bound attributes). A timeline moved by a variable (`currentTime`) only moves;
-- the player's own variables (`player.pointer`, `player.timeline.…`, `player.prefers.…`) are not fed yet: they
-  read their defaults unless your code gives them a value.
+- the player's own variables (`player.pointer`, `player.timeline.…`, `player.prefers.…`, `player.place`) are not
+  fed yet: they read their defaults unless your code gives them a value. `player.random` works as on the web.
 
 ## Who wins
 
@@ -207,7 +217,7 @@ With `cssVariables` on, the page's stylesheet comes before all of them —
 
 ## The file sets a variable — `variable.set`
 
-An entry of `actions` may set a variable itself (1.49) — a click on a button drawn in the picture, a step's end, a
+An entry of `actions` may set a variable itself — on a click on a button drawn in the picture, at a step's end, by a
 condition. The value is plain, or a formula worked out each time it acts (a `random()` rolls again each time):
 
 ```json
@@ -221,7 +231,7 @@ condition. The value is plain, or a formula worked out each time it acts (a `ran
 | Rule | |
 |---|---|
 | when it acts | as any entry: its triggers, its `when` — on one event it acts before the moves of that event; at a step's end before the step's ways on are read |
-| a value of the wrong type, a name the file does not declare | not set — PX1703 / PX1701 |
+| a value of the wrong type, a word an enum does not list, a name the file does not declare | not set — PX1703 / PX1707 / PX1701 |
 | what it changes | what your code's `set()` would — bound values on the next frame, conditions after it |
 
 **Who owns a variable.** A component's `variables` prop holds the variables it names: the prop's value IS the
@@ -245,23 +255,23 @@ A variant is a named set of defaults in the file (`definitions.variableVariants`
 value from your code still wins over it:
 
 ```jsx
-<SvgAnimationPlayer document={card} />                                         // blue ball, "Hello"
-<SvgAnimationPlayer document={card} variant="dark" />                          // dark ball, "Hello"
-<SvgAnimationPlayer document={card} variant="fr" variables={{ bg: '#ff0' }} /> // yellow ball, "Bonjour"
+<SvgAnimationPlayer document={card} />                                            // blue ball, no cloud
+<SvgAnimationPlayer document={card} variant="dark" />                             // dark ball, no cloud
+<SvgAnimationPlayer document={card} variant="rainy" variables={{ bg: '#ff0' }} /> // yellow ball under a cloud
 ```
 
 ```js
-player.variables.setVariant('fr');
-player.variables.getVariant();       // 'fr'
-player.variables.getVariantKeys();   // ['dark', 'fr']
+player.variables.setVariant('rainy');
+player.variables.getVariant();       // 'rainy'
+player.variables.getVariantKeys();   // ['dark', 'rainy']
 player.variables.setVariant(null);   // back to the defaults
 ```
 
 Switching never builds a new player: every variable whose default changed is drawn on the next frame — except where
-a keyframe names a variable (below). One variant at a time. What they are for: light and dark, a language, a size or a
-density, a campaign, an A/B pair.
+a keyframe names a variable (below). One variant at a time. What they are for: light and dark, a size or a density, a
+language (the variable picks which drawn text shows), a campaign, an A/B pair.
 
-An animated attribute follows a variant when its keyframes name the variables (1.51) — a palette for an animated colour:
+An animated attribute follows a variant when its keyframes name the variables — a palette for an animated colour:
 
 ```json
 { "type": "rect", "width": 10, "height": 10,
@@ -344,9 +354,9 @@ The player provides some variables itself, all named `player.…` — the table 
 <!-- px-check off who feeds the predefined variables, prose -->
 | Variables | Web player, React, Vue | React Native |
 |---|---|---|
-| `player.pointer` · `.x` · `.y` · `.over` · `.down` | pointer events on the rendered drawing, in `viewBox` coordinates; the last position is kept when the pointer leaves | not yet — the defaults |
-| `player.timeline.currentTime` · `.currentProgress` · `.iterationProgress` | on every frame while it plays | not yet |
-| `player.prefers.reducedMotion` · `.colorScheme` | the system's media queries, followed live | not yet |
+| `player.pointer` (`player.pointer[0]` is x, `player.pointer[1]` y) · `player.pointer.over` · `player.pointer.down` | pointer events on the rendered drawing, in `viewBox` coordinates; the last position is kept when the pointer leaves | not yet — the defaults |
+| `player.timeline.currentTime` · `player.timeline.currentProgress` · `player.timeline.iterationProgress` | on every frame while it plays | not yet |
+| `player.prefers.reducedMotion` · `player.prefers.colorScheme` | the system's media queries, followed live | not yet |
 | `player.random` | picked once when the player starts | the same |
 | `player.place` | the box's centre on the page — measured at the start, when the fonts are in, when the window or the page resizes, when the box changes size or comes near the screen; never per frame | not yet — `[0, 0]` |
 
@@ -357,14 +367,16 @@ The player provides some variables itself, all named `player.…` — the table 
 
 ## What else a variable decides
 
-A variable is not only a colour or a size. Two places read one to make a choice — which drawing shows, and whether
-an action acts:
+A variable is not only a colour or a size. These places read one to make a choice — which drawing shows, whether
+an action acts, where a timeline stands and how it plays:
 
-<!-- px-check off the two places a variable decides something, prose -->
+<!-- px-check off the places a variable decides something, prose -->
 | Place | The variable decides | Written |
 |---|---|---|
 | a group's [`showOneChild`](../format/README.md#showonechild) effect | which one of the group's children is shown — the others are hidden | `"effects": { "showOneChild": { "when": { "position": "=mood" } } }` |
 | an action's [`when.condition`](./playback-and-triggers.md#only-at-one-step--whenflowstep) | whether the entry acts on its event — and, for an entry with no triggers, the moment it acts: when the formula turns true | `"when": { "condition": "=progress >= 1" }` |
+| a timeline's [`currentTime`](./playback-and-triggers.md#a-timeline-moved-by-a-variable) | where its playhead stands — the variable moves the timeline, not the clock | `"currentTime": "=step * 400"` |
+| a timeline's `playbackSpeed`, a flow's `delay` | how fast the timeline plays, how long the flow waits | `"playbackSpeed": "=speed"` |
 
 A face with three mouths, and a button whose loading step ends when the page says so:
 
@@ -410,8 +422,7 @@ player.variables.set('progress', 1);    // the condition turns true: the flow `b
 - **A condition is a formula that gives true or false** — `=unlocked`, `=progress >= 1`, comparisons
   joined with `&&` · `||` · `!` ([formulas](../format/README.md#formulas)). Only `true` counts.
   It is checked on the next frame after a variable or the step changes.
-- The web player, React and Vue read both, and so does a pre-rendered SVG + JS file. React Native shows the picked
-  child, and reads no `condition` yet.
+- Every player reads both — the web player, React, Vue and React Native — and so does a pre-rendered SVG + JS file.
 
 ## How a change is drawn
 
@@ -428,13 +439,15 @@ What a change costs on the web:
 <!-- px-check off cost per binding place, prose -->
 | Bound to | The player |
 |---|---|
-| an attribute, a transform part, an item of a pair, a `style` declaration or the text — on a node without `effects` | writes it straight to the rendered element |
+| an attribute, a transform part, an item of a pair or a `style` declaration — on a node without `effects` | writes it straight to the rendered element |
 | a part of the `transformBy` effect, on a node with no other effect | writes it straight to that part's own wrapper — the other parts keep playing their keyframes |
 | a place delivered as CSS | rewrites the fallback in `var(--name, value)` |
 | a `player.timeline.…` variable | makes the same writes on every frame while it plays |
+| `showOneChild`'s `position`, a `when.condition` | reads it again on the next frame — nothing is built |
+| a timeline's `currentTime` | moves that timeline's playhead — nothing is built |
 | another player effect's setting, or anything else on a node with `effects` | builds the player again from the new values — the playback state, time and speed kept, no playback callbacks, `load` triggers not fired again |
 | a variable whose default is animated, when your code first gives it a value or resets it | the same rebuild — once, not per frame |
-| a keyframe's value (1.51) | the same rebuild — once per change; a keyframe may not read what changes on every frame |
+| a keyframe's value, a timeline's `playbackSpeed`, a flow's `delay` | the same rebuild — once per change; none of them may read what changes on every frame (`player.pointer…`, `player.timeline.…`) |
 
 So bind values that change all the time — `player.pointer`, `player.timeline.…`, a value your code streams — to
 plain attributes, not to effect settings. React Native compiles the document again instead
@@ -454,10 +467,11 @@ The mistakes the player reports, once each — the full text is on the
 | [PX1704](../diagnostics.md#variables) | `usage` | the `variant` asked for is not in the file |
 | [PX1705](../diagnostics.md#variables) | `document` | a formula gives no value while the player runs (a wrong kind, a division by zero, an index out of range) — told once per place, never per frame |
 | [PX1706](../diagnostics.md#variables) | `usage` | the file's `variable.set` set a variable your component's prop holds, and you pass no `onVariableChange` — told once per variable |
+| [PX1707](../diagnostics.md#variables) | `usage` | a value given for an enum — from your code, a tag's attribute or the file's own `variable.set` — is not one of its `values`; ignored |
 
 ## The page and its variables
 
-Three ways a variable crosses between the file and the page around it (1.52) — none needs a script beyond the one that
+Three ways a variable crosses between the file and the page around it — none needs a script beyond the one that
 plays the tags.
 
 **The page gives a value** — the tag's `data-px-var--<name>` attribute, the name in lower case (HTML attribute names
@@ -514,12 +528,13 @@ a mark that rides a wave down the page, a phase that depends on the place.
 <!-- px-check off accepted limits, prose -->
 | Limit | |
 |---|---|
-| The pre-rendered `bind` (an SVG + JS export) | `player.variables` reads the file's declarations and stores values; it draws only a bare `=name` the export delivered as CSS (`var(--name, value)` — it sets `--name` on the root), Show one child and conditions. Any other bound value is fixed at export |
+| The pre-rendered `bind` (an SVG + JS export) | `player.variables` reads the file's declarations and stores values; it draws only a bare `=name` the export delivered as CSS (`var(--name, value)` — it sets `--name` on the root), `showOneChild` and conditions. Any other bound value is fixed at export |
 | React Native | a change compiles the document again; no `cssVariables`; the predefined variables are not fed yet |
 | A formula is never delivered as CSS | operators and [functions](../format/README.md#functions) are computed by the player; `cssVariables` delivers only a bare `=name` |
 | A value that must literally start with `=` | written as a formula giving that text — `"='= 5'"`; `textContent` is always text |
 | An animated default bound to an item of a pair or a transform part | shows its first keyframe — only a whole attribute or a whole effect setting animates |
 | A rebuild while the playback is finished | comes back paused at the last frame |
+| A rebuild in a flow of several steps | the flow is at its first step again — bind what changes while it plays to plain attributes, which never rebuild |
 | A keyframe's value under `cssVariables` | the page's stylesheet does not reach it — code and variants do |
 | A value set only in the page's CSS | `get()` does not see it |
 | One variant at a time | several at once are not planned; a plain string stays valid if they ever are |
@@ -527,7 +542,12 @@ a mark that rides a wave down the page, a phase that depends on the place.
 | A formula that reads an animated variable | sees its value when the player was built — only told variables follow the playhead, and only into the attribute, the callback and `get()` |
 | `player.place` of a box that moves while on screen with the page's size unchanged (two blocks swap, an animated ancestor) | the old place until the next measuring signal — the player never reads a place per frame |
 | `player.place` inside a box that scrolls by itself | its place as that box stood when measured |
-| React Native | told variables, `data-px-var--…` and `player.place` are not provided — as the other predefined variables there |
+| React Native | told variables, `data-px-var--…` and `player.place` are not provided — as the other predefined variables there, except `player.random` |
+
+**Changed.** What an older file or player does not have: variables came with schema 1.27; `=` at the start of a formula
+(`var(…)` and `calc(…)` before) with 1.48; `variable.set` with 1.49; a formula as a keyframe's value with 1.51;
+`data-px-var--…`, `tellPage`, `player.place` and formulas in `delay` and `playbackSpeed` with 1.52; `currentTime` with
+1.53; enums with 1.57.
 
 ## For player authors
 
@@ -543,14 +563,15 @@ it — the web player, the components and React Native each hold one and draw wh
   and `structural` when an animated default switched on or off (build again).
 - `runtime.sitesReading(names)` lists the places to write; `runtime.valueOf(name)` reads a value;
   `runtime.setPredefined(name, value)` feeds the platform's live pointer, playback and system values.
-- The page (1.52): `runtime.toldVariables()` lists the `tellPage` variables — each a `PxToldVariable` (`name`,
+- The page: `runtime.toldVariables()` lists the `tellPage` variables — each a `PxToldVariable` (`name`,
   `everyFrame`); `runtime.setAnimatedReader(read)` lets the platform answer an animated default at the playhead
   (`runtime.animatedValueAt(name, timeline, ms)` works it out); `runtime.tellAnimatedChange(name, value, previous)`
   calls `onVariableChange`; `runtime.applyHostTexts(texts)` applies a tag's texts. The attribute is
   `PX_VARIABLE_ATTR_PREFIX` + the name in lower case; `variableValueFromText(type, text)` and
   `variableValueText(type, value)` are its text, both ways.
 - Which binding sites rebuild the player on a change, not a direct write: `isKeyframeSite(site)` — a keyframe's value
-  (1.51) — and `isTimelineSettingSite(site)` — a clock timeline's `playbackSpeed` or a stream's `delay` (1.52; a timeline's until 1.54).
+  — and `isTimelineSettingSite(site)` — a clock timeline's `playbackSpeed` or a flow's `delay`. A timeline's
+  `currentTime` is such a site too, but its change only moves the playhead.
 
 `applyVariablesProp(api, prev, next)` is the components' one rule for the `variables` prop: the changed values
 in one `setVariables`, a `reset` for each name that left the prop. React, Vue and React Native all call it. The
@@ -559,7 +580,7 @@ binding grammar itself — parsing, evaluating, renaming — is on the format pa
 
 ### Formulas in an editor of your own
 
-What an input that edits a formula needs is exported from `@pixodesk/svg-animator-core/engine` too (schema 1.45):
+What an input that edits a formula needs is exported from `@pixodesk/svg-animator-core/engine` too:
 
 - `formulaTokens(text)` cuts any text — one that does not parse too — into `PxFormulaToken`s: a `PxFormulaTokenKind`
   and a span each, enough to colour it and to tell what stands before the cursor.
@@ -580,7 +601,7 @@ What an input that edits a formula needs is exported from `@pixodesk/svg-animato
 | Name | Why |
 |---|---|
 | `"=name"` in place | one rule for every place — an attribute, an item of a pair, a transform part, an effect setting — where a separate map beside the value would need a new key in every kind of object, and could not name one number of a pair. The default lives once, in the declaration |
-| `=…` | CSS's own word for a computed value; a formula is parsed into a tree and evaluated, never run |
+| `=…` | as a spreadsheet marks a computed value: one character tells a formula from a plain text. A formula is parsed into a tree and evaluated, never run as code |
 | `player.…` | the variables this player provides; a declared name has no dot, so the two can never collide, and new ones can be added without breaking a file |
 | `defaultSource` | like `defaultValue`, it is what the file gives when your code gives nothing — a value from code makes it irrelevant, and `reset()` brings it back |
 | `variant` / `variableVariants` | fits every use — a theme, a language, a size, an A/B pair; `theme` sounds like colours only, `mode` is taken by the control modes, `preset` by the editor's presets |

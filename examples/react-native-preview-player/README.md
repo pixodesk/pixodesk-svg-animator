@@ -41,7 +41,7 @@ Every document is the **same wire format the web player and the editor export**
 
 ## Controls
 
-- **Transport** — Play, Pause, Stop (reset), Restart, Finish
+- **Transport** — Play, Pause, Stop (the file's own stop — back to the start by default), Restart, Last frame
 - **Timeline** — scrub to any time; scrubbing pauses playback first
 - **Loop** — `Auto` (whatever the document says), `Loop`, `No loop`
 - **Rate** — 0.25× … 4× (negative rates play in reverse)
@@ -49,13 +49,14 @@ Every document is the **same wire format the web player and the editor export**
 
 ## How playback works
 
-There is **no JavaScript frame loop**. On load the document goes through the
-shared core pipeline (`materializeAllInTree` → effects, loops, motion-path
-sampling, animated-`<use>` inlining) and is then compiled into densely sampled
-per-element tracks. Playback is a single reanimated progress value driven by
-`withTiming`/`withRepeat` on the UI thread; each animated element reads its
-track in a small `useAnimatedProps` worklet. The JS thread stays idle while the
-animation runs.
+The frames are drawn on the UI thread, **not by a JavaScript frame loop**. On load the
+document goes through the shared core pipeline (`materializeAllInTree` → effects, loops,
+motion-path sampling, animated-`<use>` inlining) and is then compiled into sampled
+per-element tracks — 60 snapshots a second, at most 600 for one pass. Playback is a single
+reanimated progress value driven by `withTiming`/`withRepeat` on the UI thread; each
+animated element reads its track in a small `useAnimatedProps` worklet. The JS thread has
+next to nothing to do while the animation runs; the exception is an animated gradient (the
+**Gradient** example), which is drawn again from JavaScript about 30 times a second.
 
 The sampling step uses the *same* `calcAnimationValues` the web frames engine
 renders with, so values match the web player exactly.

@@ -14,9 +14,10 @@ A single-page preview player that demonstrates all three runtime packages side b
 - **Transport controls:** Play (start, or carry on after a pause), Pause, Stop (the document's stop action —
   back to the rest pose by default), Restart (from the start), Last frame (pause on the end of the pass).
 - **Time slider:** shows the current time inside the iteration and lets you scrub one pass.
-- **Playback speed:** `playback.setSpeed` (wired for the Web player only in this UI).
+- **Playback speed:** `timeline.setSpeed` (wired for the Web player only in this UI).
 - **Trigger cue:** with *Use trigger* on, the document's own trigger starts the animation, so
-  while it sits still the stage says what to do — hover, click, or scroll it into view.
+  while it sits still the stage says what to do — hover, click, or scroll it into view
+  (a `load` entry waits until the picture is on screen).
 
 The stage starts empty; use **Load demo** to load the built-in sample animation
 (handled exactly as if its file were dropped onto the page).

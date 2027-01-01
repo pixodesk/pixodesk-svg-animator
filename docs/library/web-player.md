@@ -156,7 +156,7 @@ interface PxAnimationPlayerOptions {
     // Per-instance playback override: `PxPlaybackOverride<Element>`; the document is never modified.
     // The rules: Playback settings & triggers → Overriding from a player
     timelineOptions?: PxTimelineOptions<Element>;  // MERGED over the document's first timeline — its keys — and over
-                                           //   the settings of every stream of its flow: delay, whenIdle,
+                                           //   the settings of whichever flow plays: delay, whenIdle,
                                            //   whenStopped, whenOutOfView, the gate numbers. A key left out keeps
                                            //   the file's value. How a stop looks: { whenStopped: 'animateToStart' }. On a scroll timeline `follows`
                                            //   also takes an element: { type: 'scroll', follows: chapterEl }
@@ -166,7 +166,8 @@ interface PxAnimationPlayerOptions {
     variables?: Readonly<Record<string, PxVariableValue>>;   // values by name — they win over the file
     variant?: string | null;               // a named set of defaults from `definitions.variableVariants`
     onVariableChange?: (name: string, value: PxVariableValue, previous: PxVariableValue | undefined) => void;
-                                           // told when the file's own `variable.set` changes a variable (1.49)
+                                           // told when the file's own `variable.set` changes a variable (1.49), and when
+                                           //   a told variable's animated value changes (`tellPage`, 1.52)
     cssVariables?: boolean | Readonly<Record<string, string>>;   // deliver variables as CSS custom properties,
                                            //   so the page's stylesheet sets them: true, or { '*': 'card-*', bg: 'brand-primary' }
 }
@@ -375,7 +376,7 @@ interface PxFlowControls {
     next(options?: PxFlowMoveOptions): void; // the next step; on the last, nothing. While a change runs, counted
                                            //   from where it is heading
     previous(options?: PxFlowMoveOptions): void;       // the previous one; on the first, nothing
-    nextOrEntry(options?: PxFlowMoveOptions): void;     // as next(); after the last, the first
+    nextOrEntry(options?: PxFlowMoveOptions): void;     // as next(); after the last, where the stream starts
     previousOrLast(options?: PxFlowMoveOptions): void; // as previous(); before the first, the last
     get(): string | undefined;             // the current step's name — none while the flow does not play, or waits at Entry
     getAll(): Array<string>;               // its steps' names, in order
@@ -521,20 +522,23 @@ aquarium?.getStreams();                  // ['fish', 'sea']
 |---|---|---|
 | one flow's handle | `player.getFlow(name)` | `undefined` for a name the file lacks; with no name, as `player.flow`: the flow that plays |
 | one stream's handle | `player.getFlow(f).getStream(name)` | with no name: the flow's only stream; `getStreams()` lists them |
-| to press a button | `start()` · `play()` · `stop()` · `pause()` · `resume()` — of the flow, or of one stream | of the flow: every stream does it |
+| to press a button | `start()` · `play()` · `stop()` · `pause()` · `resume()` — of the flow | every stream of it does it; a stream has no buttons of its own ([One playback for the whole flow](./playback-and-triggers.md#one-playback-for-the-whole-flow)) |
 | to move it | `goTo(step, { transition })` · `next()` · `previous()` · `nextOrEntry()` · `previousOrLast()` | steers a flow that plays — on one that does not, nothing, with a warning ([PX1508](../diagnostics.md#the-props-a-component-was-given)); going to the current step plays it again from its start. In a flow with several streams the last four are a stream's ([PX1511](../diagnostics.md#the-props-a-component-was-given)) |
 | to know where it is | `get()` · `getAll()` · the `onFlowStepChange` callback | the stream is in the step asked for from the moment a change begins |
-| one timeline's handle | `player.getTimeline(name)` — no name: the default timeline | a `PxTimelineHandle`: every timeline control, and `playSegment` |
+| one timeline's handle | `player.getTimeline(name)` — no name: the timeline with no name | a `PxTimelineHandle`: every timeline control, and `playSegment` |
 | to play one segment | `playSegment(segment)` | it rests where the segment ends; a name the timeline lacks does nothing, with a warning ([PX1509](../diagnostics.md#the-props-a-component-was-given)) |
 | exactly this to play | `player.playFlow(name)` · `player.playTimelines([…])` — or the `flow` / `timelines` options, said once | what does not run holds nothing — its attributes show the elements' own values |
 
 How one step hands over to the next (`transition`), what a step's end does, content shown only in some steps and the
-checks: [Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation). A value an attribute has on one
+checks: [Flows](./playback-and-triggers.md#flows--named-steps-of-the-animation). A first step chosen by conditions:
+[Leaving Entry](./playback-and-triggers.md#leaving-entry--whenentry). A step that plays a whole flow — a slide show of
+slides: [A step that plays a flow](./playback-and-triggers.md#a-step-that-plays-a-flow). A value an attribute has on one
 timeline only: [Several timelines and `byTimeline`](./playback-and-triggers.md#several-timelines-and-bytimeline).
 
 ## Variables
 
-A file can declare variables — a colour, a size, a caption — and your page gives them values while it plays.
+A file can declare variables — a number, a colour, a text, yes or no, one of a list — and its drawing, its timing and its
+conditions read them, as they are or through a formula. Your page gives them values while it plays.
 The options set them before the first paint; `player.variables` changes them later, drawn on the next frame
 without touching the animation:
 
@@ -545,14 +549,31 @@ const player = createSvgAnimationPlayer({
   document: '/card.json',
   container: '#card',
   variables: { bg: '#111827' },   // wins over the file's default
-  variant: 'fr',                  // a named set of defaults the file carries
+  variant: 'night',               // a named set of values the file carries
 });
 
-player.variables.set('title', 'Hi');
+player.variables.set('bg', '#1e3a8a');
 ```
 
-Variants, `cssVariables` and the page's stylesheet, the predefined `player.pointer` and `player.timeline.…`, and
-how a change is drawn: [Variables](./variables.md).
+`onVariableChange` tells you when the file changes one itself — here a click on the door sets its variable `isOpen`, an
+entry of the file's `actions` ([`variable.set`](./variables.md#the-file-sets-a-variable--variableset)):
+
+```js
+createSvgAnimationPlayer({
+  document: '/door.json',
+  container: '#door',
+  onVariableChange: (name, value) => {
+    if (name === 'isOpen') document.querySelector('#sign').textContent = value ? 'Come in' : 'Closed';
+  },
+});
+```
+
+It is never called for your own `variables` or `set()`. The file can also tell the page about an animated value — a counter,
+a mark that is reached — through the same callback and as an attribute your stylesheet can read
+([The page and its variables](./variables.md#the-page-and-its-variables)).
+
+[Variants](./variables.md#variants), formulas, `cssVariables` and the page's stylesheet, the predefined `player.pointer` and
+`player.timeline.…`, and how a change is drawn: [Variables](./variables.md).
 
 ## Callbacks
 
@@ -610,7 +631,8 @@ createSvgAnimationPlayer({
 > **Example:** [`web/triggers`](../../examples/docs-examples/src/cases/web/triggers/) — `pnpm example:docs`, then open `#web/triggers`.
 
 By default the player listens on the rendered SVG for every event the document's
-`animator.actions` entries name (or the `actions` option's list, given instead) — `hoverIn` / `hoverOut` (`mouseenter` / `mouseleave`), `click` — and
+`animator.actions` entries name (or the `actions` option's list, given instead) — `hoverIn` / `hoverOut` (`mouseenter` / `mouseleave`), `click`,
+`pointerDown` / `pointerUp`, and `keyDown` / `keyUp` on the page — and
 presses the built-in buttons by the state rule: the state picks the lists an event is read from, and the
 first list that names it wins — while playing `flow.pause` · `flow.stop` · `flow.start`; while paused
 the resume (derived unless the file names it: the counterpart of each `flow.pause` event, plus the
@@ -628,7 +650,8 @@ of view — a real pause: `timeline.getState()` reads `paused` and `onPlaybackPa
 An absent list and an empty one (`[]`) both name nothing: nothing happens until you
 call `timeline.start()` — a file that plays by itself says `{ "name": "flow.start", "triggers": [{ "event": "load" }] }`.
 `disableActions` and `showAsStatic` empty the list: no event starts it. Entries with `flow.goTo`,
-`flow.next`, `flow.previous`, `flow.nextOrEntry` and `flow.previousOrLast` move the [flows](./playback-and-triggers.md#flows--named-steps-of-the-animation). The lists, the events and the rule are on
+`flow.next`, `flow.previous`, `flow.nextOrEntry` and `flow.previousOrLast` move the [flows](./playback-and-triggers.md#flows--named-steps-of-the-animation),
+`timeline.playSegment` plays one named part of a timeline, and `variable.set` sets a [variable](#variables). The lists, the events and the rule are on
 [Playback settings & triggers → Triggers](./playback-and-triggers.md#triggers--when-it-plays).
 
 `setupAnimationTriggers(api, config)` is exported for one rare case: you have replaced the
@@ -813,8 +836,8 @@ interface PxActionEntry {
                                            //   flow.resume (DERIVED when no entry names it) ·
                                            //   timeline.playSegment · flow.goTo · flow.next · flow.previous ·
                                            //   flow.nextOrEntry · flow.previousOrLast · variable.set
-    with?: PxActionArgs[PxActionName];     // its arguments, by name: { flow, stream } · a stop's { flow, stream,
-                                           //   whenStopped, jumpTransition } · a play-segment's { timeline, segment } ·
+    with?: PxActionArgs[PxActionName];     // its arguments, by name: the five buttons' { flow } ·
+                                           //   a play-segment's { timeline, segment } ·
                                            //   a go-to's { flow, step, transition } · a next / previous's { flow, stream,
                                            //   transition } · a set's { variable, value }
     triggers?: Array<PxTriggerEventObject>; // any one of them sets it off: { event, element?, selector?, with? } —
@@ -835,10 +858,10 @@ page. The `<script>` builds put a smaller set of functions on one global, `windo
 | `index.prerendered-waapi.umd.min.js` | the same with engine `native` — the smallest build | the same as the line above |
 
 `PxPrerenderedAnimationPlayerOptions` is `{ document: PxDocumentJson }` plus the three control options
-(`showAsStatic`, `disableActions`, `actions` — `PxCommonControlProps`) and the inline callbacks (`doc`
-until 1.25). With no control option the file's own triggers play it, as the editor's SVG + JS export expects. Its
-`document` carries only `animator.definitions` and `animator.bindings` — the SVG is already in the page — and it is
-not validated. It is inline only: there is no URL form.
+(`showAsStatic`, `disableActions`, `actions` — `PxCommonControlProps`), what runs (`flow`, `timelines`) and the inline
+callbacks. With no control option the file's own triggers play it, as the editor's SVG + JS export expects. Its
+`document` carries the `animator` block with its `definitions` and `bindings`, and no `children` — the SVG is already in the
+page — and it is not validated. It is inline only: there is no URL form. (`document` was `doc` until 1.25.)
 
 <!-- px-check signature pkg=web -->
 ```typescript

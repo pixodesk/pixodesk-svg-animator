@@ -5,7 +5,14 @@
 [![CI](https://github.com/pixodesk/pixodesk-svg-animator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pixodesk/pixodesk-svg-animator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-A lightweight JavaScript library for playing SVG animations in the browser. Pixodesk Animator runs animations created in the Pixodesk editor using the Web Animations API or requestAnimationFrame. It supports event triggers such as click, hover, and scroll. The library ships as ESM, CJS, and UMD bundles.
+A lightweight JavaScript library for playing SVG animations in the browser. Pixodesk Animator runs animations created in the Pixodesk editor using the Web Animations API or requestAnimationFrame. An animation starts on load, click or hover, or from your code. The library ships as ESM, CJS, and UMD bundles.
+
+What a file can hold, and the page can steer:
+
+- **Flows** — named steps (idle, loading, done) it moves between on events, on conditions or by `player.getFlow(name).goTo(step)`. [Flows](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation)
+- **Several timelines** — one plays alone with `player.getTimeline(name).start()`, or several at the same time. [Flows, timelines and segments](../../docs/library/web-player.md#flows-timelines-and-segments)
+- **Variables** — numbers, colours, texts, yes / no and choices, set while it plays; `onVariableChange` tells you when the file changes one. [Variables](#variables)
+- **Scroll** — a timeline can follow the scroll. [Following the scroll](../../docs/library/playback-and-triggers.md#following-the-scroll)
 
 
 # 🚧 **Status - This project is currently under development.**
@@ -75,7 +82,7 @@ player.timeline.pause();
 player.timeline.setCurrentTime(500);   // 0.5 s into the current iteration — held there (paused)
 player.timeline.play();                // carry on from there (start() would restart)
 player.timeline.setSpeed(2);   // 2x speed (-1 plays in reverse)
-player.timeline.stop();                // back to the rest pose, per the file's stop action
+player.timeline.stop();                // the flow's `whenStopped`: back to the rest pose, unless the file says otherwise
 player.destroy();             // cleanup
 ```
 
@@ -95,11 +102,11 @@ player.destroy();             // cleanup
 | `showAsStatic` | `boolean` | the picture as drawn — nothing plays, whatever the file says: no triggers, no scroll; every playback call is ignored with a warning (PX1506). Beats every other option |
 | `disableActions` | `boolean` | manual: the file's triggers are switched off — nothing starts by itself, the returned api drives playback |
 | `actions` | `PxActionsInput \| null` | the entries to use instead of the file's — the whole list, `[{ name: 'flow.start', triggers: [{ event: 'load' }] }]` (an entry left out is not there); `null` or `[]`: none. Left out (with the two above): the document's own triggers start, pause and stop it, the way the editor saved it |
-| `timelineOptions` | `PxTimelineOptions` | per-instance override of how the document runs — its first timeline's keys — and when: a flow's settings (how a stop looks: `{ whenStopped: 'animateToStart' }`), for the flow it plays. Merged over the file; a key left out keeps the file's value. See [Overriding from a player](../../docs/library/playback-and-triggers.md#overriding-from-a-player) |
+| `timelineOptions` | `PxTimelineOptions` | per-instance override of how the document runs — its first timeline's keys — and when: a flow's settings (how a stop looks: `{ whenStopped: 'animateToStart' }`), for whichever flow plays. Merged over the file; a key left out keeps the file's value. See [Overriding from a player](../../docs/library/playback-and-triggers.md#overriding-from-a-player) |
 | `variables` | `Record<string, PxVariableValue>` | values for the document's variables, by name — they win over the file's defaults; applied before the first paint. See [Variables](../../docs/library/variables.md) |
 | `variant` | `string \| null` | a named set of defaults from the file's `definitions.variableVariants` |
 | `cssVariables` | `boolean \| Record<string, string>` | deliver variables as CSS custom properties (`fill: var(--bg, #2a7fff)`), so the page's stylesheet sets them: `true`, or a map with a `"*"` pattern — `{ '*': 'card-*', bg: 'brand-primary' }` |
-| `onVariableChange` | `(name, value, previous) => void` | told when the file's own `variable.set` changes a variable (1.49); the web player holds none: it is set, and you are told |
+| `onVariableChange` | `(name, value, previous) => void` | told when the file's own `variable.set` changes a variable (1.49); the web player holds none: it is set, and you are told. Also when an animated value [the file tells the page about](../../docs/library/variables.md#the-page-and-its-variables) changes (1.52) |
 
 The document plays the way it was designed with no configuration at all; `timelineOptions` and `actions` are for when
 one page needs it to play differently — the same file mounted twice at two speeds, or a heartbeat that finishes its
@@ -115,7 +122,7 @@ const player = createSvgAnimationPlayer({
 player.timeline.start();
 ```
 
-It returns a `PxAnimationPlayerApi` — the player's lifecycle, `timeline` and `flow`:
+It returns a `PxAnimationPlayerApi` — the player's lifecycle, `timeline`, the flows and the `variables`:
 
 <!-- px-check props PxAnimationPlayerApi pkg=web -->
 | Member                  | Description                                                       |
@@ -123,7 +130,7 @@ It returns a `PxAnimationPlayerApi` — the player's lifecycle, `timeline` and `
 | `timeline`              | Everything a page does to the animation — a `PxTimelineControls`, below. One object per player, made of closures (`const { start } = player.timeline` works) |
 | `flow`                  | The [flow](../../docs/library/playback-and-triggers.md#flows--named-steps-of-the-animation) that plays — a `PxFlowHandle`: `start()` · `play()` · `stop()` · `pause()` · `resume()` of every stream, `goTo(step, { transition? })`, `getStream(name?)` — one stream's handle, a `PxStreamHandle` — and `getStreams()`; `next()` · `previous()` · `nextOrEntry()` · `previousOrLast()` · `get()` (the current step's name) of its only stream, `getAll()` |
 | `getFlow(name?)`        | One flow by its `name` (none: the one that plays) — the same handle; it steers the flow while it plays |
-| `getTimeline(name)`    | One timeline of the file by its `name` — the same controls as `timeline`, on that timeline alone, and `playSegment(segment)`; `undefined` for a name the file does not have |
+| `getTimeline(name?)`   | One timeline of the file by its `name` (none: the timeline that has no name) — the same controls as `timeline`, on that timeline alone, and `playSegment(segment)`; `undefined` for a name the file does not have |
 | `playFlow(name)`        | A play request: this flow plays, every stream of it from its start — whatever played before stops (1.54) |
 | `playTimelines(names)` | A play request: these timelines play, each whole and by itself — whatever played before stops |
 | `variables`             | The document's variables — `get` / `set` / `setVariables` / `reset`, `setVariant` … (a `PxVariablesApi`); a change is drawn on the next frame and never touches the playback. See [Variables](../../docs/library/variables.md) |
@@ -185,7 +192,7 @@ createSvgAnimationPlayer({
 
 ### Variables
 
-A file can declare variables — a colour, a size, a caption — that your page changes while it plays:
+A file can declare variables — a number, a colour, a text, yes or no, one of a list — that your page changes while it plays:
 
 ```js
 const player = createSvgAnimationPlayer({
@@ -193,6 +200,7 @@ const player = createSvgAnimationPlayer({
   container: '#card',
   variables: { bg: '#111827' },   // wins over the file's default
   variant: 'fr',                  // a named set of defaults the file carries
+  onVariableChange: (name, value) => console.log(name, value),   // the file changed one itself — a click, say
 });
 
 player.variables.set('title', 'Hi');   // drawn on the next frame; the animation keeps playing
@@ -215,8 +223,8 @@ The `document` passed to `createSvgAnimationPlayer` is the animation document (`
 same shape as the JSON export. It comes in two modes:
 
 - **Self-contained document** — has `children`: the player renders the SVG tree and animates it.
-- **Bind-by-id document** — no `children`: the player animates a pre-existing SVG DOM, mapping
-  each `bindings` entry names an element (`target`, `#id`) and the named animations it plays (`animateWith`).
+- **Bind-by-id document** — no `children`: the player animates a pre-existing SVG DOM:
+  each `bindings` entry names an element (`element`, `"#id"`) and the named animations it plays (`animateWith`).
 
 Elements may also carry a `node.effects` bucket (structural effects such as
 `transformBy`, `repeater`, `maskedBy`, `strokeTrim`, `clone`, `fillGradient` /

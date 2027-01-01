@@ -1,6 +1,6 @@
 # animator-core
 
-> 📖 Full user guide: [docs/format/core-library.md](../../docs/format/README.md#core-library--pixodesksvg-animator-core) · [all docs](../../README.md#documentation)
+> 📖 Full user guide: [docs/format/README.md › Core library](../../docs/format/README.md#core-library--pixodesksvg-animator-core) · [all docs](../../README.md#documentation)
 
 [![CI](https://github.com/pixodesk/pixodesk-svg-animator/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/pixodesk/pixodesk-svg-animator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
@@ -57,6 +57,7 @@ runtime crash on a non-browser platform.
 | **Materializers** | `materializeAllInTree`, `materializeNodeEffects` |
 | **Interpolation** (`/engine`) | `calcAnimationValues`, `normalizeBindings` (typed runtime channels: `PxRuntimeAnimation`, `PxValueKind`) |
 | **Sampling / geometry** | `createPathSampler`, bezier helpers, `cubicBezier`, `splitEasing` |
+| **Variables** | `PxVariableType`, `PxVariableDefinitionSchema`, `PxPredefinedVariable`, `isVariableName`, `isBindingText`, `variableValueFits`, `variableTakes` |
 | **Text** | `materializeGlyphText`, `layoutGlyphTextChars`, `extendedPathForBrowser` |
 | **Node helpers** | `toDomProps` (`/engine`), `sanitizeAttributeValue`, `generateNewIds` |
 | **Playback engine** (`/engine`) | `createAdapterSvgAnimationPlayer` + the `PxPlatformAdapter` interface, the time contract, the component control rules |
@@ -155,8 +156,8 @@ import { calcAnimationValues, normalizeBindings } from '@pixodesk/svg-animator-c
 const flat = generateNewIds(materializeAllInTree(doc, PxTimelineEngine.native));
 
 // … then ask for values at any time, with no renderer involved.
-for (const binding of normalizeBindings(flat, PxTimelineEngine.js) ?? []) {
-    const values = calcAnimationValues(binding.animate, 500); // t = 500 ms
+for (const binding of normalizeBindings(flat, PxTimelineEngine.js)) {
+    const values = calcAnimationValues(binding.channels, 500); // t = 500 ms
     console.log(binding.id, values);   // → { opacity: '0.5', transform: 'translate(…)' }
 }
 ```
