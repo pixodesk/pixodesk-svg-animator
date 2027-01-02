@@ -263,7 +263,7 @@ describe('applyPlaybackOverride — `timeline` merges, an `actions` block replac
         expect(out.flows?.map(f => f.delay)).toEqual([90, 90]);
         const none: PxDocument = { type: 'svg', animator: { timelines: [{ name: 'a', outTime: 10 }, { name: 'bar', currentTime: 3 }] } };
         expect(animatorOf(applyPlaybackOverride(none, { timelineOptions: { delay: 90 } }).doc).flows).toEqual([{ name: 'Flow1', delay: 90, streams: [
-            { name: 'Stream1', steps: [{ name: 'a', timeline: 'a' }] }, { name: 'Stream2', steps: [{ name: 'bar', timeline: 'bar' }] }] }]);
+            { name: 'Stream1', steps: [{ name: 'a', timeline: 'a' }] }, { timeline: 'bar' }] }]);
     });
 
     it('`whenStopped` / `whenOutOfView` are timeline options (1.29) — merged: a key left out keeps the file\'s', () => {

@@ -14,28 +14,31 @@
 // |---|---|
 // | `idDuplicate` | two timelines (also two with no name), two flows, two streams of one flow, or two segments of one timeline share a name — the first wins |
 // | `referenceNotFound` | a step's `timeline` / `segment` / `flow`, a stream's `initialStep` (a step of its own), an entry's `timeline` / `segment` / `flow` / `stream` / step / Entry, a track's `timeline`, `playByDefault` names nothing |
-// | `timelineShared` | steps of two streams are on one timeline — the first stream keeps it |
-// | `partOfScrollTimeline` | a step plays a part of a scroll timeline (a segment, a transition) — not read; the whole of one is a step |
+// | `timelineShared` | two streams are on one timeline, by a step or whole (1.58) — the first stream keeps it |
+// | `partOfScrollTimeline` | a step plays a part of a scroll timeline (a segment, a transition) — not read |
 // | `attributeSplit` | an attribute (a node's transform parts in `animate` count as one; its `effects.transformBy` parts each its own, `transformBy.<part>` — 2026-12-21) is moved by two streams — the first wins |
 // | `keyframesWithoutDefault` | plain keyframes in a file whose timelines all have a name — they are no timeline's: not played |
 // | `unnamedAmongSeveral` | a timeline with no name in a file with several — it plays as the default one, nothing may name it |
 // | `flowUnnamed` | a flow with no name — its steps are not read |
 // | `flowWithoutStream` | a flow with no stream — it plays nothing (1.54) |
-// | `streamUnnamed` | a stream with no name — it is not read (1.54) |
+// | `streamUnnamed` | a stream of steps with no name — it is not read (1.54) |
 // | `streamNotNamed` | a `flow.next` / `flow.previous` … that names no stream of a flow with several — it moves nothing (1.54) |
-// | `stepOnDrivenTimeline` | a step on a timeline its `currentTime` moves (1.53), beside other steps or on a segment of it — not read: the variable moves it; the whole of it may be its stream's one step (1.54) |
+// | `stepOnDrivenTimeline` | a step on a timeline that the scrolling or its `currentTime` moves (1.58): nothing starts or ends it, so it is no step — it is a stream by itself, `{ "timeline": … }`. The whole of one, alone in its stream, plays as it did (the spelling until 1.58) |
+// | `streamOnClockTimeline` | a stream that is a timeline (1.58), on one a clock moves — not played: that is a step's |
+// | `streamPlaysTwoThings` | a stream with a `timeline` and steps (1.58) — it is the timeline, the steps are not read |
+// | `holdsScreenTwice` | a second timeline of one flow with `holdOnScreen` (1.58) — the picture is held once for each, one inside the other |
 // | `clockKeyNotRead` | a key of the clock (`playbackSpeed`, `iterations`, …) on a timeline its `currentTime` moves (1.53) — not read |
 // | `flowPlaysItself` | a step plays the flow it is in, straight or through other flows (1.56) — the step is not read |
 // | `flowPlayedTwice` | steps of two streams that can be on at one time play one flow (1.56) — the first stream's do, the others are not read |
 // | `stepPlaysTwoThings` | a step names a flow and a timeline or a segment (1.56) — it plays the flow |
-// | `streamCannotBePlayed` | a stream on a scroll timeline, or one a variable moves, in a flow that a step plays (1.56) — it does not play there |
+// | `streamCannotBePlayed` | a stream on a scroll timeline, or one a variable moves — by a step (1.56) or whole (1.58) — in a flow that a step plays — it does not play there |
 // | `iterationsNotWhole` | a timeline's or a segment's `iterations` that end inside a pass (1.5) — rounded up |
 //
 // Duplicate step names in a flow and a `flow.goTo` naming no step have their own codes (PX1115, PX1114).
 // ============================================================================
 
 import { animatorOf } from '../format/PxDocStage';
-import { PX_DEFAULT_TIMELINE, PxFlowAction, PxTimelineAction, describeFlowStepKey, flowEntryKey, flowStepKey, isFlowPlayedAround, flowStepMoveOf, isPartOfPass } from '../format/PxAnimatorConstants';
+import { PX_DEFAULT_TIMELINE, PxFlowAction, PxTimelineAction, describeFlowStepKey, flowEntryKey, flowStepKey, isFlowPlayedAround, flowStepMoveOf, isPartOfPass, isTimelineStream } from '../format/PxAnimatorConstants';
 import type { PxDocument } from '../format/PxAnimatorTypes';
 import { attributeOwnersOf, planUnits } from './PxUnits';
 import { timelinesOf } from './PxTimelineWindows';
@@ -60,6 +63,9 @@ export const PxTimelineIssueKind = {
     flowPlayedTwice:         'flowPlayedTwice',
     stepPlaysTwoThings:      'stepPlaysTwoThings',
     streamCannotBePlayed:    'streamCannotBePlayed',
+    streamOnClockTimeline:   'streamOnClockTimeline',
+    streamPlaysTwoThings:    'streamPlaysTwoThings',
+    holdsScreenTwice:        'holdsScreenTwice',
 } as const;
 /** @public @advanced */
 export type PxTimelineIssueKind = typeof PxTimelineIssueKind[keyof typeof PxTimelineIssueKind];
@@ -82,6 +88,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const PLAY_BY_DEFAULT = 'playByDefault';
 const listOf = (v: unknown): Array<Record<string, unknown>> => Array.isArray(v) ? v.filter(isRecord) : [];
 const nameOf = (v: Record<string, unknown>): string | undefined => typeof v.name === 'string' ? v.name : undefined;
+/** Whether a scroll timeline holds the picture in place while the page scrolls on. */
+const holdsScreen = (timeline: Readonly<Record<string, unknown>>): boolean => timeline.holdOnScreen !== undefined && timeline.holdOnScreen !== false;
 /** The keys of a time timeline only its clock reads — none is read once its `currentTime` moves it (1.53). */
 const CLOCK_KEYS: ReadonlyArray<string> = ['playbackSpeed', 'iterations', 'iterationDirection', 'jumpTransition', 'whenFinished', 'segments'];
 
@@ -122,8 +130,9 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
         if (seenFlows.has(name)) issues.push({ kind: PxTimelineIssueKind.idDuplicate, key: 'flows', id: name });
         seenFlows.add(name);
     }
-    // the streams (1.54): each named, once in its flow — a flow with none plays nothing
+    // the streams (1.54): each named, once in its flow — a flow with none plays nothing; those that are a timeline by themselves apart (1.58)
     const streams: Array<{ readonly flow: string; readonly stream: Record<string, unknown> }> = [];
+    const timelineStreams: Array<{ readonly flow: string; readonly timeline: string }> = [];
     for (const f of flows) {
         const flow = nameOf(f);
         if (flow === undefined || flow === '') continue;
@@ -131,6 +140,11 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
         if (!own.length) issues.push({ kind: PxTimelineIssueKind.flowWithoutStream, key: 'streams', id: flow });
         const seen = new Set<string>();
         for (const stream of own) {
+            if (isTimelineStream(stream)) {
+                timelineStreams.push({ flow, timeline: stream.timeline });
+                if (listOf(stream.steps).length) issues.push({ kind: PxTimelineIssueKind.streamPlaysTwoThings, id: stream.timeline, at: flow });
+                continue;
+            }
             const name = nameOf(stream);
             if (name === undefined || name === '') { issues.push({ kind: PxTimelineIssueKind.streamUnnamed, key: 'streams', at: flow }); continue; }
             if (seen.has(name)) { issues.push({ kind: PxTimelineIssueKind.idDuplicate, key: 'streams', id: name, at: flow }); continue; }
@@ -184,9 +198,8 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
             const own = typeof step.timeline === 'string' ? step.timeline : undefined;
             const t = timelineOf(own);
             if (!t) { notFound('timeline', own ?? PX_DEFAULT_TIMELINE, at); continue; }
-            // a variable moves it: nothing starts or ends it — it may be its stream's one step, whole (1.54)
-            if (t.driven && (steps.length > 1 || step.segment !== undefined)) { issues.push({ kind: PxTimelineIssueKind.stepOnDrivenTimeline, id: t.name, at }); continue; }
             const ref = step.segment;
+            if (t.driven || (t.scroll && typeof ref !== 'string')) { issues.push({ kind: PxTimelineIssueKind.stepOnDrivenTimeline, id: t.name, at }); continue; }
             if (typeof ref === 'string') {
                 if (!hasSegment(t, ref)) notFound('segment', ref, at);
                 else if (t.scroll) issues.push({ kind: PxTimelineIssueKind.partOfScrollTimeline, id: t.name, at });
@@ -195,6 +208,21 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
         // where it starts: one of its steps
         const start = typeof stream.initialStep === 'string' ? stream.initialStep : undefined;
         if (start !== undefined && !steps.some(st => nameOf(st) === start)) notFound('initialStep', start, flow + ' › ' + String(nameOf(stream)));
+    }
+
+    // the timelines that are streams by themselves (1.58): one no clock moves, in a flow that no step plays
+    for (const { flow, timeline } of timelineStreams) {
+        const t = timelineOf(timeline);
+        if (!t) notFound('timeline', timeline, flow);
+        else if (!t.scroll && !t.driven) issues.push({ kind: PxTimelineIssueKind.streamOnClockTimeline, id: t.name, at: flow });
+        else if (playedBy.has(flow)) issues.push({ kind: PxTimelineIssueKind.streamCannotBePlayed, id: t.name, at: flow });
+    }
+    // the picture is held on screen by one timeline of a flow (1.58)
+    for (const flow of seenFlows) {
+        const inOrder = [...streams.filter(s => s.flow === flow).flatMap(s => listOf(s.stream.steps).filter(step => step.flow === undefined).map(step => timelineOf(step.timeline))),
+            ...timelineStreams.filter(s => s.flow === flow).map(s => timelineOf(s.timeline))];
+        const holding = [...new Set(inOrder.filter(t => t?.scroll && holdsScreen(t.timeline)).map(t => t?.name ?? ''))];
+        for (const id of holding.slice(1)) issues.push({ kind: PxTimelineIssueKind.holdsScreenTwice, id, at: flow });
     }
 
     // a flow a step plays (1.56): the scrolling and the variables follow no step
@@ -264,7 +292,7 @@ export function timelineIssues(doc: PxDocument): Array<PxTimelineIssue> {
     // what the plan keeps first — a timeline two streams use, an attribute two streams move
     const plan = planUnits(doc);
     if (plan) {
-        for (const d of plan.droppedSteps) issues.push({ kind: PxTimelineIssueKind.timelineShared, id: plan.timelines[d.timeline].name, at: describeFlowStepKey(d.flowStep) });
+        for (const d of plan.droppedSteps) issues.push({ kind: PxTimelineIssueKind.timelineShared, id: plan.timelines[d.timeline].name, at: d.inFlow ?? describeFlowStepKey(d.flowStep) });
         for (const claim of attributeOwnersOf(doc, plan)) {
             // two that never play at one time each move it (1.56)
             if (claim.units.length === claim.owners.length) continue;

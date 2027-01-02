@@ -472,6 +472,11 @@ A file with no flow plays its first timeline. Once a file has a flow, a timeline
 the page asks — `player.getTimeline('sparkle').start()`, `.playSegment('loop')`, or the `timelines` list
 ([What plays](./playback-and-triggers.md#what-plays--playbydefault)). React Native plays the first stream only.
 
+**A scroll timeline beside other animations does not follow the scroll.** In a file with a flow it has to be one of the
+streams of the flow that plays: `"streams": [ { "name": "fish", "steps": [ … ] }, { "timeline": "dive" } ]` (1.58). As a step
+among others it follows the scroll only while it is that step's turn, and nothing ends that turn ([PX1116](../diagnostics.md#what-the-document-says),
+`stepOnDrivenTimeline`) — [A timeline by itself](./playback-and-triggers.md#a-timeline-by-itself--moved-by-the-scrolling-or-a-variable).
+
 **An element with `show` never appears — or a `showOneChild` group is empty.** `show` shows an element only while one
 of its pointers holds: a flow at that step (`{ "flow": "deck", "step": "intro" }` — both names), or that segment or
 timeline playing. A flow that does not play is at no step, and a step the file lacks is never current

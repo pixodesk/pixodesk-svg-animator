@@ -17,7 +17,7 @@ import {
     type PxRunLists, type PxShowNow, type PxUnitPlan,
 } from '@pixodesk/svg-animator-core/engine';
 import {
-    carryPrep, describeFlowStepKey, isScrollTimeline, reportDocumentDiagnostics, reportDocumentProblems, validateDeprecatedTransformChannels,
+    carryPrep, describeFlowStepKey, isScrollTimeline, leadUnitOf, reportDocumentDiagnostics, reportDocumentProblems, validateDeprecatedTransformChannels,
     validatePathCommands,
 } from '@pixodesk/svg-animator-core/internal';
 import { openClosedTextPathTargets } from './PxRnSafety';
@@ -129,11 +129,18 @@ function compile(doc: PxDocument, { overrides, mode, run, native, diag }: PxRnCo
 
     // streams (1.54): React Native plays ONE — the first that runs; the others are named once
     for (const unknown of unknownRunNames(prepared, run)) diag.warn(PxDiagnosticKind.usage, PxDiagnosticCode.runListNameUnknown, unknown.list, unknown.name);
-    const plan = planUnits(prepared, run);
-    if (plan && plan.units.length > 1) diag.warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, plan.units.slice(1).map(u => u.stream ?? flowNameOfUnit(plan, u)));
+    const all = planUnits(prepared, run);
+    if (all && all.units.length > 1) diag.warn(PxDiagnosticKind.host, PxDiagnosticCode.rnPlaysOneFlow, all.units.filter((_, i) => i !== leadUnitOf(all)).map(u => u.stream ?? flowNameOfUnit(all, u)));
+    const plan = all && withLeadFirst(all);
     // the scrolling is not followed here: started, such a timeline plays by the clock
     if (plan?.units.length ? plan.units[0].scroll : config && isScrollTimeline(config)) diag.warn(PxDiagnosticKind.host, PxDiagnosticCode.rnNotPossible, { timeline: 'scroll' });
     return { doc: prepared, error: null, world, ...(plan?.units.length ? { plan } : {}) };
+}
+
+/** The plan with the unit that plays here first — a flow's timeline that no clock moves, standing before its steps (1.58), gives way. */
+function withLeadFirst(plan: PxUnitPlan): PxUnitPlan {
+    const lead = leadUnitOf(plan);
+    return lead === 0 ? plan : { ...plan, units: [plan.units[lead]] };
 }
 
 /** What step `stepIndex` of the stream that plays draws (none planned: the document). @internal */

@@ -315,6 +315,7 @@
  "animator.flows[].streams[].steps[].name",
  "animator.flows[].streams[].steps[].segment",
  "animator.flows[].streams[].steps[].timeline",
+ "animator.flows[].streams[].timeline",
  "animator.flows[].whenIdle",
  "animator.flows[].whenOutOfView",
  "animator.flows[].whenStopped",

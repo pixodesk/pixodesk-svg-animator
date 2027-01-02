@@ -1394,3 +1394,24 @@ describe('1.57 (2026-12-30) — an enum variable', () => {
         if (back.ok) expect(rawAnimator(back.doc)['definitions']).toEqual({ variables: { weather: { type: 'string', defaultValue: 'rain' }, size: { type: 'number', defaultValue: 1 } } });
     });
 });
+
+describe('1.58 (2027-01-01) — a stream that is a timeline no clock moves', () => {
+    const at = (version: string, ...streams: Array<object>) => ({
+        type: 'svg', animator: { version, timelines: [{ name: 'Ball', outTime: 100 }, { name: 'Reveal', type: 'scroll', outTime: 100 }], flows: [{ name: 'F', streams }] }, children: [],
+    });
+    const ball = { name: 'Reveal', steps: [{ name: 'Ball', timeline: 'Ball' }, { name: 'Reveal', timeline: 'Ball' }] };
+
+    it('up: nothing to convert — a step on a scroll timeline stays a step; the new form validates', () => {
+        const old = at('1.57.0', { name: 'Stream1', steps: [{ name: 'Reveal', timeline: 'Reveal' }] });
+        const r = convertWireDocument(old);
+        expect(r.applied).toEqual([]);
+        expect(rawAnimator(r.doc)['flows']).toEqual(old.animator.flows);
+        expect(validateDocument(at('1.58.0', ball, { timeline: 'Reveal' })).findings).toEqual([]);
+    });
+
+    it('down: a stream with one step on that timeline — its names free in its flow', () => {
+        const back = downgradeWireDocument(at('1.58.0', ball, { timeline: 'Reveal' }), { a: 1, b: 57, c: 0 });
+        expect(back.ok).toBe(true);
+        if (back.ok) expect(rawAnimator(back.doc)['flows']).toEqual([{ name: 'F', streams: [ball, { name: 'Reveal2', steps: [{ name: 'Reveal2', timeline: 'Reveal' }] }] }]);
+    });
+});

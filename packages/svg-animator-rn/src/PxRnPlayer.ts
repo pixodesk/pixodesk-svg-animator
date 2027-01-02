@@ -202,7 +202,8 @@ export function createRnPlayer(o: PxRnPlayerOptions): PxRnPlayer {
             },
         });
         const { flowSwitch } = unit;
-        const { flow, stream, driven } = unit.unit;
+        const { stream, driven } = unit.unit;
+        const flow = unit.unit.flow ?? unit.unit.inFlow;
         const playbacks = flowPlaybacksOf([unit], plan);
         // a timeline a variable moves has no buttons — its seeks act
         const nothing = (): void => {};
@@ -212,7 +213,7 @@ export function createRnPlayer(o: PxRnPlayerOptions): PxRnPlayer {
         const undo = o.isStatic ? () => {} : wireUnits([unit], { doc, plan, playbacks, hostOf: () => host, report: o.diag(), sources, playSegment });
         return {
             timeline, flow,
-            streams: flow !== undefined ? [{ name: stream ?? '', timeline: flowSwitch.timeline, controls: flowSwitch.controls }] : [],
+            streams: stream !== undefined ? [{ name: stream, timeline: flowSwitch.timeline, controls: flowSwitch.controls }] : [],
             holder: {
                 hold: (key, mount) => { if (plan.units[0].steps.some(s => s.id === key)) flowSwitch.hold(key, mount); },
                 release: () => flowSwitch.release(),

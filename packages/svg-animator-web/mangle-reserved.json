@@ -222,6 +222,7 @@
   "ids",
   "ifInterrupted",
   "implied",
+  "inFlow",
   "inSvg",
   "inTime",
   "inViewDebounce",

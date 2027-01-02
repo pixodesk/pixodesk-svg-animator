@@ -3773,11 +3773,11 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "timeline": {
+                      "type": "string"
                     }
                   },
-                  "required": [
-                    "name"
-                  ],
                   "additionalProperties": false
                 }
               }

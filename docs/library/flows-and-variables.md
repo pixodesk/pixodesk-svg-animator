@@ -196,6 +196,7 @@ In React, your state can hold the step for you. While the prop is given, the ste
 | a softer hand-over between two steps | [Transitions between steps](./playback-and-triggers.md#transitions-between-steps) |
 | something shown only at some steps | [`show`](./playback-and-triggers.md#content-shown-only-in-some-steps--show) |
 | the animation to follow the scroll | [Following the scroll](./playback-and-triggers.md#following-the-scroll) |
+| a part of it to follow the scroll, or a variable, while the rest plays | [A timeline by itself](./playback-and-triggers.md#a-timeline-by-itself--moved-by-the-scrolling-or-a-variable) |
 | a dark theme, or your brand's colours from CSS | [Variants](./variables.md#variants) · [CSS custom properties](./variables.md#css-custom-properties--cssvariables) |
 | more than arithmetic in a formula | [Functions](../format/README.md#functions) |
 | to draw the flow instead of writing it | the editor's [Flows](https://pixodesk.com/docs/svga/editor/flows) and [Variables](https://pixodesk.com/docs/svga/editor/variables) |

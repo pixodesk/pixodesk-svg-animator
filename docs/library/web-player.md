@@ -362,7 +362,8 @@ interface PxPlaybackButtons {
 interface PxFlowHandle extends PxPlaybackButtons, PxFlowControls {
     getStream(name?: string): PxStreamHandle | undefined;  // one of its streams (none: its only one); undefined for a
                                            //   name it does not have
-    getStreams(): Array<string>;           // its streams' names, in order
+    getStreams(): Array<string>;           // its streams' names, in order — a timeline that is a stream by
+                                           //   itself has none: player.getTimeline(its name)
 }
 
 // One stream of a flow — `player.getFlow(f).getStream(name)` (1.54): its moves. It has no buttons: the flow plays as a whole

@@ -499,6 +499,10 @@ export enum PxSchemaChangeCode {
      * 1.56 → 1.57 (2026-12-30): a variable may be an enum — `"weather": { "type": "enum", "values": ["sun", "rain"], "defaultValue": "sun" }`: a text that is one of its `values`. In a formula it is a text (`=weather == 'rain'`). A value it does not have is not set (a warning); a default or a variant's value it does not have reads as the default, else its first value. Up from 1.56: nothing to convert. Down to 1.56: a `string` with the same default, its `values` dropped — the file draws the same.
      */
     enumVariables = 56,
+    /**
+     * 1.57 → 1.58 (2027-01-01): a stream is steps, or one timeline that no clock moves — `"streams": [{ "name": "Ball", "steps": [ … ] }, { "timeline": "Reveal" }]`: a scroll timeline, or one its `currentTime` moves, whole, from the flow's first moment. It has no name, no step and no Entry; the flow's start, stop and pause do not touch it. A step on such a timeline — the spelling until now — plays as it did and is reported (PX1116), as are a stream that is a timeline a clock moves (not played) and a second timeline of a flow that holds the picture on screen. Up from 1.57: nothing to convert. Down to 1.57: a stream with one step on that timeline — it plays the same.
+     */
+    timelineStreams = 57,
 }
 
 /** Where the words behind a code live. One string, shared by every code. */

@@ -1496,27 +1496,40 @@ export type PxFlowSettings = PxInfer<typeof PxFlowSettingsSchema>;
 const _ck_PxFlowSettings: KeysMatch<PxFlowSettings, _PxFlowSettings> = true;
 
 /**
- * A STREAM (1.54) — steps that take turns: exactly one is current. The streams of a flow play at the same time, each with
- * its own current step, and do not move each other's steps. When they play is the flow's ({@link _PxFlowSettings}). A connector (`flow.goTo`, `flow.next` …) always means "one of":
- * at the same time is said only by a flow having several streams.
+ * A STREAM (1.54) — one of two things, played beside the other streams of its flow:
+ *
+ * | written | what it is |
+ * |---|---|
+ * | `{ name, steps }` | steps that take turns: exactly one is current |
+ * | `{ timeline }` (1.58) | one whole timeline that no clock moves — a scroll timeline, or one its `currentTime` moves |
+ *
+ * The streams of a flow play at the same time and do not move each other's steps. When they play is the flow's
+ * ({@link _PxFlowSettings}) — a timeline of its own hears none of it: the scrolling, or the variable, moves it from the first moment.
+ * A connector (`flow.goTo`, `flow.next` …) always means "one of": at the same time is said only by a flow having several streams.
  * @public
  */
 export interface _PxStream {
-    /** What an action and the page call it (`player.getFlow(f).getStream(name)`) — and what the editor shows. Unique in its flow. */
-    name: string;
+    /** What an action and the page call it (`player.getFlow(f).getStream(name)`) — and what the editor shows. Unique in its flow. Every
+     *  stream of steps has one; one with a `timeline` has none — it is called by its timeline. */
+    name?: string;
     /** The step it starts at — a `name` of its `steps`. None: its first step — or, when `actions` has ways out of its Entry (`when.entry`,
      *  1.55), only those lead out of it. WHY on the parent: the start is said once — as
      *  dotLottie's `initial`, XState's `initial` and SCXML's `initial`. */
     initialStep?: string;
     /** Its steps, in order — `next` / `previous` follow it. A step's name is unique in the whole flow. */
     steps?: Array<PxFlowStep>;
+    /** Instead of steps (1.58) — a timeline the scrolling or a variable moves, a `name` of `animator.timelines`: the whole of it, from the
+     *  flow's first moment. No step, no Entry, no connector; the flow's start, stop and pause do not touch it. A timeline a clock moves has
+     *  no place here: it is a step's. */
+    timeline?: string;
 }
 
 /** @public @advanced */
 export const PxStreamSchema = implementsInterface<_PxStream>()(px.object({
-    name: px.string(),
+    name: px.string().optional(),
     initialStep: px.string().optional(),
     steps: px.array(PxFlowStepSchema).optional(),
+    timeline: px.string().optional(),
 }));
 /** @public */
 export type PxStream = PxInfer<typeof PxStreamSchema>;
@@ -1531,7 +1544,7 @@ const _ck_PxStream: KeysMatch<PxStream, _PxStream> = true;
 export interface _PxFlow extends _PxFlowSettings {
     /** What an action and the page call it (`player.getFlow(name)`) — and what the editor shows. Unique in the list. */
     name: string;
-    /** What plays, at the same time — each a chain of steps. */
+    /** What plays, at the same time — each a chain of steps, or a timeline that no clock moves (1.58). */
     streams?: Array<PxStream>;
 }
 
@@ -1581,8 +1594,8 @@ export interface _PxTimeTimeline {
     playbackSpeed?: number;
     /** Where the playhead stands, CONTENT ms (1.53) — a number holds that frame; a formula (`"=step * 400"`) follows its
      *  variables as they change; clamped to the window. Written: no clock moves this timeline — it always runs, no trigger
-     *  starts it, and the clock's keys (`playbackSpeed`, `iterations`, …) are not read. A step may play it as its stream's
-     *  only step (1.54). */
+     *  starts it, and the clock's keys (`playbackSpeed`, `iterations`, …) are not read. In a flow it is a stream by
+     *  itself — `{ "timeline": "bar" }` (1.58). */
     currentTime?: number;
     /** How long the playhead takes to catch up with a new `currentTime`, ms (1.53) — the scroll timeline's `smoothing`.
      *  Default 0: at once. */

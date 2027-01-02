@@ -138,6 +138,7 @@ describe('the checks of both', () => {
         const doc = show([{ name: 'a', flow: 'Page' }], [{ name: 'Page', streams: [{ name: 'Scroll', steps: [{ name: 'p', timeline: 'page' }] }] }]);
         doc.children = [];
         doc.animator?.timelines?.push({ name: 'page', type: 'scroll' });
-        expect(issuesOf(doc)).toEqual([[PxTimelineIssueKind.streamCannotBePlayed, 'Scroll', 'Page']]);
+        // a step on it is reported too (1.58: a scroll timeline is a stream by itself)
+        expect(issuesOf(doc)).toEqual([[PxTimelineIssueKind.stepOnDrivenTimeline, 'page', 'Page › p'], [PxTimelineIssueKind.streamCannotBePlayed, 'Scroll', 'Page']]);
     });
 });

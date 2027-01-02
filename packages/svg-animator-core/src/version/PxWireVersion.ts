@@ -670,7 +670,38 @@ export const PX_WIRE_STEPS: ReadonlyArray<PxWireVersionStep> = [
         // every 1.56 file reads the same; an enum is written as a string — it draws the same
         down: downEnumVariables,
     },
+    {
+        from: '1.57',
+        to: '1.58',
+        code: PxSchemaChangeCode.timelineStreams,
+        kind: PxWireStepKind.additive,
+        // every 1.57 file reads the same; a stream that is a timeline becomes a stream with one step on it — it plays the same
+        down: downTimelineStreams,
+    },
 ];
+
+/** 1.57 ← 1.58: a stream that is a timeline is a stream with one step on it — both named after it, a name its flow has gets a number. */
+function downTimelineStreams(doc: Record<string, unknown>): void {
+    const animator = doc['animator'];
+    const list = (v: unknown): Array<Record<string, unknown>> => Array.isArray(v) ? v.filter(isWireObject) : [];
+    const freeName = (name: string, taken: ReadonlyArray<unknown>): string => {
+        let free = name;
+        for (let i = 2; taken.includes(free); i++) free = name + String(i);
+        return free;
+    };
+    for (const flow of list(isWireObject(animator) ? animator['flows'] : undefined)) {
+        const streams = list(flow['streams']);
+        for (const stream of streams) {
+            const timeline = stream['timeline'];
+            if (typeof timeline !== 'string') continue;
+            delete stream['timeline'];
+            delete stream['initialStep'];
+            stream['name'] = freeName(timeline || 'Stream1', streams.filter(s => s !== stream).map(s => s['name']));
+            const taken = streams.filter(s => s !== stream).flatMap(s => list(s['steps'])).map(step => step['name']);
+            stream['steps'] = [{ name: freeName(timeline || 'Timeline1', taken), ...(timeline ? { timeline } : {}) }];
+        }
+    }
+}
 
 /** 1.56 ← 1.57: an enum variable is a `string` with the same default; its `values` go. */
 function downEnumVariables(doc: Record<string, unknown>): void {

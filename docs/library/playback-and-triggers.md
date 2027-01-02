@@ -293,9 +293,9 @@ page is on:
 |---|---|
 | a change of what the formula reads | the playhead goes there, live — never a rebuild; `smoothing` (ms) lets it catch up instead of jumping |
 | a value outside the window | clamped to `inTime` … `outTime` |
-| the clock | none: no trigger and no button starts or stops it. In a file that writes no flow it always runs, beside the timeline that plays; in a file with a flow it runs while a stream plays it |
+| the clock | none: no trigger and no button starts or stops it. In a file that writes no flow it always runs, beside the timeline that plays; in a file with a flow it runs while that flow plays and has it among its streams — whether or not the flow was started |
 | the clock's keys | not read — `playbackSpeed`, `iterations`, `iterationDirection`, `jumpTransition`, `whenFinished`, `segments` (`validateDocument` and the player say so: `timelineIssue` `clockKeyNotRead`) |
-| a flow's step on it | the whole of it, as its stream's ONLY step; beside other steps, or on one of its segments, it is not read (`stepOnDrivenTimeline`) |
+| in a flow | a stream by itself, `{ "timeline": "bar" }` — [A timeline by itself](#a-timeline-by-itself--moved-by-the-scrolling-or-a-variable). It is no step: nothing ends it (`stepOnDrivenTimeline`) |
 | the page's handle | `player.getTimeline('bar')`: the seeks act (the next change moves it again); the buttons, the speed and `playSegment` are ignored with [PX1510](../diagnostics.md#the-props-a-component-was-given); the reads answer |
 | a formula reading what changes on every frame | refused, as for `delay` and `playbackSpeed` (`player.pointer…`, `player.timeline.…`) |
 
@@ -447,7 +447,7 @@ A trigger with no `element` or `selector` hears the whole picture
 
 A playback action is no play request: naming a flow that does not play, it does nothing. None names a stream: what starts, stops or
 pauses is the flow. To hold one stream while the others go on, send it to a resting step
-([Streams](#streams--what-plays-at-the-same-time)). A stream that a scroll timeline
+([Streams](#streams--what-plays-at-the-same-time)). A timeline that the scrolling
 or a [variable](#a-timeline-moved-by-a-variable) moves has no clock, so no button acts on it.
 
 ### Which events each action may name
@@ -912,14 +912,15 @@ each other: a fish swims and jumps, and the sea around it rolls on.
 |---|---|
 | `name` | what an action's `with.flow`, `playByDefault` and the page (`player.getFlow(name)`) call it — unique in the list. A flow with no name is not read |
 | `delay` · `whenIdle` · `whenStopped` · `whenOutOfView` · `inViewThreshold` · `inViewDebounce` | when it plays, and what shows while it does not — [a flow's settings](#when-it-plays--a-flows-settings) | <!-- px names=delay,whenIdle,whenStopped,whenOutOfView,inViewThreshold,inViewDebounce -->
-| `streams` | what plays, at the same time — each a chain of steps. A flow with none plays nothing |
+| `streams` | what plays, at the same time — each a chain of steps, or [a timeline by itself](#a-timeline-by-itself--moved-by-the-scrolling-or-a-variable). A flow with none plays nothing |
 
 <!-- px-check schema PxStreamSchema -->
 | Field | Means |
 |---|---|
-| `name` | what an action's `with.stream` and the page (`player.getFlow(f).getStream(name)`) call it — unique in its flow. A stream with no name is not read |
+| `name` | what an action's `with.stream` and the page (`player.getFlow(f).getStream(name)`) call it — unique in its flow. A stream of steps with no name is not read |
 | `initialStep` | the step it starts at, by its `name`. None: its first step — or, when `actions` has ways out of its Entry, only those lead to a step ([Leaving Entry](#leaving-entry--whenentry)) |
 | `steps` | its steps, in order — `next` / `previous` follow it |
+| `timeline` | instead of all three: a scroll timeline, or one a variable moves, by its `name` — [A timeline by itself](#a-timeline-by-itself--moved-by-the-scrolling-or-a-variable) |
 
 ```json
 "timelines": [
@@ -955,6 +956,38 @@ A stream that must wait while the others play stands at a **resting step** — a
 bell in the corner whose first step is `still`, and a `flow.goTo` its step `ring`.
 
 The wire types are `PxFlow` and `PxStream`, their schemas `PxFlowSchema` and `PxStreamSchema`.
+
+### A timeline by itself — moved by the scrolling or a variable
+
+A scroll timeline has nothing that starts or ends it, and neither has one that
+[a variable moves](#a-timeline-moved-by-a-variable). So it is not a step, which takes its turn among others: it is a
+stream by itself, named by its timeline. A fish swims round on the clock while the page's scrolling lets a diver down:
+
+```json
+"timelines": [
+  { "name": "swim", "outTime": 2000, "iterations": "infinite" },
+  { "name": "dive", "type": "scroll", "outTime": 3000 }
+],
+"flows": [ { "name": "sea", "streams": [
+  { "name": "fish", "steps": [ { "name": "swim", "timeline": "swim" } ] },
+  { "timeline": "dive" }
+] } ],
+"actions": [ { "name": "flow.start", "triggers": [ { "event": "load" } ] } ]
+```
+
+<!-- px-check off the rules of one form, in words -->
+| What | How |
+|---|---|
+| when it runs | as long as its flow is the one that plays — from the first moment, before the flow is started too |
+| the flow's start, stop, pause and settings | are for the other streams; this one does not hear them |
+| how many | as many as there are such timelines, each with its own settings — one may follow the page, another an element |
+| held on screen | one timeline of a flow may have `holdOnScreen`; a second one holds the picture inside the first (`holdsScreenTwice`) |
+| the page's handle | `player.getTimeline('dive')` — it has no name of its own, so no `getStream()` |
+| a timeline that a clock moves | has no place here: it is a step's (`streamOnClockTimeline`) |
+| a flow that a step plays | does not play it — scrolling and variables follow no step (`streamCannotBePlayed`) |
+
+Until 1.58 such a timeline was written as its stream's only step. A file written that way plays as it did, and is reported
+(`stepOnDrivenTimeline`).
 
 ### A step that plays a flow
 
@@ -1383,7 +1416,7 @@ A name in `flow` or `timelines` the file does not have is ignored, with a warnin
 | What shows before anything plays | as the flow's `whenIdle` says: the drawing as it is in the file, or the first frame of the step it goes to first; an attribute no running step moves: the node's own value |
 | A flow's `delay` | waited each time the flow starts from rest — never between two steps, nor after a pause |
 | A timeline the page plays by itself (`playTimelines`, `getTimeline(name).start()`) | goes by the settings of the flow that has a step on it — the one that plays by default before the others; with none, the defaults |
-| A scroll timeline | an entry with `"type": "scroll"`. The whole of it is a step, moved by the scrolling while the others go on; it has no segments |
+| A scroll timeline | an entry with `"type": "scroll"`: a [stream by itself](#a-timeline-by-itself--moved-by-the-scrolling-or-a-variable), moved by the scrolling while the others go on; it has no segments |
 | Two streams on one attribute | the first keeps it (a node's transform parts count as one attribute) — the order of `streams` decides. Two that are never on at the same time, as two slides of a show, each move it |
 | Two streams on one timeline | the first keeps it — the later one's steps on it are not read (`timelineShared`) |
 
@@ -1399,22 +1432,25 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 |---|---|---|
 | `idDuplicate` | two timelines (also two with no name), two flows, two streams of one flow, or two segments of one timeline share a name | the first wins |
 | `referenceNotFound` | a `timeline`, `segment`, `initialStep`, `flow`, `stream`, `entry` or step names nothing — on a step, a stream, an entry's `with` or `when`, a `byTimeline` entry or `playByDefault` | it is not read — a `playByDefault` that names nothing reads as not written |
-| `timelineShared` | steps of two streams that can be on at the same time are on one timeline | the first stream keeps it |
+| `timelineShared` | two streams that can be on at the same time are on one timeline, by a step or by themselves | the first stream keeps it |
 | `partOfScrollTimeline` | a step that plays a segment of a scroll timeline | not read |
 | `flowUnnamed` | a flow with no name | its streams are not read |
 | `flowWithoutStream` | a flow with no stream | it plays nothing |
-| `streamUnnamed` | a stream with no name | it is not read |
+| `streamUnnamed` | a stream of steps with no name | it is not read |
 | `streamNotNamed` | a `flow.next`, `flow.previous`, `flow.nextOrEntry` or `flow.previousOrLast` that names no stream of a flow with several | it moves nothing |
 | `attributeSplit` | one attribute is moved by two streams that can be on at the same time. A node's transform parts in `animate` (translate, rotate, scale, skew, origin) count as one attribute; the parts of `effects.transformBy` play apart, so each is its own, named `transformBy.translate`, `transformBy.rotate` and so on | the first wins |
 | `keyframesWithoutDefault` | plain `keyframes` in a file whose timelines all have a name | they are no timeline's: not played |
 | `unnamedAmongSeveral` | a timeline with no name in a file with several — with several, every timeline has a name | it plays, as the default one: plain `keyframes` and what names no timeline are its |
-| `stepOnDrivenTimeline` | a step on a timeline its `currentTime` moves — beside other steps of its stream, or on a segment of it | not read — the variables move it, nothing ends it. The whole of it may be its stream's one step |
+| `stepOnDrivenTimeline` | a step on a timeline that the scrolling or its `currentTime` moves | nothing starts or ends it, so it is no step: write it as a stream by itself, `{ "timeline": "dive" }`. The whole of one, alone in its stream, plays all the same; on a timeline a variable moves, a step beside others or on a segment is not read |
+| `streamOnClockTimeline` | a stream by itself — `{ "timeline": … }` — on a timeline a clock moves | it is not played: a clock's timeline is a step's |
+| `streamPlaysTwoThings` | a stream with a `timeline` and `steps` | it plays the timeline |
+| `holdsScreenTwice` | two timelines of one flow have `holdOnScreen` | both hold the picture, one inside the other |
 | `clockKeyNotRead` | a key of the clock (`playbackSpeed`, `iterations`, `whenFinished`, …) on a timeline its `currentTime` moves | not read |
 | `iterationsNotWhole` | a timeline's or a segment's `iterations` that end inside a pass — `1.5` | rounded up: `2` |
 | `flowPlaysItself` | a step plays the flow it is in, straight or through other flows | the step is not read |
 | `flowPlayedTwice` | steps of two streams that can be on at the same time play one flow | the first stream's do; the other steps are not read |
 | `stepPlaysTwoThings` | a step names a `flow` and a `timeline` or `segment` | it plays the flow |
-| `streamCannotBePlayed` | in a flow that a step plays: a stream on a scroll timeline, or on one its `currentTime` moves | it does not play there — scrolling and variables follow no step |
+| `streamCannotBePlayed` | in a flow that a step plays: a scroll timeline, or one its `currentTime` moves | it does not play there — scrolling and variables follow no step |
 
 ### Accepted limits
 
@@ -1431,14 +1467,14 @@ Repeated step names in a flow are [PX1115](../diagnostics.md#what-the-document-s
 | `getState()` naming the step | the stream's `get()` beside it |
 | `timelineOptions` changing one segment | `timelineOptions` patches the file's first timeline only; segments are the file's |
 | A change into or out of a step that plays a flow does not mix values — what the flow moves switches as the change's window begins or ends | an element shown in steps still fades; or fade the slide's own first and last step |
-| Exports other than the players — SVG + CSS with no script, Lottie, video | one timeline, whole |
+| Exports other than the players — SVG + CSS with no script, Lottie, video | one timeline, whole — in SVG + CSS, with a flow of scroll timelines only, all of them |
 | React Native | one stream — the first of the flow that plays ([PX1605](../diagnostics.md#react-native)); a step that plays a flow shows nothing of it and is over at once; its steps change with a cut (the blend of a `transition` is not played, nor a `jumpTransition`); no play requests (`playFlow` and `playTimelines` warn, `getTimeline()` gives `undefined`) |
 
 **Changed.** What this chapter describes came step by step; an older player does not read what is newer than it. Flows and
 steps with 1.28 · `next` and `previous` that stop at the ends with 1.30 (they went round before) · `show` with 1.31 · a
 `transition` on the change with 1.37 · local values with 1.39 · one flow by default, `playByDefault`, with 1.47 (before, every flow
 not `parked` played) · entries on a step's start with 1.50 · streams, and the settings on the flow, with 1.54 · ways out of
-Entry with 1.55 · a step that plays a flow with 1.56. An older file is converted as it is read; the
+Entry with 1.55 · a step that plays a flow with 1.56 · a timeline that is a stream by itself with 1.58. An older file is converted as it is read; the
 [older words](../format/README.md#why-these-names), one by one.
 
 ## Overriding from a player
@@ -1752,11 +1788,12 @@ alone is a whole timeline:
 - whether it is **held on screen** meanwhile — `holdOnScreen`.
 
 The clock keys — `jumpTransition`, `playbackSpeed`, `iterationDirection`, `whenFinished` and `frameRate` — have no slot on
-a scroll timeline, and no entry of `actions` starts it. A stream may play the whole of one as a step; while it does, the
-flow's settings (`delay`, `whenStopped`, the gate …) have nothing to say to it.
+a scroll timeline, and no entry of `actions` starts it. In a flow it is a
+[stream by itself](#a-timeline-by-itself--moved-by-the-scrolling-or-a-variable), and the flow's settings (`delay`,
+`whenStopped`, the gate …) have nothing to say to it.
 A scroll timeline can be the only one, or stand beside clock timelines: an entry with a `name`, and the attributes
 that follow the scroll ride it through `byTimeline` ([Several timelines](#several-timelines-and-bytimeline)) — in a file
-with a flow, it is one more stream.
+with a flow, it is one more stream: `{ "timeline": "dive" }`. Several may run side by side, each with settings of its own.
 
 <!-- px-check schema PxScrollTimelineSchema -->
 | Key | Values | Default | Meaning |
@@ -2038,7 +2075,7 @@ from the start edge: `top` / `left` 0, `center` 0.5, `bottom` / `right` 1, a num
 | A seek from page code | make it a clock timeline |
 | A held element that follows something else | stick it with the page's CSS and follow `pageScroll` |
 | A stretch that begins before the element appears — a share outside 0–1 | `inTime` starts the animation at a later frame |
-| Steps on a scroll timeline | — : a step on a part of it is not read; the whole of it may be a step |
+| Steps on a scroll timeline | it is a stream by itself, beside the streams that have steps |
 | An `axis` across the page's writing direction (vertical lines of text) | `horizontal` on an ordinary page |
 
 ## Engine

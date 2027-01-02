@@ -1520,11 +1520,23 @@ export function flowStepViewsOf(flows: ReadonlyArray<PxFlow> | undefined, timeli
     return out;
 }
 
-const isNamedStream = (v: unknown): v is PxStream => isRecordValue(v) && typeof v.name === 'string' && v.name !== '';
+/** A stream that is one whole timeline (1.58) — whatever else is written on it is not read. @internal */
+export const isTimelineStream = (v: unknown): v is PxStream & { timeline: string } => isRecordValue(v) && typeof v.timeline === 'string';
 
-/** A flow's streams that are read: named, each name once. @internal */
-export function streamsOfFlow(flow: unknown): Array<PxStream> {
-    const out: Array<PxStream> = [];
+/** A stream of steps, as it is read. @internal */
+export type PxStepStream = PxStream & { name: string };
+
+const isNamedStream = (v: unknown): v is PxStepStream => isRecordValue(v) && !isTimelineStream(v) && typeof v.name === 'string' && v.name !== '';
+
+/** The timelines that are streams of a flow by themselves (1.58), each name once, in the file's order. @internal */
+export function timelineStreamsOf(flow: unknown): Array<string> {
+    const streams: Array<unknown> = isRecordValue(flow) && Array.isArray(flow.streams) ? flow.streams : [];
+    return [...new Set(streams.filter(isTimelineStream).map(s => s.timeline))];
+}
+
+/** A flow's streams of steps that are read: named, each name once. @internal */
+export function streamsOfFlow(flow: unknown): Array<PxStepStream> {
+    const out: Array<PxStepStream> = [];
     for (const stream of isRecordValue(flow) && Array.isArray(flow.streams) ? flow.streams : []) {
         if (isNamedStream(stream) && !out.some(o => o.name === stream.name)) out.push(stream);
     }
@@ -1532,7 +1544,7 @@ export function streamsOfFlow(flow: unknown): Array<PxStream> {
 }
 
 /** The steps of a flow, stream by stream, each with its stream. */
-function streamStepsOf(flow: unknown): Array<{ stream: PxStream; step: unknown }> {
+function streamStepsOf(flow: unknown): Array<{ stream: PxStepStream; step: unknown }> {
     return streamsOfFlow(flow).flatMap(stream => (Array.isArray(stream.steps) ? stream.steps : []).map((step: unknown) => ({ stream, step })));
 }
 
@@ -1570,9 +1582,9 @@ export function writesFlow(animator: unknown): boolean {
  *
  * | the file | plays |
  * |---|---|
- * | `playByDefault` names a flow it has | that one — with no step in it, nothing |
- * | it names no flow of the file, or is not written | the first flow that has a step — before those a step of another flow plays (1.56) |
- * | no flow has a step | nothing (`undefined`) |
+ * | `playByDefault` names a flow it has | that one — with nothing in it, nothing |
+ * | it names no flow of the file, or is not written | the first flow that has a step, or a timeline of its own (1.58) — before those a step of another flow plays (1.56) |
+ * | no flow has any | nothing (`undefined`) |
  * | it writes no flow | `undefined` — its first timeline plays ({@link lonePlayedTimelineOf}) |
  * @internal
  */
@@ -1581,9 +1593,9 @@ export function playedFlowOf(animator: unknown): string | undefined {
     const flows = recordsOf(animator.flows).filter(f => nameIn(f) !== undefined);
     const pick = animator.playByDefault;
     if (typeof pick === 'string' && flows.some(f => nameIn(f) === pick)) return pick;
-    const withSteps = flows.filter(f => streamStepsOf(f).length > 0);
+    const filled = flows.filter(f => streamStepsOf(f).length > 0 || timelineStreamsOf(f).length > 0);
     const played = new Set(flows.flatMap(f => flowsPlayedIn(f)));
-    const first = withSteps.find(f => !played.has(nameIn(f) ?? '')) ?? withSteps[0];
+    const first = filled.find(f => !played.has(nameIn(f) ?? '')) ?? filled[0];
     return first ? nameIn(first) : undefined;
 }
 
@@ -1622,7 +1634,7 @@ export enum PxSettingsReach {
 }
 
 /** `animator`'s flows with `settings` on those `reach` says — the others keep their own. A file that writes no flow gets the one it
- *  reads as: a stream with one step on the timeline it plays, and one for each timeline a variable moves. @internal */
+ *  reads as: a stream with one step on the timeline it plays, and the timelines no clock moves each by itself. @internal */
 export function flowsWithSettings(animator: unknown, settings: Readonly<Record<string, unknown>>, reach = PxSettingsReach.playedFlow): Array<unknown> {
     const flows: Array<unknown> = isRecordValue(animator) && Array.isArray(animator.flows) ? animator.flows : [];
     if (writesFlow(animator)) {
@@ -1630,10 +1642,13 @@ export function flowsWithSettings(animator: unknown, settings: Readonly<Record<s
         return flows.map(f => isRecordValue(f) && (reach === PxSettingsReach.everyFlow || f.name === plays) ? flowWithSettings(f, settings) : f);
     }
     const lone = lonePlayedTimelineOf(animator);
-    const stepOn = (timeline: string): Record<string, unknown> => ({ name: timeline === PX_DEFAULT_TIMELINE ? IMPLIED_NAMES.step : timeline, ...(timeline === PX_DEFAULT_TIMELINE ? {} : { timeline }) });
-    const driven = isRecordValue(animator) ? recordsOf(animator.timelines).filter(t => t.type !== 'scroll' && t.currentTime !== undefined).map(t => nameIn(t) ?? PX_DEFAULT_TIMELINE).filter(n => n !== lone) : [];
-    return [{ name: IMPLIED_NAMES.flow, ...settings, streams: [{ name: IMPLIED_NAMES.stream, steps: [stepOn(lone)] },
-        ...driven.map((timeline, i) => ({ name: IMPLIED_NAMES.stream.slice(0, -1) + String(i + 2), steps: [stepOn(timeline)] }))] }];
+    const timelines = isRecordValue(animator) ? recordsOf(animator.timelines) : [];
+    const nameOf = (t: Record<string, unknown>): string => nameIn(t) ?? PX_DEFAULT_TIMELINE;
+    const isLoneScroll = timelines.some(t => nameOf(t) === lone && t.type === 'scroll');
+    const byVariable = timelines.filter(t => t.type !== 'scroll' && t.currentTime !== undefined).map(nameOf);
+    const clocked = isLoneScroll || byVariable.includes(lone) ? []
+        : [{ name: IMPLIED_NAMES.stream, steps: [{ name: lone === PX_DEFAULT_TIMELINE ? IMPLIED_NAMES.step : lone, ...(lone === PX_DEFAULT_TIMELINE ? {} : { timeline: lone }) }] }];
+    return [{ name: IMPLIED_NAMES.flow, ...settings, streams: [...clocked, ...(isLoneScroll ? [lone] : []).concat(byVariable).map(timeline => ({ timeline }))] }];
 }
 
 /** A flow with `settings` laid on it — its streams stay last, as it is written. */

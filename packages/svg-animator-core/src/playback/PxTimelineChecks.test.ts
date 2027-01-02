@@ -184,7 +184,8 @@ describe('timeline checks', () => {
 });
 
 describe('a timeline its currentTime moves (1.53)', () => {
-    it('the clock\'s keys on it, and a step on it beside other steps, are reported — not read; the one step of its stream is (1.54)', () => {
+    // 1.58: the one step of its stream is reported too — it plays as it did; the timeline is a stream by itself
+    it('the clock\'s keys on it, and a step on it, are reported; a stream that is the timeline itself is not (1.58)', () => {
         const json: unknown = JSON.parse(JSON.stringify({
             type: 'svg', viewBox: '0 0 10 10',
             animator: {
@@ -198,7 +199,10 @@ describe('a timeline its currentTime moves (1.53)', () => {
         expect(issues.filter(i => i.kind === PxTimelineIssueKind.stepOnDrivenTimeline).map(i => [i.id, i.at])).toEqual([['bar', expect.stringContaining('a')]]);
         const own: unknown = JSON.parse(JSON.stringify({ type: 'svg', viewBox: '0 0 10 10', animator: { timelines: [{ name: 'bar', currentTime: 400 }, { name: 'spin' }],
             flows: [{ name: 'F', streams: [{ name: 'one', steps: [{ name: 'a', timeline: 'bar' }] }, { name: 'two', steps: [{ name: 'b', timeline: 'spin' }] }] }] }, children: [] }));
-        expect(timelineIssues(own as PxDocument)).toEqual([]);
+        expect(timelineIssues(own as PxDocument)).toEqual([{ kind: PxTimelineIssueKind.stepOnDrivenTimeline, id: 'bar', at: 'F › a' }]);
+        const itself: unknown = JSON.parse(JSON.stringify({ type: 'svg', viewBox: '0 0 10 10', animator: { timelines: [{ name: 'bar', currentTime: 400 }, { name: 'spin' }],
+            flows: [{ name: 'F', streams: [{ timeline: 'bar' }, { name: 'two', steps: [{ name: 'b', timeline: 'spin' }] }] }] }, children: [] }));
+        expect(timelineIssues(itself as PxDocument)).toEqual([]);
     });
 });
 

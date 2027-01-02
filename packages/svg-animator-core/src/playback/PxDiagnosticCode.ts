@@ -180,7 +180,9 @@ export enum PxDiagnosticCode {
      * repeated timeline, segment, flow or stream name, a reference that names nothing (also `playByDefault`), one timeline in
      * two streams of a flow, a step on a segment of a scroll-driven timeline, an attribute two streams of a flow move, plain
      * keyframes in a file with several timelines, a flow or a stream with no name, a flow played by steps of two streams or by its own
-     * (1.56) — the first one wins — or `iterations` that end inside a pass (`1.5`), rounded up. The file plays.
+     * (1.56) — the first one wins — or `iterations` that end inside a pass (`1.5`), rounded up. Also (1.58) a step on a timeline
+     * that the scrolling or a variable moves (it is a stream by itself: `{ "timeline": "reveal" }`), such a stream on a timeline a clock
+     * moves (not played), and a second timeline of a flow that holds the picture on screen. The file plays.
      * @data the finding: `{ kind, key?, id?, at?, attribute? }` (`timelineIssues`)
      */
     timelineIssue = 1116,

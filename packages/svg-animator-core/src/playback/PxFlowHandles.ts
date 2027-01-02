@@ -29,7 +29,7 @@ export interface PxFlowsAtWork {
     readonly buttons?: PxPlaybackButtons;
     /** The flow that plays, by name — none: timelines by themselves. */
     readonly flow?: string;
-    /** Its streams that play, in order. */
+    /** Its streams of steps that play, in order. */
     readonly streams: ReadonlyArray<PxStreamAtWork>;
     /** The streams of the flows its steps play now (1.56) — they move; the buttons are the outer flow's. */
     played?(): ReadonlyArray<{ readonly flow: string; readonly stream: PxStreamAtWork }>;
