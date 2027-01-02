@@ -183,10 +183,10 @@ describe('animator.timelines?.[0] spelling compat', () => {
         ]);
     });
 
-    it("nests flat scroll settings under timeline{type:'scroll'}; the dead clock keys (triggers, frame rate, …) do not survive", () => {
+    it("nests flat scroll settings under timeline{type:'scroll'}; a frame rate does not survive, the actions stay (1.58: dropped until then)", () => {
         const nested = nestAnimatorTimeline({
             duration: 4000, timelineSource: 'scroll',
-            actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],      // dead under scroll (D3) — dropped by nesting
+            actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],      // for what plays beside it
             frameRate: 30,                                      // no frame rate on a scroll timeline
             engine: 'native',
             scroll: { axis: 'horizontal', smoothing: 120, holdOnScreen: true, holdAt: 'center', holdOffset: 24,
@@ -196,7 +196,8 @@ describe('animator.timelines?.[0] spelling compat', () => {
             timelines: [{
                 type: 'scroll', engine: 'native', outTime: 4000, axis: 'horizontal', smoothing: 120,
                 holdOnScreen: { at: 'center', offset: 24 }, lastFrameWhen: 'fullyIn',
-            }]
+            }],
+            actions: [{ name: 'flow.start', triggers: [{ event: 'load' }] }],
         });
     });
 

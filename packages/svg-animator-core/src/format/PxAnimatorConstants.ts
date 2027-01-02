@@ -2492,12 +2492,10 @@ export function nestAnimatorTimeline(cfg: PxAnimatorRuntimeConfig): PxAnimatorCo
             if (scroll.axis !== undefined) timeline.axis = scroll.axis;
             if (scroll.smoothing !== undefined) timeline.smoothing = scroll.smoothing;
         }
-        // a scroll timeline has no triggers — nothing starts it (D3): a playback entry is dead and goes, unless a flow plays another
-        // timeline beside it (1.54); the others stay — they move the steps and the timelines of the rest (1.33, F6 — lost on save)
+        // every action stays (1.58), what starts and stops the flow too: the scrolling moves this timeline, the actions are for what plays
+        // beside it — and for what will (until then a start was dropped unless the steps were on several timelines: lost on save)
         const nestedScroll = withFlowSteps({ ...shared, timelines: [timeline] });
-        const onTimelines = new Set((flows ?? []).flatMap(flow => streamStepsOf(flow)).map(({ step }) => isRecordValue(step) ? step.timeline : undefined));
-        const live = (actions ?? []).filter(entry => !isPlaybackAction(entry.name) || onTimelines.size > 1);
-        if (live.length) nestedScroll.actions = live;
+        if (actions?.length) nestedScroll.actions = [...actions];
         return nestedScroll;
     }
 
